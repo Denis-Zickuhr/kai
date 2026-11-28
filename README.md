@@ -1,11 +1,14 @@
 # Kai
 
-A native command runner and HTTP client for developers, written in C++20 with Qt 6.
+A native command runner, HTTP client and screenshot client for developers,
+written in C++20 with Qt 6.
 
 Kai sits in the tray and is one global shortcut away. It holds the commands
 you run every day — shell lines, Python/Node/PHP snippets, HTTP requests —
 fills in the variables for the active project, streams the output live, and
 cleans up after itself: stop a command and nothing it started is left running.
+From 1.1.0 it is also a screenshot tool: capture a region, a screen or all
+screens, annotate it and save or copy it — no separate screenshot app needed.
 
 **Status: beta.** It is used daily, but the UI and the config format may still
 change between versions.
@@ -145,17 +148,24 @@ Download from [Releases](https://github.com/Denis-Zickuhr/kai/releases):
 
 | Channel | Branch | Tags | Signed |
 |---|---|---|---|
-| Stable | `main` | `vX.Y.Z` | yes (see [Code signing policy](#code-signing-policy)) |
-| Beta | `beta` | `vX.Y.Z-beta.N` | no |
+| Stable | `main` | `vX.Y.Z` | not yet (see [Code signing policy](#code-signing-policy)) |
+| Beta | `main` | `vX.Y.Z-beta.N` | no |
 
-Beta builds are published as GitHub pre-releases and may change without notice.
+Both channels are built by GitHub Actions from the `main` branch. Beta builds
+are published as GitHub pre-releases and may change without notice. Each
+release lists the SHA-256 of its files in `SHA256SUMS`.
 
 ---
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org).
+Kai's Windows builds are **not code-signed yet**. Free code signing through
+[SignPath.io](https://about.signpath.io), with a certificate by
+[SignPath Foundation](https://signpath.org), has been requested and is not
+active. Until it is, every release — stable and beta — is built unsigned, and
+Windows SmartScreen may warn the first time you run the installer or `kai.exe`.
+
+Once signing is approved, the policy will be:
 
 - **Signed:** `kai.exe`, `kai.com` and the installer of **stable** releases
   (`vX.Y.Z`), built by GitHub Actions from the `main` branch.

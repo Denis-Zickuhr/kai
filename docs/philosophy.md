@@ -12,8 +12,8 @@ change the document when the project's mind changes, not the other way round.
 
 ## What Kai is
 
-**A native, light command runner and HTTP client that lives in the tray and
-stays out of the way.**
+**A native, light command runner, HTTP client and screenshot client that
+lives in the tray and stays out of the way.**
 
 ### 1. It stays out of the way **(firm)**
 
@@ -54,12 +54,20 @@ a user, a file or the network is an error message, not an exception.
 
 ### 6. Portable and versionable **(firm)**
 
-What describes a *project* must be shareable and diffable: project, sync,
-export and import files are **YAML only**, identified by names and paths
-rather than internal ids. Local and personal things stay local: secrets never
-leave the machine (only their names travel), collections are personal data,
+What describes a *project* must be shareable and diffable. Kai's own
+descriptions — the project manifest, commands, folders, collection schemas —
+are **YAML only**, identified by names and paths rather than internal ids. A
+project can be a single `kai.yml` or, from 1.1.0, a **project folder**
+(`name.kai/` or a hidden `.kai/`) that spreads the same content over several
+files and carries the files it uses (scripts, collection data as CSV, notes,
+images and other assets) — still plain, diffable files, never a database or a
+binary blob. A `.kai.zip` is only a way to send that folder; it is extracted
+before use and nothing runs from inside it. Local and personal things stay
+local: secrets never leave the machine (only their names travel), collections
+and notes are personal unless the user marks them as part of the project,
 global actions are links. "Portability above all; everything must be
-versionable."
+versionable." (Project folders, project collections and non-YAML project files
+decided by the user, 2026-11-27.)
 
 ### 7. The user is in control: explicit and manual **(firm)**
 
@@ -99,6 +107,22 @@ The tests are written with the change; a bug fix has a test that fails on the
 old code. The build has no warnings. A change is reported as it is — failing
 tests, skipped steps and untested paths are stated, not smoothed over.
 
+### 11. Also a screenshot client **(firm, planned for 1.1.0)**
+
+Decided by the user (2026-11-27): Kai ships its own screenshot ("print") tool, so whoever has Kai does not need a
+separate screenshot app. It is a stretch of scope accepted on purpose because it is light and lives where Kai
+already lives — the tray and a global shortcut. The rules that keep it in line with the rest of this document:
+
+- **Kai's own tool, not a clone.** Region/screen capture, annotation (shapes, arrows, text, counters, blur,
+  Kai's icons), colour picker and save/copy are re-implemented natively; no third-party screenshot code or branding.
+- **Explicit.** A capture happens only on the user's shortcut, tray click or `kai screenshot`. Nothing is captured,
+  uploaded or shared on its own; upload, if it ever exists, is opt-in and off by default.
+- **Zero idle cost.** Nothing of it loads until the first capture; it can be switched off entirely.
+- **Its settings are its own.** A separate *Screenshot* page in Settings (shortcuts, save folder, file name,
+  format, multi-monitor mode, default colour from the theme). They are personal settings — never part of a project.
+- **Multi-monitor is first-class:** capture the screen under the mouse, or all screens merged into one image.
+- Same design system, i18n and fail-safe rules as everything else: a capture that fails is a message, never a crash.
+
 ---
 
 ## What Kai is not
@@ -112,6 +136,8 @@ tests, skipped steps and untested paths are stated, not smoothed over.
 - **Not an automation service or daemon (firm).** It is a desktop app that
   runs while the user's session runs. It schedules and auto-runs things, but it
   is not a server, a CI system or a job queue.
+- **Not an image editor (firm).** The screenshot tool annotates a capture and
+  saves it; it has no layers, filters or file editing beyond that (principle 11).
 - **Not self-acting (firm).** See principle 7. It does not open itself, sync
   itself, install itself or phone home.
 - **Not locked to one OS (open).** Linux and Windows are developed and tested.
@@ -176,6 +202,9 @@ Status marks: **done** (in the app, with tests), **partly** (the useful core is 
 - Each item must keep Kai **light**: no new heavyweight dependency unless it
   is the only sane way (for example, a proper TLS or HTTP/2 stack is Qt's job).
 - Anything that stores credentials follows principle 6: they never export.
+- Kai never copies, moves or deletes a project's files on its own: bringing
+  assets into a project, converting it and removing orphaned files are always
+  actions the user asks for and confirms.
 - Anything that reaches out on its own (update checks, schema fetching,
   telemetry) is off by default and asked for explicitly.
 - The request must stay expressible in the YAML project format, so it can be

@@ -6,14 +6,14 @@ If a change conflicts with it, open an issue before writing code.
 
 ## Branches and releases
 
-- `main` — **stable**. Receives merges from `beta` only when a version is
-  promoted (version `X.Y.Z`), plus hotfixes. Each tag `vX.Y.Z` here is a
-  **signed** release.
-- `beta` — development. Pull requests target `beta`. Tags `vX.Y.Z-beta.N` are
-  **unsigned** pre-releases.
-- Hotfix: branch from `main`, open a PR to `main`, then merge `main` back into
-  `beta`.
-- After a stable `vX.Y.Z`, `beta` moves to the next minor (`X.(Y+1).0-beta.1`).
+- `main` — the only release branch. Pull requests target `main`; work on a
+  `feat/…` or `fix/…` branch.
+- Tags `vX.Y.Z` on `main` are stable releases and tags `vX.Y.Z-beta.N` on
+  `main` are pre-releases. GitHub Actions builds both. Neither is code-signed
+  yet (see the [code signing policy](README.md#code-signing-policy)).
+- After a stable `vX.Y.Z`, `main` moves to the next minor
+  (`X.(Y+1).0-beta.1`).
+- The old `beta` branch was merged into `main` for 1.0.0 and is no longer used.
 
 ## Building and testing
 

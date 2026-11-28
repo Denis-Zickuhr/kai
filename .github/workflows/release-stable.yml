@@ -1,7 +1,7 @@
 name: Release (stable)
 
-# Signed release. Tag vX.Y.Z on the main branch. Signing is switched on with the
-# repository variable SIGNPATH_ENABLED=true (after SignPath Foundation approves the project).
+# Stable release. Tag vX.Y.Z on the main branch. Built unsigned for now: signing is switched on with the
+# repository variable SIGNPATH_ENABLED=true only if SignPath Foundation approves the project.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']

@@ -1,6 +1,6 @@
 name: Release (beta)
 
-# Unsigned pre-release. Tag vX.Y.Z-beta.N on the beta branch.
+# Unsigned pre-release. Tag vX.Y.Z-beta.N on the main branch (the beta branch is retired).
 on:
   push:
     tags: ['v*-beta.*']
@@ -22,7 +22,7 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || { echo "Bad beta tag: $GITHUB_REF_NAME"; exit 1; }
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/beta || { echo "Tag is not on the beta branch"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag is not on the main branch"; exit 1; }
           CORE="$(grep -oP 'project\(kai VERSION \K[0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt)"
           [[ "$VERSION" == "$CORE-"* ]] || { echo "Tag $VERSION does not match CMakeLists.txt ($CORE)"; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

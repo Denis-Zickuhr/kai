@@ -223,6 +223,19 @@ board scrolls instead of squeezing the panels. Own light implementation (no dock
 to a project (would be opt-in and off by default), per-monitor layouts, and cells that span several rows/columns (the
 alternative would be the Qt Advanced Docking System).
 
+### A13. Check for updates (high value / medium effort) — **planned for 1.1.0**
+*Help → Check for updates…*, a button in Settings and `kai version --check` look up the GitHub releases (stable, or
+stable + betas), show the release notes and, on click, download the right file for how Kai is installed (installer,
+portable zip, AppImage), check its `sha256` and an ed25519 signature of `SHA256SUMS` (the releases are not
+code-signed), and apply it with confirmation. A daily automatic check exists only if the user turns it on (off by
+default), and even then it never opens the window, downloads or installs anything on its own. Plan:
+`specs/planning/1.1.0-update-check.md`.
+
+### A14. Send a screenshot to a Kai command (medium value / low effort)
+After a capture, hand the image file to a command the user picks (`{{SCREENSHOT_PATH}}`), so an upload, a chat
+post or an OCR is just one of the user's own commands. Kai itself never uploads anything (screenshot plan, §10.3
+Q13). Depends on the 1.1.0 screenshot client.
+
 ---
 
 ## B. Improvements to existing routines

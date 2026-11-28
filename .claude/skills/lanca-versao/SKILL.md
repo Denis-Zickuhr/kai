@@ -10,12 +10,12 @@ Executar de ponta a ponta, com autonomia. Só parar por bloqueio externo real
 
 ## Convenções do repo
 
-- Beta: tag `v<core>-beta.N` (ex.: `v1.0.0-beta.4`), **no branch `beta`**.
+- Beta: tag `v<core>-beta.N` (ex.: `v1.0.0-beta.4`), **no branch `main`**.
   `<core>` vem de `project(kai VERSION x.y.z ...)` no `CMakeLists.txt`.
   Se o usuário disser só `beta.4`, a tag é `v<core>-beta.4`.
 - Estável: tag `vX.Y.Z` no `main` (`release-stable.yml`).
 - `release-beta.yml` dispara no push da tag e valida: formato, tag ancestral de
-  `origin/beta`, versão igual ao CMake; depois testa, empacota
+  `origin/main`, versão igual ao CMake; depois testa, empacota
   (Windows zip + setup, AppImage) e publica o pre-release.
 - Commits/PRs: sem `Co-Authored-By`, sem "Generated with" (AGENTS.md §11).
   Autor = `git config user.name/user.email`.
@@ -24,24 +24,24 @@ Executar de ponta a ponta, com autonomia. Só parar por bloqueio externo real
 
 ## Passos
 
-1. **Auditoria**: `git status`, branches, `git log origin/beta..HEAD`, PRs
+1. **Auditoria**: `git status`, branches, `git log origin/main..HEAD`, PRs
    abertos (`gh pr list`). Ver untracked sem lixo/segredos. Nunca commitar
    `build*/`, `dist/`, `.claude/worktrees`.
 2. **Commits**: agrupar por assunto, mensagens claras (conventional commits).
-3. **PR** da branch de trabalho para `beta` (`gh pr create --base beta`).
+3. **PR** da branch de trabalho para `main` (`gh pr create --base main`).
    Aguardar o CI inteiro: `gh pr checks <n> --watch`.
 4. **Ciclo de correção do CI**: se falhar, ler o log (`gh run view --log-failed`),
    achar a causa raiz, corrigir (nunca desabilitar/pular teste), commit, push,
    esperar de novo. Repetir até tudo verde.
 5. **Integração da versão publicada anterior**: conferir que a tag/branch da
-   versão anterior está contida em `origin/beta`
-   (`git merge-base --is-ancestor <anterior> origin/beta`). Se não estiver,
-   abrir PR dela para `beta`, revisar o diff, esperar CI verde.
+   versão anterior está contida em `origin/main`
+   (`git merge-base --is-ancestor <anterior> origin/main`). Se não estiver,
+   abrir PR dela para `main`, revisar o diff, esperar CI verde.
 6. **Merge** dos PRs só com checks verdes e respeitando a política do repo
    (sem force push, sem reescrever histórico). Depois `git fetch` e confirmar
-   que `origin/beta` é o commit validado.
-7. **Tag**: no commit exato de `origin/beta`
-   (`git tag <tag> origin/beta && git push origin <tag>`). Verificar com
+   que `origin/main` é o commit validado.
+7. **Tag**: no commit exato de `origin/main`
+   (`git tag <tag> origin/main && git push origin <tag>`). Verificar com
    `git ls-remote --tags origin <tag>`.
 8. **Release**: acompanhar `gh run watch` do workflow `Release (beta)` e
    confirmar `gh release view <tag>` com os artefatos + `SHA256SUMS`.

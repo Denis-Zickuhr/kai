@@ -80,6 +80,10 @@ packages/<publisher>/<slug>/<version>/package.yml
 packages/<publisher>/<slug>/<version>/kai.yml, scripts/…, icon.png
 ```
 
+**Known limitation (1.0.0):** packages with files besides the `kai.yml` (scripts, assets) do not work yet after they
+are installed: those files are removed once the commands are imported. A package installed by reference
+(`source.clone`) is not affected.
+
 `store.yml`:
 
 ```yaml

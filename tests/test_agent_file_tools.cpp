@@ -49,7 +49,9 @@ class TestAgentFileTools : public QObject {
         ToolOutcome out;
         bool called = false;
         box->execute({S("id1"), name, args}, [&](const ToolOutcome &o) { out = o; called = true; });
-        QTest::qWaitFor([&]() { return called; }, 5000);
+        if (!QTest::qWaitFor([&]() { return called; }, 5000)) {
+            qWarning("tool timed out");
+        }
         return out;
     }
     QJsonObject json(const ToolOutcome &o) { return QJsonDocument::fromJson(o.content.toUtf8()).object(); }

@@ -1148,7 +1148,7 @@ private slots:
         Folder child;
         child.id = QStringLiteral("c");
         child.name = QStringLiteral("Child");
-        child.parentId = QStringLiteral("r");
+        child.parentId.emplace(QStringLiteral("r"));
 
         Command fresh;
         fresh.id = QStringLiteral("cmd");

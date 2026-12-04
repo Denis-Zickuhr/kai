@@ -286,7 +286,7 @@ private slots:
         Folder sub;
         sub.id = QStringLiteral("f_sub");
         sub.name = QStringLiteral("Pasta");
-        sub.parentId = QStringLiteral("f_root");
+        sub.parentId.emplace(QStringLiteral("f_root"));
         sub.order = 0;
 
         Collection col;

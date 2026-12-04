@@ -212,7 +212,7 @@ private slots:
         core::Folder sub;
         sub.id = QStringLiteral("sub");
         sub.name = QStringLiteral("Sub");
-        sub.parentId = QStringLiteral("root");
+        sub.parentId.emplace(QStringLiteral("root"));
         core::Folder other;
         other.id = QStringLiteral("other");
         other.name = QStringLiteral("Outra");
@@ -313,7 +313,7 @@ private slots:
         core::Folder sub;
         sub.id = QStringLiteral("sub");
         sub.name = QStringLiteral("Sub");
-        sub.parentId = QStringLiteral("root");
+        sub.parentId.emplace(QStringLiteral("root"));
         widget.setData({root, sub}, {}, {}, {note(QStringLiteral("n1"), QStringLiteral("sub"), QStringLiteral("Anotações"), QStringLiteral("x"))});
         QTreeWidget *tree = treeForRoot(widget, QStringLiteral("root"));
         QVERIFY(tree);

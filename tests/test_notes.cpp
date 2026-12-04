@@ -417,7 +417,9 @@ private slots:
         viewer.goBack();
         QTRY_VERIFY_WITH_TIMEOUT(!viewer.isNoteView(), 3000);
         QTRY_VERIFY_WITH_TIMEOUT(viewer.currentFile().endsWith(QStringLiteral("README.md")), 3000);
-        QVERIFY(sidebar->notesTree()->selectedItems().isEmpty());
+        // O arquivo atual muda antes de o documento terminar de montar (em segundo plano); a barra só se marca no fim.
+        QTRY_COMPARE_WITH_TIMEOUT(loaded.size(), 2, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(sidebar->notesTree()->selectedItems().isEmpty(), 3000);
         viewer.goForward();
         QTRY_VERIFY_WITH_TIMEOUT(viewer.isNoteView(), 3000);
         QCOMPARE(viewer.currentNoteId(), QStringLiteral("n1"));

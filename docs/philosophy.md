@@ -205,6 +205,9 @@ Status marks: **done** (in the app, with tests), **partly** (the useful core is 
 
 ### Guardrails for all of the above
 
+- Kai never copies, moves or deletes files of a project on its own: bringing assets in, converting a project and
+  deleting files that no longer have an item are always asked for and confirmed.
+
 - Each item must keep Kai **light**: no new heavyweight dependency unless it
   is the only sane way (for example, a proper TLS or HTTP/2 stack is Qt's job).
 - Anything that stores credentials follows principle 6: they never export.

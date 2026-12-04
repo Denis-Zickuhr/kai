@@ -58,4 +58,23 @@ Hidden files, symbolic links and files that are not `.yml` are ignored.
 - Check: `kai validate api.kai` reports file and line.
 - If a directory has a loose `kai.yml` **and** a `.kai` folder, the folder wins.
 
-Sync between Kai and a project folder is not available yet.
+## Sync
+
+The same manual **Sync File → Kai** and **Sync Kai → File** of a single file,
+and the same amber dot when something changed.
+
+**Kai → File** writes only what changed:
+
+- each item goes back to the file it came from (a file with several commands
+  stays one file); a new command gets `commands/<folder>/<name>.yml`
+  (`-2` when the name is taken, ignoring case);
+- a file whose content is the same is not touched, so your comments stay;
+- a file is deleted only if Kai read it as an item in the last sync or import
+  and it has no item left. `assets/`, `README.md` and unknown files are never
+  touched;
+- when the folder changed since the last sync, or something would be deleted,
+  Kai asks first and lists the files;
+- if one file cannot be written, the sync is not recorded.
+
+A broken file blocks the sync in both directions until it is fixed. A folder
+whose name cannot be a directory is kept in the manifest.

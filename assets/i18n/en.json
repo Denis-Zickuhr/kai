@@ -2867,6 +2867,5 @@
   "project_bundle.error.not_a_command": "Not a command file (no \"name\" or \"commands\")",
   "project_bundle.error.folder_key": "\"folder\" is not allowed here: the directory is the folder",
   "project_bundle.error.several_need_cli_path": "Several projects here: each needs its own cli_path (%1)",
-  "project_sync.error.bundle_not_supported": "Sync is not available for this project folder yet",
   "cli.import.done_projects": "%1 projects imported"
 }

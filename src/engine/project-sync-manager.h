@@ -10,6 +10,7 @@
 
 #include "core/config-manager.h"
 #include "core/models.h"
+#include "core/project-bundle-write.h"
 #include "core/sync-drift.h"
 
 namespace kai::engine {
@@ -55,6 +56,10 @@ struct SyncPlan {
 
     // Kai -> Arquivo
     QString jsonToWrite;
+    // Pasta de projeto (.kai): `filePath` é o manifesto; o que será criado, alterado e apagado.
+    QString bundleDir;
+    QVector<core::BundleWriteAction> bundleActions;
+    QStringList bundleFiles; // arquivos de item depois do sync
     // Arquivo -> Kai
     core::ConfigManager::ImportResult imported;
     // Variáveis do projeto (pasta raiz) lidas do arquivo; vazio-de-valor = o arquivo não as traz.
@@ -113,6 +118,10 @@ public:
     bool applyFileToKai(const SyncPlan &plan, core::CommandsData &data, const QVector<core::Collection> &collections = {},
                         int *unresolvedActions = nullptr);
 
+    // A parte pura de applyFileToKai (sem registrar o sync): o que `data` vira ao carregar o arquivo do plano.
+    static bool mergeFileIntoData(const SyncPlan &plan, core::CommandsData &data,
+                                  const QVector<core::Collection> &collections = {}, int *unresolvedActions = nullptr);
+
     // Cálculo síncrono, sem estado do manager — o que roda no worker; público
     // pra teste.
     struct PlanInputs {
@@ -123,6 +132,7 @@ public:
         QVector<core::Collection> collections;
         QString lastFileHash;
         QString lastKaiHash;
+        QStringList managedFiles; // pasta de projeto: arquivos de item do último sync/importação
         // Distro WSL do terminal da pasta (vazio = terminal local). No Windows, um caminho
         // Linux da pasta ("/home/u/proj") só é enxergável como \\wsl.localhost\<distro>\...
         QString wslDistro;
@@ -152,6 +162,9 @@ public:
     };
     static std::optional<core::SyncDrift> computeDrift(const DriftInputs &inputs);
 
+    // Importou uma pasta de projeto: lembra quais arquivos viraram itens (os únicos que um sync pode apagar).
+    void rememberBundleFiles(const QString &folderId, const QStringList &files);
+
     // Confere, em segundo plano, todas as pastas que já foram sincronizadas e emite
     // driftChecked com o resultado (InSync inclusive, pra a UI limpar o destaque). Sem
     // watcher: quem chama decide quando perguntar (foco da janela, edição, fim de sync).
@@ -166,10 +179,12 @@ private:
     struct SyncedHashes {
         QString file;
         QString kai;
+        QStringList files; // só pasta de projeto
     };
     void loadState();
     void saveState() const;
-    void recordSynced(const QString &folderId, const QString &fileHash, const QString &kaiHash);
+    void recordSynced(const QString &folderId, const QString &fileHash, const QString &kaiHash,
+                      const QStringList &files = {});
 
     QString m_stateFile;
     QMap<QString, SyncedHashes> m_synced;

@@ -2867,6 +2867,5 @@
   "project_bundle.error.not_a_command": "Não é um arquivo de comando (sem \"name\" ou \"commands\")",
   "project_bundle.error.folder_key": "\"folder\" não vale aqui: o diretório é a pasta",
   "project_bundle.error.several_need_cli_path": "Vários projetos aqui: cada um precisa do seu cli_path (%1)",
-  "project_sync.error.bundle_not_supported": "O sync ainda não está disponível para esta pasta de projeto",
   "cli.import.done_projects": "%1 projetos importados"
 }

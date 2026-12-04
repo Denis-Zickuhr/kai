@@ -244,6 +244,7 @@ void MainWindow::setupUi()
     connect(m_topBar, &TopUtilityBar::settingsRequested, this, &MainWindow::handleSettingsRequested);
     connect(m_topBar, &TopUtilityBar::runHistoryRequested, this, &MainWindow::handleRunHistoryRequested);
     connect(m_topBar, &TopUtilityBar::helpRequested, this, &MainWindow::handleHelpRequested);
+    connect(m_topBar, &TopUtilityBar::checkUpdatesRequested, this, [this]() { showUpdateDialog(); });
     connect(m_topBar, &TopUtilityBar::manifestoRequested, this, [this]() {
         ManifestoDialog dialog(this);
         dialog.exec();
@@ -573,6 +574,7 @@ void MainWindow::setupUi()
     m_welcomeScreen->setVisible(false);
     connect(m_welcomeScreen, &WelcomeScreen::newFolderRequested, this, &MainWindow::handleNewFolderRequested);
     connect(m_welcomeScreen, &WelcomeScreen::newCommandRequested, this, &MainWindow::handleNewCommandRequested);
+    connect(m_welcomeScreen, &WelcomeScreen::checkUpdatesRequested, this, [this]() { showUpdateDialog(); });
     connect(m_welcomeScreen, &WelcomeScreen::closeRequested, this, &MainWindow::handleWelcomeScreenClosed);
 
     m_horizontalSplitter = new QSplitter(Qt::Horizontal, central);

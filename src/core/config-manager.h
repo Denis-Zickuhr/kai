@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QVector>
 
+#include "core/update-state.h"
 #include "core/ai-profile.h"
 #include "core/interpreter-settings.h"
 #include "core/identification-settings.h"
@@ -242,6 +243,9 @@ struct SettingsData {
 
     // Configurações → Linguagens: interpretadores Python/Node, objeto "interpreters".
     InterpreterSettings interpreters;
+
+    // Buscar atualização, objeto "updates".
+    UpdateSettings updates;
 };
 
 // Carrega/persiste commands.json e settings.json em ~/.config/kai/ (Linux) ou %APPDATA%/Kai/ (Windows),

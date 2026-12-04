@@ -68,7 +68,11 @@ public:
     // OK: confirma o rascunho da grade (Cancelar o descarta).
     void accept() override;
 
+    // Linha da última busca de atualização (aba Geral).
+    void setUpdateStatus(const QString &text);
+
 signals:
+    void checkUpdatesRequested(bool includeBetas);
     // "Restaurar layout" (aba Layout): quem abriu o diálogo devolve os painéis ao lugar padrão, na hora.
     void restoreLayoutRequested();
     void gridChangeRequested(int cols, int rows, int expansion);

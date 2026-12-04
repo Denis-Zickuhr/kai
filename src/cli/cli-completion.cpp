@@ -406,6 +406,17 @@ int runCompletionRequest(const QStringList &args)
         writeStdout(lines.join(QLatin1Char('\n')) + (lines.isEmpty() ? QString() : QStringLiteral("\n")));
         return 0;
     }
+    // `kai version --check [--json]`.
+    if (!anyFlag && !words.isEmpty() && words.first() == QStringLiteral("version")) {
+        QStringList lines;
+        for (const QString &f : {QStringLiteral("--check"), QStringLiteral("--json")}) {
+            if (f.startsWith(partial) && !words.contains(f)) {
+                lines << f;
+            }
+        }
+        writeStdout(lines.join(QLatin1Char('\n')) + (lines.isEmpty() ? QString() : QStringLiteral("\n")));
+        return 0;
+    }
     if (!anyFlag && !words.isEmpty() && topLevelVerbs().contains(words.first())) {
         return 0;
     }

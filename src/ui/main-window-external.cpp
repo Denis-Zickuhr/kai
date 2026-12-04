@@ -585,6 +585,7 @@ void MainWindow::handleLogsRequested()
 void MainWindow::handleHelpRequested()
 {
     HelpDialog dialog(this);
+    connect(&dialog, &HelpDialog::checkUpdatesRequested, this, [this, &dialog]() { showUpdateDialog(&dialog); });
     dialog.exec();
 }
 

@@ -103,7 +103,8 @@ const QVector<HelpTopicGroup> &helpTopicGroups()
           QStringLiteral("export_import"), QStringLiteral("store")}},
         {QStringLiteral("terminal"), {QStringLiteral("cli"), QStringLiteral("terminal_targets")}},
         {QStringLiteral("customize"),
-         {QStringLiteral("settings"), QStringLiteral("ai"), QStringLiteral("shortcuts"), QStringLiteral("themes")}},
+         {QStringLiteral("settings"), QStringLiteral("ai"), QStringLiteral("shortcuts"), QStringLiteral("themes"),
+          QStringLiteral("updates")}},
     };
     return groups;
 }
@@ -144,13 +145,15 @@ void HelpDialog::buildTopics()
         "<tr><td><b>%2</b></td><td><code>%3</code></td></tr>"
         "<tr><td><b>Qt</b></td><td><code>%4</code></td></tr>"
         "<tr><td><b>%5</b></td><td><code>%6</code></td></tr>"
-        "</table>")
+        "</table>"
+        "<p><a href=\"kai:check-update\">%7</a></p>")
         .arg(utils::tr(QStringLiteral("help.topic.version.title")),
              utils::tr(QStringLiteral("help.version.build")),
              version,
              qtVersion,
              utils::tr(QStringLiteral("help.version.built_at")),
-             QString::fromLatin1(__DATE__));
+             QString::fromLatin1(__DATE__),
+             utils::tr(QStringLiteral("updates.link")));
     m_topics.append({
         QStringLiteral("version"),
         QLatin1String(kReferenceGroup),

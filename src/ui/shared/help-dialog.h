@@ -39,6 +39,9 @@ public:
     explicit HelpDialog(QWidget *parent = nullptr);
     int currentTopicRow() const;
 
+signals:
+    void checkUpdatesRequested(); // link "Buscar atualização" do tópico Versão
+
 private slots:
     void handleSearchChanged(const QString &query);
     void handleTopicSelected(int row);

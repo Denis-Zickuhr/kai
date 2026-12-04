@@ -226,6 +226,9 @@ bool ConfigManager::mergeImportResult(const ImportResult &result)
             currentSettings.globalEnvVars[it.key()] = it.value();
         }
         currentSettings.terminalProfiles.append(result.settings.terminalProfiles);
+        if (result.settings.updates.includeBetas) {
+            currentSettings.updates.includeBetas = result.settings.updates.includeBetas;
+        }
         saveSettings(currentSettings);
     }
 

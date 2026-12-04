@@ -266,6 +266,8 @@ private slots:
     void handleNotificationHistoryRequested();
     void handleLogsRequested();
     void handleHelpRequested();
+    // Diálogo "Buscar atualização". `includeBetas` vazio = o que está nas configurações.
+    void showUpdateDialog(QWidget *parent = nullptr, std::optional<bool> includeBetas = std::nullopt);
     void handleWelcomeScreenClosed();
     void handleShowWelcomeRequested();
     void handleTerminalInputEntered(const QString &text);

@@ -1,6 +1,7 @@
 
 
 #include "ui/main-window.h"
+#include "ui/features/updates/update-dialog.h"
 #include "core/store-local.h"
 #include "ui/features/docs/document-panel.h"
 #include "ui/features/store/store-window.h"
@@ -195,6 +196,12 @@ void MainWindow::handleSettingsRequested()
         m_commandsData, m_collections,
         [this]() { persistCommands(); }, [this]() { persistCollections(); },
         &m_notes, [this]() { persistNotes(); }, this);
+    const QString updateStateFile = core::updateStatePath(m_configManager.configDirPath());
+    dialog.setUpdateStatus(updateStatusText(core::loadUpdateState(updateStateFile)));
+    connect(&dialog, &SettingsDialog::checkUpdatesRequested, this, [this, &dialog, updateStateFile](bool betas) {
+        showUpdateDialog(&dialog, betas);
+        dialog.setUpdateStatus(updateStatusText(core::loadUpdateState(updateStateFile)));
+    });
     // Restaurar o layout vale na hora, independente do OK/Cancelar.
     connect(&dialog, &SettingsDialog::restoreLayoutRequested, this, &MainWindow::restoreDefaultLayout);
     // A grade só vale ao confirmar com OK.

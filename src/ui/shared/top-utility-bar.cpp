@@ -115,6 +115,9 @@ void TopUtilityBar::setupUi()
             this, &TopUtilityBar::showWelcomeRequested);
     connect(addIconAction(helpMenu, QStringLiteral("file-code"), utils::tr(QStringLiteral("menu.help.manifesto"))), &QAction::triggered,
             this, &TopUtilityBar::manifestoRequested);
+    helpMenu->addSeparator();
+    connect(addIconAction(helpMenu, QStringLiteral("refresh-cw"), utils::tr(QStringLiteral("menu.help.check_updates"))),
+            &QAction::triggered, this, &TopUtilityBar::checkUpdatesRequested);
 
     m_minimizeButton = makeWindowControlButton(this, WindowControl::Minimize);
     connect(m_minimizeButton, &QToolButton::clicked, this, &TopUtilityBar::minimizeRequested);

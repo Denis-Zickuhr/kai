@@ -63,23 +63,22 @@ ProjectFormatContent convertProjectFormat(const QJsonObject &root, const QString
         [&](const QString &folderPath) -> QString {
         return folderResolver.resolve(folderPath,
             [&](const QString &id, const QString &name, const QString &parentId, const QString &path) {
-                core::Folder sub;
+                // A entrada de "folders" usa as mesmas chaves de uma pasta (ícone, CLI, variáveis, padrões HTTP,
+                // ordem, ações...); identidade e lugar vêm do caminho.
+                const QJsonObject meta = folderResolver.explicitMetadataFor(path);
+                core::Folder sub = core::Folder::fromJson(meta);
                 sub.id = id;
                 sub.name = name;
-                sub.icon = folderResolver.explicitMetadataFor(path).value(QStringLiteral("icon")).toString();
-                // "folders" também pode trazer "cli_path" de uma subpasta criada implicitamente.
-                sub.cliPath = folderResolver.explicitMetadataFor(path).value(QStringLiteral("cli_path")).toString();
-                sub.cliDescription = folderResolver.explicitMetadataFor(path).value(QStringLiteral("cli_description")).toString();
-                sub.httpDefaults = HttpDefaults::fromJson(
-                    folderResolver.explicitMetadataFor(path).value(QStringLiteral("http_defaults")).toObject());
-                const QJsonObject hooksMeta = folderResolver.explicitMetadataFor(path).value(QStringLiteral("hooks")).toObject();
+                sub.parentId = parentId;
+                sub.isProject = false;
+                sub.projectBundle.clear();
+                sub.hooks = core::Hooks();
+                const QJsonObject hooksMeta = meta.value(QStringLiteral("hooks")).toObject();
                 if (!hooksMeta.isEmpty()) {
                     rawSubFolderHooks.insert(id, hooksMeta);
                 }
-                sub.inheritHooks = folderResolver.explicitMetadataFor(path).value(QStringLiteral("inherit_hooks")).toBool(true);
-                sub.parentId = parentId;
-                sub.isProject = false;
-                sub.order = subFolderOrder++;
+                sub.order = meta.contains(QStringLiteral("order")) ? sub.order : subFolderOrder;
+                ++subFolderOrder;
                 out.subFolders << sub;
             });
     };
@@ -203,6 +202,21 @@ ProjectFormatContent convertProjectFormat(const QJsonObject &root, const QString
         if (it != rawSubFolderHooks.constEnd()) {
             sub.hooks = resolveHooksObject(it.value());
         }
+    }
+    // Ações das subpastas também vêm por NOME (como os hooks); o que não casa com um comando daqui é descartado.
+    for (core::Folder &sub : out.subFolders) {
+        QStringList actions, expansion;
+        QMap<QString, QString> groups;
+        for (const QString &name : std::as_const(sub.actions)) {
+            const QStringList ids = resolveHookNames(QJsonArray{name});
+            if (ids.isEmpty()) continue;
+            actions << ids.first();
+            if (sub.expansionActions.contains(name)) expansion << ids.first();
+            if (sub.actionGroups.contains(name)) groups.insert(ids.first(), sub.actionGroups.value(name));
+        }
+        sub.actions = actions;
+        sub.expansionActions = expansion;
+        sub.actionGroups = groups;
     }
     if (root.value(QStringLiteral("hooks")).isObject()) {
         out.rootHooks = resolveHooksObject(root.value(QStringLiteral("hooks")).toObject());

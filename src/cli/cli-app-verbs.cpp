@@ -2,6 +2,7 @@
 #include "utils/console-context.h"
 #include "cli/app-delegate.h"
 
+#include "core/project-location.h"
 #include "core/run-history.h"
 #include "utils/duration-format.h"
 #include "utils/logger.h"
@@ -59,9 +60,12 @@ QString resolveImportTarget(const QString &argument, const QString &currentDir)
         return info.absoluteFilePath();
     }
     if (info.isDir()) {
-        const QFileInfo candidate(QDir(info.absoluteFilePath()).filePath(QStringLiteral("kai.yml")));
-        if (candidate.isFile()) {
-            return candidate.absoluteFilePath();
+        const QVector<core::ProjectLocation> projects = core::locateProjects(info.absoluteFilePath());
+        if (projects.size() > 1) {
+            return info.absoluteFilePath(); // várias pastas de projeto: o app importa todas
+        }
+        if (!projects.isEmpty()) {
+            return projects.first().manifestPath;
         }
     }
     return QString();

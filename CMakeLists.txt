@@ -188,6 +188,10 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/cli-path-resolver.cpp
     src/core/project-format.h
     src/core/project-format.cpp
+    src/core/project-location.h
+    src/core/project-location.cpp
+    src/core/project-bundle-read.h
+    src/core/project-bundle-read.cpp
     src/core/folder-actions.h
     src/core/field-scopes.cpp
     src/core/http-types.h

@@ -1,0 +1,11 @@
+commands:
+  - name: "List users"
+    type: "http"
+    http_config:
+      method: "GET"
+      url: "{{BASE_URL}}/get?users"
+  - name: "Get user"
+    type: "http"
+    http_config:
+      method: "GET"
+      url: "{{BASE_URL}}/get?user=1"

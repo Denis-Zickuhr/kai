@@ -414,6 +414,9 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         return failed(plan, dirError, core::effectiveFolderWorkingDir(in.folderId, in.data.folders));
     }
 
+    if (!folderIt->projectBundle.isEmpty()) {
+        return failed(plan, QStringLiteral("project_sync.error.bundle_not_supported"));
+    }
     const Target target = locateTarget(rootDir);
     plan.filePath = target.path;
     plan.fileExists = target.exists;
@@ -562,6 +565,11 @@ void ProjectSyncManager::requestPlan(SyncDirection direction, const QString &fol
 
 std::optional<core::SyncDrift> ProjectSyncManager::computeDrift(const DriftInputs &in)
 {
+    for (const core::Folder &folder : in.data.folders) {
+        if (folder.id == in.folderId && !folder.projectBundle.isEmpty()) {
+            return std::nullopt;
+        }
+    }
     if (in.lastKaiHash.isEmpty() && in.lastFileHash.isEmpty()) {
         return std::nullopt;
     }

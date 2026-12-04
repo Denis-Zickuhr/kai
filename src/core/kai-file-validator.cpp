@@ -1,3 +1,4 @@
+#include "core/asset-ref.h"
 #include "core/project-bundle-read.h"
 #include "core/kai-file-validator.h"
 
@@ -930,6 +931,35 @@ void validateCliPaths(ValidationResult &result, const QJsonObject &root)
     }
 }
 
+// "asset:" em qualquer lugar do documento: fora de assets/ é erro, arquivo ausente é aviso; num kai.yml solto não
+// há assets/.
+void checkAssets(ValidationResult &result, const QJsonValue &value, const QString &path, const QString &bundleDir)
+{
+    if (value.isObject()) {
+        const QJsonObject object = value.toObject();
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+            checkAssets(result, it.value(), path.isEmpty() ? it.key() : path + QLatin1Char('.') + it.key(), bundleDir);
+        }
+    } else if (value.isArray()) {
+        const QJsonArray array = value.toArray();
+        for (int i = 0; i < array.size(); ++i) {
+            checkAssets(result, array.at(i), QStringLiteral("%1[%2]").arg(path).arg(i), bundleDir);
+        }
+    } else if (value.isString() && isAssetRef(value.toString())) {
+        const QString ref = value.toString();
+        const AssetResolution asset = resolveAsset(bundleDir, ref);
+        if (asset.status == AssetResolution::Status::Outside) {
+            addError(result, path, utils::tr(QStringLiteral("asset.error.refused")).arg(ref));
+        } else if (asset.status == AssetResolution::Status::Missing) {
+            result.issues << ValidationIssue{ValidationSeverity::Warning, path,
+                                             utils::tr(QStringLiteral("asset.warning.missing")).arg(ref)};
+        } else if (asset.status == AssetResolution::Status::NoBundle) {
+            result.issues << ValidationIssue{ValidationSeverity::Warning, path,
+                                             utils::tr(QStringLiteral("asset.warning.no_bundle")).arg(ref)};
+        }
+    }
+}
+
 // As regras sobre o documento já lido (kai.yml ou o objeto juntado de uma pasta de projeto).
 void validateRoot(ValidationResult &result, const QJsonObject &root)
 {
@@ -1044,6 +1074,7 @@ ValidationResult validateKaiFileText(const QString &text)
     }
 
     validateRoot(result, doc.object());
+    checkAssets(result, doc.object(), QString(), QString());
 
     return result;
 }
@@ -1060,6 +1091,7 @@ ValidationResult validateProjectBundle(const ProjectLocation &location)
     }
     ValidationResult merged;
     validateRoot(merged, read.root);
+    checkAssets(merged, read.root, QString(), location.bundleDir);
 
     // "commands[i]..." passa a dizer o arquivo (e a linha do "name" do comando) de onde o item veio.
     static const QRegularExpression commandPath(QStringLiteral(R"(^commands\[(\d+)\])"));

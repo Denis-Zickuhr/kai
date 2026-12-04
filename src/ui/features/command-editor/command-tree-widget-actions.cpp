@@ -1,3 +1,4 @@
+#include "core/asset-ref.h"
 #include "ui/features/command-editor/command-tree-widget.h"
 
 #include "core/folder-actions.h"
@@ -134,7 +135,7 @@ QVector<FolderActionIcon> CommandTreeWidget::folderActionIcons(const QString &fo
     for (const core::FolderAction &action : core::actionsForFolder(*folderIt, m_globalActions, m_commandIndex)) {
         const core::Command &command = m_commandIndex.value(action.commandId);
         icons.append({action.commandId, core::folderActionCommandId(action.commandId, folderId), folderId,
-                      command.name, command.icon, action.expansion, action.group, action.groupIcon});
+                      command.name, core::displayIconName(command.icon, command.folderId, m_folders), action.expansion, action.group, action.groupIcon});
     }
     return icons;
 }

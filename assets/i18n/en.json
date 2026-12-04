@@ -2867,5 +2867,15 @@
   "project_bundle.error.not_a_command": "Not a command file (no \"name\" or \"commands\")",
   "project_bundle.error.folder_key": "\"folder\" is not allowed here: the directory is the folder",
   "project_bundle.error.several_need_cli_path": "Several projects here: each needs its own cli_path (%1)",
-  "cli.import.done_projects": "%1 projects imported"
+  "cli.import.done_projects": "%1 projects imported",
+  "project_bundle.error.sibling_outside": "File outside the project folder: %1",
+  "project_bundle.error.sibling_unreadable": "Could not read the referenced file: %1",
+  "project_bundle.error.both_command": "Use command or command_file, not both: %1",
+  "project_bundle.error.both_body": "Use body or body_file, not both: %1",
+  "asset.error.refused": "Asset refused (outside assets/ or missing): %1",
+  "asset.warning.missing": "Asset not found: %1",
+  "asset.warning.no_bundle": "asset: only works in a .kai project folder: %1",
+  "icon_picker.copy_to_assets": "Copy to the project's assets?",
+  "icon_picker.tab.icons": "Icons",
+  "icon_picker.tab.assets": "Project assets"
 }

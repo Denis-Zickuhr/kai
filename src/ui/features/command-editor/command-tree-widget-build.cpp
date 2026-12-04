@@ -1,3 +1,4 @@
+#include "core/asset-ref.h"
 #include "ui/features/command-editor/command-tree-widget.h"
 
 #include "core/folder-actions.h"
@@ -353,7 +354,7 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         commandItem->setData(0, kCommandIdRole, command.id);
         commandItem->setData(0, kIsCommandRole, true);
         commandItem->setData(0, kIsHttpRole, command.type == core::CommandType::Http);
-        commandItem->setIcon(0, IconPickerWidget::iconForName(command.icon));
+        commandItem->setIcon(0, IconPickerWidget::iconForName(core::displayIconName(command.icon, command.folderId, m_folders)));
         if (ident.httpVerb && command.type == core::CommandType::Http) {
             const QString verb = command.httpConfig ? command.httpConfig->methodName() : QStringLiteral("GET");
             commandItem->setData(0, kChipTextRole, verb);
@@ -399,7 +400,7 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         collectionItem->setData(0, kIsCollectionRole, true);
         const QString iconName = collection.icon.isEmpty()
             ? QStringLiteral("database") : collection.icon;
-        collectionItem->setIcon(0, IconPickerWidget::iconForName(iconName));
+        collectionItem->setIcon(0, IconPickerWidget::iconForName(core::displayIconName(iconName, collection.folderId, m_folders)));
         if (collection.hidden) {
             collectionItem->setForeground(0, QColor(utils::tokens::mutedFg()));
         }

@@ -33,7 +33,9 @@ private:
         m_result.issues << BundleIssue{file, message};
     }
     bool readYaml(const QString &relative, QJsonObject &out);
-    void addCommand(const QJsonObject &command, const QString &file);
+    void addCommand(QJsonObject command, const QString &file);
+    // Lê o arquivo irmão de `command_file`/`body_file`, relativo ao .yml; só dentro da pasta de projeto.
+    bool readSibling(const QString &yml, const QString &declared, QString &relative, QString &content);
     void scan(const QString &relativeDir, const QString &folderPath, int depth);
 
     QDir m_bundle;
@@ -68,7 +70,29 @@ bool BundleReader::readYaml(const QString &relative, QJsonObject &out)
     return true;
 }
 
-void BundleReader::addCommand(const QJsonObject &command, const QString &file)
+bool BundleReader::readSibling(const QString &yml, const QString &declared, QString &relative, QString &content)
+{
+    const QString base = QFileInfo(yml).path();
+    relative = QDir::cleanPath(base == QLatin1String(".") ? declared : base + QLatin1Char('/') + declared);
+    const QString bundleReal = QFileInfo(m_bundle.absolutePath()).canonicalFilePath();
+    const QFileInfo info(m_bundle.absoluteFilePath(relative));
+    if (QDir::isAbsolutePath(declared) || relative.startsWith(QLatin1String("..")) || info.isSymLink()
+        || (info.exists() && !info.canonicalFilePath().startsWith(bundleReal + QLatin1Char('/')))) {
+        problem(yml, QStringLiteral("project_bundle.error.sibling_outside"), declared);
+        return false;
+    }
+    QFile file(info.filePath());
+    if (!info.isFile() || file.size() > kMaxYamlBytes || !file.open(QIODevice::ReadOnly)) {
+        problem(yml, QStringLiteral("project_bundle.error.sibling_unreadable"), declared);
+        return false;
+    }
+    content = QString::fromUtf8(file.readAll());
+    content.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    if (!m_result.files.contains(relative)) m_result.files << relative;
+    return true;
+}
+
+void BundleReader::addCommand(QJsonObject command, const QString &file)
 {
     const QString name = command.value(QStringLiteral("name")).toString();
     const QString key = command.value(QStringLiteral("folder")).toString() + QChar(0x1f) + name;
@@ -78,6 +102,31 @@ void BundleReader::addCommand(const QJsonObject &command, const QString &file)
         problem(file, QStringLiteral("project_bundle.error.duplicate_command"),
                 QStringLiteral("%1 (%2)").arg(name, previous.value()));
         return;
+    }
+    const QString commandFile = command.take(QStringLiteral("command_file")).toString();
+    if (!commandFile.isEmpty()) {
+        QString relative, content;
+        if (command.contains(QStringLiteral("command"))) {
+            problem(file, QStringLiteral("project_bundle.error.both_command"), name);
+            return;
+        }
+        if (!readSibling(file, commandFile, relative, content)) return;
+        command.insert(QStringLiteral("command"), content);
+        m_result.commandFileSiblings.insert(key, relative);
+    }
+    QJsonObject http = command.value(QStringLiteral("http_config")).toObject();
+    // No corpo do tipo "file", body_file já é o arquivo que vai como bytes: fica como está.
+    if (!http.value(QStringLiteral("body_file")).toString().isEmpty()
+        && http.value(QStringLiteral("body_type")).toString() != QLatin1String("file")) {
+        QString relative, content;
+        if (http.contains(QStringLiteral("body"))) {
+            problem(file, QStringLiteral("project_bundle.error.both_body"), name);
+            return;
+        }
+        if (!readSibling(file, http.take(QStringLiteral("body_file")).toString(), relative, content)) return;
+        http.insert(QStringLiteral("body"), content);
+        command.insert(QStringLiteral("http_config"), http);
+        m_result.bodyFileSiblings.insert(key, relative);
     }
     m_commandFileByKey.insert(key, file);
     m_commands.append(command);

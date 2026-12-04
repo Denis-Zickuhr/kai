@@ -2867,5 +2867,15 @@
   "project_bundle.error.not_a_command": "Não é um arquivo de comando (sem \"name\" ou \"commands\")",
   "project_bundle.error.folder_key": "\"folder\" não vale aqui: o diretório é a pasta",
   "project_bundle.error.several_need_cli_path": "Vários projetos aqui: cada um precisa do seu cli_path (%1)",
-  "cli.import.done_projects": "%1 projetos importados"
+  "cli.import.done_projects": "%1 projetos importados",
+  "project_bundle.error.sibling_outside": "Arquivo fora da pasta de projeto: %1",
+  "project_bundle.error.sibling_unreadable": "Não foi possível ler o arquivo referenciado: %1",
+  "project_bundle.error.both_command": "Use command ou command_file, não os dois: %1",
+  "project_bundle.error.both_body": "Use body ou body_file, não os dois: %1",
+  "asset.error.refused": "Asset recusado (fora de assets/ ou ausente): %1",
+  "asset.warning.missing": "Asset não encontrado: %1",
+  "asset.warning.no_bundle": "asset: só funciona numa pasta de projeto .kai: %1",
+  "icon_picker.copy_to_assets": "Copiar para os assets do projeto?",
+  "icon_picker.tab.icons": "Ícones",
+  "icon_picker.tab.assets": "Assets do projeto"
 }

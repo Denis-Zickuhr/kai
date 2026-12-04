@@ -10,6 +10,7 @@
 #include "ui/shared/dialog-utils.h"
 
 #if defined(Q_OS_WIN)
+#include <QFileInfo>
 #include <windows.h>
 #include <dwmapi.h>
 #endif
@@ -261,7 +262,19 @@ QString MainWindow::folderDocumentDirectory(const QString &folderId) const
     if (path == QLatin1String("~") || path.startsWith(QStringLiteral("~/"))) {
         path = QDir::homePath() + path.mid(1);
     }
-    return QDir::isAbsolutePath(path) ? path : QString();
+    if (!QDir::isAbsolutePath(path)) {
+        return QString();
+    }
+    // Pasta de projeto (.kai) com README próprio: ele é a documentação; sem, a do repositório.
+    for (const core::Folder &folder : m_commandsData.folders) {
+        if (folder.id == folderId && !folder.projectBundle.isEmpty()) {
+            const QString bundle = QDir::cleanPath(path + QLatin1Char('/') + folder.projectBundle);
+            if (QFileInfo(bundle + QStringLiteral("/README.md")).isFile()) {
+                return bundle;
+            }
+        }
+    }
+    return path;
 }
 
 void MainWindow::fixDocDirectory(bool automatic, const QString &directory, const QString &suggestion)

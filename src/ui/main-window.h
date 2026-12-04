@@ -205,6 +205,8 @@ private slots:
     void trackScreenChanges();
     void handleThemeReloaded(const utils::ResolvedTheme &theme);
     void handleNewFolderRequested();
+    // Editores de um item de pasta de projeto (.kai) oferecem os assets dela nos seletores de ícone.
+    void applyBundleContext(QWidget *editor, const QString &folderId);
     void handleNewCommandRequested();
     void handleNewPipelineRequested();
     void createCommandFlow(bool asPipeline);

@@ -14,6 +14,7 @@ class TrayMenu : public QMenu {
 public:
     struct State {
         int runningCount = 0;
+        bool screenshotEnabled = false;
         QString updateVersion; // versão nova conhecida pela busca automática; vazio = sem item
         bool notificationsEnabled = false;
         QStringList environmentIds;
@@ -35,6 +36,9 @@ public:
 
 signals:
     void toggleRequested();
+    // "gui", "gui_current", "gui_all", "screen" ou "full"; delaySec -1 = o das configurações.
+    void screenshotRequested(const QString &kind, int delaySec);
+    void screenshotFolderRequested();
     void updateRequested();
     void quickRunRequested();
     void stopAllRequested();

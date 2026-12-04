@@ -35,6 +35,7 @@
 #include "utils/logger.h"
 #include "utils/translation-manager.h"
 #include "cli/cli-store.h"
+#include "cli/cli-screenshot-verb.h"
 #include "cli/cli-version-check.h"
 #include "core/config-manager.h"
 #include "core/store-preview.h"
@@ -156,6 +157,7 @@ int main(int argc, char *argv[])
         {QStringLiteral("init"), &kai::cli::runInitVerb},
         {QStringLiteral("convert"), &kai::cli::runConvertVerb},
         {QStringLiteral("store"), &kai::cli::runStoreVerb},
+        {QStringLiteral("screenshot"), &kai::cli::runScreenshotVerb},
     };
     if (rawArgs.size() >= 2 && cliVerbs.contains(rawArgs.at(1))) {
         QCoreApplication verbApp(argc, argv);
@@ -342,6 +344,10 @@ int main(int argc, char *argv[])
     QObject::connect(ipc, &ipc::IpcServer::importRequested, &window,
         [&window](const QString &path, const QStringList &only, bool &ok, QString &message) {
             ok = window.importProjectFromCli(path, only, message);
+        });
+    QObject::connect(ipc, &ipc::IpcServer::screenshotRequested, &window,
+        [&window](const QJsonObject &request, const kai::ipc::DeferredReply &reply) {
+            window.handleScreenshotRequest(request, reply);
         });
     QObject::connect(ipc, &ipc::IpcServer::storeInstallRequested, &window,
         [&window](const QJsonObject &request, bool &ok, QString &message) {

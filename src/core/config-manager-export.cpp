@@ -371,6 +371,13 @@ QString ConfigManager::exportGlobal(const SettingsData &settings, const Commands
         settingsObj["updates"] = updates;
     }
 
+    {
+        // A pasta é um caminho desta máquina: não viaja.
+        QJsonObject screenshot = settings.screenshot.toJson();
+        screenshot.remove(QStringLiteral("save_dir"));
+        settingsObj["screenshot"] = screenshot;
+    }
+
     // ENVIRONMENTS (pacotes selecionáveis + segredos); exportSelective lê esta
     // chave daqui. Mesmo formato de saveSettings().
     {

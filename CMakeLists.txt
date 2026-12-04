@@ -157,6 +157,14 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/install-kind.cpp
     src/core/store-model.h
     src/core/store-model.cpp
+    src/core/screenshot-settings.h
+    src/core/screenshot-settings.cpp
+    src/core/screenshot-filename.h
+    src/core/screenshot-filename.cpp
+    src/core/screenshot-history.h
+    src/core/screenshot-history.cpp
+    src/core/virtual-desktop-layout.h
+    src/core/virtual-desktop-layout.cpp
     src/core/store-preview.h
     src/core/store-preview.cpp
     src/core/store-local.h
@@ -320,6 +328,16 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/store-installer.cpp
     src/engine/store-signature.h
     src/engine/store-signature.cpp
+    src/engine/screenshot/session-detect.h
+    src/engine/screenshot/session-detect.cpp
+    src/engine/screenshot/capture-backend.h
+    src/engine/screenshot/capture-backend.cpp
+    src/engine/screenshot/qscreen-capture-backend.h
+    src/engine/screenshot/qscreen-capture-backend.cpp
+    src/engine/screenshot/fake-capture-backend.h
+    src/engine/screenshot/fake-capture-backend.cpp
+    src/engine/screenshot/image-export-job.h
+    src/engine/screenshot/image-export-job.cpp
     src/engine/update-checker.h
     src/engine/update-checker.cpp
     src/engine/update-signing-key.h
@@ -397,6 +415,9 @@ add_library(kai-engine ${KAI_LIB_TYPE}
 
 target_include_directories(kai-engine PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kai-engine PUBLIC kai-core Qt6::Core Qt6::Gui Qt6::Network)
+if(WIN32)
+    target_link_libraries(kai-engine PUBLIC user32)
+endif()
 if(KAI_PCH)
     target_precompile_headers(kai-engine REUSE_FROM kai-core)
 endif()
@@ -785,6 +806,13 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-pipelines.cpp
     src/ui/main-window-project-import.cpp
     src/ui/main-window-store.cpp
+    src/ui/main-window-screenshot.cpp
+    src/ui/shared/global-hotkey-registry.h
+    src/ui/shared/global-hotkey-registry.cpp
+    src/ui/features/screenshot/screenshot-controller.h
+    src/ui/features/screenshot/screenshot-controller.cpp
+    src/ui/features/settings/tabs/screenshot-tab.h
+    src/ui/features/settings/tabs/screenshot-tab.cpp
     src/ui/main-window-bundle.cpp
     src/ui/main-window-updates.cpp
     src/ui/features/updates/update-auto-check.h
@@ -890,6 +918,8 @@ endif()
 add_library(kai-cli ${KAI_LIB_TYPE}
     src/cli/cli-store.h
     src/cli/cli-store.cpp
+    src/cli/cli-screenshot-verb.h
+    src/cli/cli-screenshot-verb.cpp
     src/cli/cli-version-check.h
     src/cli/cli-version-check.cpp
     src/cli/cli-local-executor.h

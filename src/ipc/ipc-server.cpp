@@ -1,6 +1,7 @@
 #include "ipc/ipc-server.h"
 #include "core/ipc-endpoint.h"
 
+#include <QPointer>
 #include <QTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -152,6 +153,24 @@ void IpcServer::dispatchRequest(QLocalSocket *conn, const QByteArray &line)
                 return;
             }
 
+            if (cmd == QStringLiteral("screenshot")) {
+                if (auto *idle = conn->findChild<QTimer *>(QStringLiteral("kai_idle_timeout"))) {
+                    idle->stop();
+                }
+                const QPointer<QLocalSocket> socket(conn);
+                emit screenshotRequested(req.value(QStringLiteral("request")).toObject(),
+                                         [socket](const QJsonObject &answer) {
+                    if (!socket) return;
+                    socket->write(QJsonDocument(answer).toJson(QJsonDocument::Compact) + "\n");
+                    socket->flush();
+                    QLocalSocket *raw = socket.data();
+                    QObject::connect(raw, &QLocalSocket::bytesWritten, raw, [raw](qint64) {
+                        if (raw->bytesToWrite() == 0) raw->disconnectFromServer();
+                    });
+                    if (raw->bytesToWrite() == 0) raw->disconnectFromServer();
+                });
+                return;
+            }
             if (cmd == QStringLiteral("run")) {
                 bool ok = false;
                 QString message;

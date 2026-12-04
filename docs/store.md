@@ -57,6 +57,8 @@ Updates are checked only when the Store is open or when you click **Refresh**. *
 - An index can be **signed** (ed25519). A provider that declares a key and serves a missing or wrong signature **blocks installs**. The signature covers each `package.yml` hash, which in turn covers its files.
 - Descriptions are rendered as Markdown without HTML. Icons are raster images only.
 
+A package whose commands call `kai screenshot` declares `kai.requires: [screenshot]`.
+
 ## From the terminal
 
 ```

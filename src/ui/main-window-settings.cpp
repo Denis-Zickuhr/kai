@@ -1,5 +1,6 @@
 
 
+#include "ui/shared/global-hotkey-registry.h"
 #include "ui/main-window.h"
 #include "ui/features/updates/update-auto-check.h"
 #include "ui/features/updates/update-dialog.h"
@@ -131,6 +132,7 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
         return false;
     }
     m_outputMaxLogSizeChars = qMax(1, newSettings.outputMaxLogSizeKb) * 1024;
+    applyGlobalHotkeys();
     if (m_updateAutoCheck) {
         m_updateAutoCheck->refresh();
     }
@@ -179,9 +181,6 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
     if (newSettings.shortcuts != old.shortcuts) {
         setupActionShortcuts();
     }
-    if (newSettings.globalHotkey != old.globalHotkey || newSettings.paletteHotkey != old.paletteHotkey) {
-        setupGlobalHotkey();
-    }
     if (newSettings.executionActionsPlacement != old.executionActionsPlacement
         || newSettings.displayActionsPlacement != old.displayActionsPlacement
         || newSettings.itemActionsPlacement != old.itemActionsPlacement
@@ -206,6 +205,18 @@ void MainWindow::handleSettingsRequested()
         showUpdateDialog(&dialog, betas);
         dialog.setUpdateStatus(updateStatusText(core::loadUpdateState(updateStateFile)));
     });
+    for (const QString &id : core::ScreenshotSettings::hotkeyIds()) {
+        QString text;
+        // Chaves: settings.screenshot.hotkey.status.registered não aparece; in_use|unsupported|duplicate|invalid sim.
+        switch (m_hotkeys->status(QStringLiteral("screenshot.") + id)) {
+        case GlobalHotkeyRegistry::Status::InUse: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.in_use")); break;
+        case GlobalHotkeyRegistry::Status::Unsupported: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.unsupported")); break;
+        case GlobalHotkeyRegistry::Status::DuplicateInKai: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.duplicate")); break;
+        case GlobalHotkeyRegistry::Status::Invalid: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.invalid")); break;
+        default: break;
+        }
+        dialog.setScreenshotHotkeyStatus(id, text);
+    }
     // Restaurar o layout vale na hora, independente do OK/Cancelar.
     connect(&dialog, &SettingsDialog::restoreLayoutRequested, this, &MainWindow::restoreDefaultLayout);
     // A grade só vale ao confirmar com OK.
@@ -229,6 +240,7 @@ void MainWindow::handleSettingsRequested()
         return;
     }
     m_outputMaxLogSizeChars = qMax(1, newSettings.outputMaxLogSizeKb) * 1024;
+    applyGlobalHotkeys();
     if (m_updateAutoCheck) {
         m_updateAutoCheck->refresh();
     }
@@ -290,11 +302,6 @@ void MainWindow::handleSettingsRequested()
             m_commandTree->setBackground(newSettings.commandsBackgroundImage,
                                          newSettings.commandsBackgroundOpacity);
         }
-    }
-
-    if (newSettings.globalHotkey != currentSettings.globalHotkey
-        || newSettings.paletteHotkey != currentSettings.paletteHotkey) {
-        setupGlobalHotkey();
     }
 
     if (newSettings.windowMode != currentSettings.windowMode

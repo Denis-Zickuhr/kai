@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QVector>
 
+#include "core/screenshot-settings.h"
 #include "core/update-state.h"
 #include "core/ai-profile.h"
 #include "core/interpreter-settings.h"
@@ -246,6 +247,9 @@ struct SettingsData {
 
     // Buscar atualização, objeto "updates".
     UpdateSettings updates;
+
+    // Captura de tela, objeto "screenshot".
+    ScreenshotSettings screenshot;
 };
 
 // Carrega/persiste commands.json e settings.json em ~/.config/kai/ (Linux) ou %APPDATA%/Kai/ (Windows),
@@ -380,6 +384,10 @@ public:
         // Notas do pacote (sempre `local == false`).
         QVector<Note> notes;
         // O pacote trouxe PREFERÊNCIAS gerais (detectado por "active_theme", só presente com `selection.settings`).
+        // O pacote trouxe o objeto "updates" / "screenshot" (só então são aplicados).
+        bool hasUpdates = false;
+        bool hasScreenshot = false;
+        std::optional<bool> importedAutoCheck;
         bool hasSettings = false;
         // Trouxe PACOTES DE AMBIENTE, independente de `hasSettings`.
         bool hasEnvironments = false;

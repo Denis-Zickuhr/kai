@@ -1,0 +1,208 @@
+#include <QtTest>
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QJsonObject>
+#include <QKeySequence>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QSignalSpy>
+#include <QSpinBox>
+#include <QTemporaryDir>
+
+#include "core/config-manager.h"
+#include "engine/screenshot/fake-capture-backend.h"
+#include "ui/features/screenshot/screenshot-controller.h"
+#include "ui/features/settings/tabs/screenshot-tab.h"
+#include "ui/main-window.h"
+#include "ui/shared/global-hotkey-registry.h"
+#include "ui/shared/tray-menu.h"
+
+using namespace kai;
+using ui::GlobalHotkeyRegistry;
+
+namespace {
+
+// Registrar falso: guarda o que está ativo; "Ctrl+Alt+U" está ocupada pelo sistema.
+struct Keys {
+    QStringList active;
+
+    struct Handle : GlobalHotkeyRegistry::Handle {
+        Keys *keys;
+        QString sequence;
+        ~Handle() override { keys->active.removeOne(sequence); }
+    };
+
+    GlobalHotkeyRegistry::Registrar registrar()
+    {
+        return [this](const QKeySequence &sequence, QObject *, const std::function<void()> &)
+                   -> std::unique_ptr<GlobalHotkeyRegistry::Handle> {
+            if (sequence.toString() == QLatin1String("Ctrl+Alt+U")) return nullptr;
+            auto handle = std::make_unique<Handle>();
+            handle->keys = this;
+            handle->sequence = sequence.toString();
+            active << handle->sequence;
+            return handle;
+        };
+    }
+};
+
+} // namespace
+
+class TestScreenshotApp : public QObject {
+    Q_OBJECT
+
+private slots:
+    void registryReRegistersOnlyWhatChanged()
+    {
+        Keys keys;
+        GlobalHotkeyRegistry registry;
+        registry.setRegistrar(keys.registrar());
+        registry.setSupported([](const QString &id) { return id != QLatin1String("screenshot.screen"); });
+        using S = GlobalHotkeyRegistry::Status;
+        registry.apply({{QStringLiteral("app.toggle"), QStringLiteral("Ctrl+Shift+B")},
+                        {QStringLiteral("screenshot.full"), QStringLiteral("Ctrl+Alt+U")},
+                        {QStringLiteral("screenshot.screen"), QStringLiteral("Print")},
+                        {QStringLiteral("screenshot.gui"), QString()},
+                        {QStringLiteral("screenshot.gui_all"), QStringLiteral("Ctrl+K")},
+                        {QStringLiteral("screenshot.gui_current"), QStringLiteral("Ctrl+K")}});
+        QCOMPARE(registry.status(QStringLiteral("app.toggle")), S::Registered);
+        QCOMPARE(registry.status(QStringLiteral("screenshot.full")), S::InUse);
+        QCOMPARE(registry.status(QStringLiteral("screenshot.screen")), S::Unsupported);
+        QCOMPARE(registry.status(QStringLiteral("screenshot.gui")), S::Unbound);
+        QCOMPARE(registry.status(QStringLiteral("screenshot.gui_all")), S::DuplicateInKai);
+        QCOMPARE(registry.status(QStringLiteral("screenshot.gui_current")), S::DuplicateInKai);
+        QCOMPARE(keys.active, QStringList{QStringLiteral("Ctrl+Shift+B")});
+
+        registry.apply({{QStringLiteral("app.toggle"), QStringLiteral("Ctrl+Alt+K")}});
+        QCOMPARE(keys.active, QStringList{QStringLiteral("Ctrl+Alt+K")});
+    }
+
+    // Salvar as configurações re-registra os atalhos (de mostrar/ocultar e de captura) sem reiniciar.
+    void changingTheToggleShortcutAppliesWithoutRestart()
+    {
+        QTemporaryDir config;
+        qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+        Keys keys; // antes da janela: os registros dela apontam para cá até ela morrer
+        ui::MainWindow window;
+        window.hotkeys()->setSupported({});
+        window.hotkeys()->setRegistrar(keys.registrar());
+        window.applyGlobalHotkeys();
+        QCOMPARE(keys.active, QStringList{QStringLiteral("Ctrl+Shift+B")});
+        core::SettingsData settings = core::ConfigManager().loadSettings();
+        settings.globalHotkey = QStringLiteral("Ctrl+Alt+K");
+        QString error;
+        QVERIFY2(window.applySettingsFromAgent(settings, error), qPrintable(error));
+        QCOMPARE(keys.active, QStringList{QStringLiteral("Ctrl+Alt+K")});
+        QVERIFY(window.globalHotkeyRegistered());
+    }
+
+    void controllerCapturesAsksTheFolderOnceAndSaves()
+    {
+        QTemporaryDir pictures;
+        core::ScreenshotSettings settings;
+        int asked = 0;
+        QByteArray copied;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        host.saveSettings = [&settings](const core::ScreenshotSettings &s) { settings = s; };
+        host.pickDirectory = [&]() {
+            ++asked;
+            return pictures.path();
+        };
+        host.copyToClipboard = [&copied](const QByteArray &png, const QString &) { copied = png; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(engine::FakeCaptureBackend::fromEnvironment(
+                QString(), QStringLiteral("0,0,64x48@1;64,0,32x32@1")));
+        });
+        const auto run = [&controller](const QJsonObject &request) {
+            std::optional<ui::ScreenshotOutcome> out;
+            controller.start(ui::ScreenshotRequest::fromJson(request),
+                             [&out](const ui::ScreenshotOutcome &o) { out = o; });
+            for (int i = 0; i < 300 && !out; ++i) QTest::qWait(10);
+            return out.value_or(ui::ScreenshotOutcome{ui::ScreenshotOutcome::Usage, {}, {}, {}});
+        };
+        const auto first = run({{"kind", "full"}});
+        QCOMPARE(first.code, ui::ScreenshotOutcome::Ok);
+        QCOMPARE(QImage(first.path).size(), QSize(96, 48));
+        QCOMPARE(run({{"kind", "full"}}).code, ui::ScreenshotOutcome::Ok);
+        QCOMPARE(asked, 1);
+        QCOMPARE(settings.saveDir, pictures.path());
+
+        const auto raw = run({{"kind", "full"}, {"raw", true}});
+        QVERIFY(raw.path.isEmpty());
+        QVERIFY(QFile::exists(raw.rawPath));
+#ifndef Q_OS_WIN
+        QVERIFY(!(QFile::permissions(raw.rawPath) & (QFile::ReadOther | QFile::ReadGroup)));
+#endif
+        QFile::remove(raw.rawPath);
+        const auto clip = run({{"kind", "screen"}, {"clipboard", true}});
+        QVERIFY(clip.path.isEmpty());
+        QVERIFY(copied.startsWith("\x89PNG"));
+
+        settings.saveDir.clear();
+        host.pickDirectory = []() { return QString(); };
+        ui::ScreenshotController cancelling(host);
+        cancelling.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QString()));
+        });
+        std::optional<ui::ScreenshotOutcome> cancelled;
+        cancelling.start(ui::ScreenshotRequest::fromJson({{"kind", "full"}}),
+                         [&cancelled](const ui::ScreenshotOutcome &o) { cancelled = o; });
+        QTRY_VERIFY(cancelled.has_value());
+        QCOMPARE(cancelled->code, ui::ScreenshotOutcome::Cancelled);
+
+        settings.enabled = false;
+        QCOMPARE(run({{"kind", "full"}}).code, ui::ScreenshotOutcome::Unavailable);
+    }
+
+    void theTabReflectsItsDependencies()
+    {
+        core::ScreenshotSettings settings;
+        ui::ScreenshotTab tab(settings);
+        tab.show();
+        auto *quality = tab.findChild<QSpinBox *>(QStringLiteral("screenshotQuality"));
+        auto *format = tab.findChild<QComboBox *>(QStringLiteral("screenshotFormat"));
+        QVERIFY(!quality->isVisible());
+        format->setCurrentIndex(1);
+        QVERIFY(quality->isVisible());
+        auto *preview = tab.findChild<QLabel *>(QStringLiteral("screenshotPreview"));
+        QVERIFY(preview->text().endsWith(QStringLiteral(".jpg")));
+        tab.findChild<QLineEdit *>(QStringLiteral("screenshotPattern"))->setText(QStringLiteral("x-%Y"));
+        QVERIFY(preview->text().startsWith(QStringLiteral("x-2")));
+        auto *enabled = tab.findChild<QCheckBox *>(QStringLiteral("screenshotEnabled"));
+        enabled->setChecked(false);
+        QVERIFY(!quality->isEnabled());
+        QVERIFY(!tab.settings().enabled);
+        QCOMPARE(tab.settings().format, QStringLiteral("jpg"));
+    }
+
+    void theTraySubmenuFollowsTheSwitch()
+    {
+        ui::TrayMenu menu;
+        ui::TrayMenu::State state;
+        menu.rebuild(state);
+        const auto submenu = [&menu]() { return menu.findChild<QMenu *>(QStringLiteral("trayScreenshotMenu")); };
+        QVERIFY(!submenu() || !submenu()->menuAction()->isVisible() || menu.actions().indexOf(submenu()->menuAction()) < 0);
+        state.screenshotEnabled = true;
+        menu.rebuild(state);
+        QSignalSpy requested(&menu, &ui::TrayMenu::screenshotRequested);
+        bool found = false;
+        for (QAction *top : menu.actions()) {
+            if (!top->menu() || top->menu()->objectName() != QLatin1String("trayScreenshotMenu")) continue;
+            found = true;
+            for (QAction *action : top->menu()->actions()) {
+                if (action->data().toString() == QLatin1String("full")) action->trigger();
+            }
+        }
+        QVERIFY(found);
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.at(0).at(0).toString(), QStringLiteral("full"));
+    }
+};
+
+QTEST_MAIN(TestScreenshotApp)
+#include "test_screenshot_app.moc"

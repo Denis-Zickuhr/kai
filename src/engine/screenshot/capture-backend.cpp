@@ -4,6 +4,9 @@
 
 #include "engine/screenshot/fake-capture-backend.h"
 #include "engine/screenshot/qscreen-capture-backend.h"
+#ifdef KAI_HAVE_DBUS
+#include "engine/screenshot/portal-capture-backend.h"
+#endif
 
 namespace kai::engine {
 
@@ -48,7 +51,11 @@ std::unique_ptr<CaptureBackend> createCaptureBackend(SessionKind session, QStrin
     case SessionKind::Wslg:
         return unavailable("screenshot.error.wslg");
     case SessionKind::Wayland:
+#ifdef KAI_HAVE_DBUS
+        return std::make_unique<PortalCaptureBackend>(parent);
+#else
         return unavailable("screenshot.error.portal_unavailable");
+#endif
     case SessionKind::Offscreen:
         return unavailable("screenshot.error.no_display");
     }

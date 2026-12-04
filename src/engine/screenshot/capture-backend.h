@@ -32,6 +32,8 @@ class CaptureBackend : public QObject {
 
 public:
     using QObject::QObject;
+    // false onde não se sabe sob qual tela está o ponteiro (portal).
+    virtual bool pointerKnown() const { return true; }
     // Nomes de tela (QScreen::name); vazio = todas.
     virtual void capture(const QStringList &screenNames) = 0;
 

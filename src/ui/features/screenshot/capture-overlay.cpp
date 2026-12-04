@@ -312,6 +312,7 @@ void CaptureOverlay::mousePressEvent(QMouseEvent *event)
         return;
     }
     if (event->button() != Qt::LeftButton) return;
+    m_session->pointerEntered(m_index);
     m_message.clear();
     const QPoint point = canvasPoint(event);
     // Com uma ferramenta escolhida, as alças continuam redimensionando; no resto, desenha.
@@ -327,6 +328,7 @@ void CaptureOverlay::mousePressEvent(QMouseEvent *event)
 
 void CaptureOverlay::mouseMoveEvent(QMouseEvent *event)
 {
+    m_session->pointerEntered(m_index);
     const QPoint point = canvasPoint(event);
     if (event->buttons() & Qt::LeftButton) {
         if (m_drawing) dragTool(point, event->modifiers() & Qt::ShiftModifier);

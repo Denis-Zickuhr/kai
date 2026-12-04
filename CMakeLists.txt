@@ -80,6 +80,10 @@ if(KAI_GC_SECTIONS AND NOT WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release" AND CMA
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Svg Test)
+# Captura de tela no Wayland (xdg-desktop-portal). Opcional: sem DBus a sessão Wayland responde "indisponível".
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 QUIET COMPONENTS DBus)
+endif()
 
 # --- QHotkey: atalho global cross-platform ---
 include(FetchContent)
@@ -336,6 +340,8 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/screenshot/annotation-renderer.cpp
     src/engine/screenshot/session-detect.h
     src/engine/screenshot/session-detect.cpp
+    src/engine/screenshot/portal-response.h
+    src/engine/screenshot/portal-response.cpp
     src/engine/screenshot/capture-backend.h
     src/engine/screenshot/capture-backend.cpp
     src/engine/screenshot/qscreen-capture-backend.h
@@ -421,6 +427,13 @@ add_library(kai-engine ${KAI_LIB_TYPE}
 
 target_include_directories(kai-engine PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kai-engine PUBLIC kai-core Qt6::Core Qt6::Gui Qt6::Network)
+if(TARGET Qt6::DBus)
+    target_sources(kai-engine PRIVATE
+        src/engine/screenshot/portal-capture-backend.h
+        src/engine/screenshot/portal-capture-backend.cpp)
+    target_link_libraries(kai-engine PUBLIC Qt6::DBus)
+    target_compile_definitions(kai-engine PUBLIC KAI_HAVE_DBUS)
+endif()
 if(WIN32)
     target_link_libraries(kai-engine PUBLIC user32)
 endif()

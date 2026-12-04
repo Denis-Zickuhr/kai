@@ -327,6 +327,36 @@ private slots:
         QCOMPARE(out.pixelColor(30, 30), QColor(Qt::black));
     }
 
+    // Sem posição do ponteiro (portal), modo "atual": o primeiro overlay que vê o mouse fica com a captura.
+    void withoutAPointerTheScreenIsPickedByTheMouse()
+    {
+        struct Blind : engine::FakeCaptureBackend {
+            using engine::FakeCaptureBackend::FakeCaptureBackend;
+            bool pointerKnown() const override { return false; }
+        };
+        QTemporaryDir pictures;
+        core::ScreenshotSettings settings;
+        settings.saveDir = pictures.path();
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<Blind>(engine::FakeCaptureBackend::fromEnvironment(
+                QString(), QStringLiteral("0,0,400x300@1;400,0,200x150@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}, {"mode", "current"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 2);
+        ui::CaptureOverlay *second = controller.overlays().at(1);
+        QTest::mouseMove(second, QPoint(20, 20));
+        QTRY_VERIFY(!controller.overlays().first()->isVisible());
+        QVERIFY(second->isVisible());
+        QTest::keyClick(second, Qt::Key_Return);
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(QImage(outcome->path).size(), QSize(200, 150)); // a tela escolhida, não a primeira
+    }
+
     void theTabReflectsItsDependencies()
     {
         core::ScreenshotSettings settings;

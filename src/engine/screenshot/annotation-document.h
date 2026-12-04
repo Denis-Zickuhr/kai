@@ -21,7 +21,10 @@ struct Annotation {
     int thickness = 3;
     double opacity = 1.0;
     QString text; // também o nome do carimbo
+    QString font; // família do texto; vazio = a do sistema
+    int fontSize = 24; // pixels do canvas
 
+    bool operator==(const Annotation &other) const = default;
     QRectF bounds() const; // dos dois pontos extremos (formas e efeitos)
 };
 
@@ -34,6 +37,8 @@ public:
 
     const QVector<Annotation> &items() const { return m_items; }
     void add(const Annotation &item);
+    void replace(int index, const Annotation &item);
+    void remove(int index);
     void undo();
     void redo();
     bool canUndo() const { return m_stack.canUndo(); }
@@ -44,6 +49,8 @@ signals:
 
 private:
     friend class AddAnnotationCommand;
+    friend class ReplaceAnnotationCommand;
+    friend class RemoveAnnotationCommand;
     QVector<Annotation> m_items;
     QUndoStack m_stack;
 };

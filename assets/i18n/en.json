@@ -3019,5 +3019,7 @@
   "screenshot.pin.save": "Save as…",
   "screenshot.pin.close": "Close",
   "help.topic.screenshot.title": "Screenshot",
-  "help.topic.screenshot.keywords": "screenshot capture print screen annotate pin region wayland"
+  "help.topic.screenshot.keywords": "screenshot capture print screen annotate pin region wayland",
+  "screenshot.tool.font": "Font",
+  "screenshot.tool.font_size": "Font size"
 }

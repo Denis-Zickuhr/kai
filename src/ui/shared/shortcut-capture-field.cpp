@@ -68,4 +68,17 @@ void ShortcutCaptureField::keyPressEvent(QKeyEvent *event)
     event->accept();
 }
 
+void ShortcutCaptureField::keyReleaseEvent(QKeyEvent *event)
+{
+    if (event->key() != Qt::Key_Print && event->key() != Qt::Key_SysReq) {
+        QLineEdit::keyReleaseEvent(event);
+        return;
+    }
+    const int modifiers = static_cast<int>(event->modifiers()
+        & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier));
+    m_sequence = QKeySequence(modifiers | Qt::Key_Print);
+    updateDisplayText();
+    event->accept();
+}
+
 } // namespace kai::ui

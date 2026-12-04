@@ -1,5 +1,6 @@
 #include "ui/features/screenshot/screenshot-controller.h"
 
+#include <QApplication>
 #include <QUrl>
 #include <QDesktopServices>
 #include <QBuffer>
@@ -168,6 +169,8 @@ void ScreenshotController::fail(ScreenshotOutcome::Code code, const QString &mes
 void ScreenshotController::start(const ScreenshotRequest &request, const Done &done)
 {
     if (m_busy) {
+        // Pedir de novo com a captura aberta traz o overlay de volta ao teclado.
+        if (m_session && !m_exporting) showOverlays(QString());
         ScreenshotOutcome busy;
         busy.code = ScreenshotOutcome::Cancelled;
         busy.message = utils::tr(QStringLiteral("screenshot.error.busy"));
@@ -175,6 +178,8 @@ void ScreenshotController::start(const ScreenshotRequest &request, const Done &d
         return;
     }
     m_busy = true;
+    utils::Logger::info(QStringLiteral("Screenshot"),
+                        QStringLiteral("capture requested (kind %1)").arg(static_cast<int>(request.kind)));
     m_request = request;
     m_done = done;
     const core::ScreenshotSettings settings = m_host.settings();
@@ -263,6 +268,17 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
     for (int i = 0; i < m_session->layout().count(); ++i) {
         m_overlays.push_back(std::make_unique<CaptureOverlay>(m_session.get(), i));
     }
+    // Um diálogo modal aberto bloquearia os overlays (sem clique nem Esc); filhos dele não são bloqueados.
+    if (QWidget *modal = QApplication::activeModalWidget()) {
+        for (const auto &overlay : m_overlays) {
+            overlay->setParent(modal, overlay->windowFlags() | Qt::Window);
+            overlay->setGeometry(m_session->layout().screen(overlay->screenIndex()).logicalGeometry);
+        }
+        // O diálogo não os apaga: quem os possui é o controller.
+        connect(modal, &QObject::destroyed, m_session.get(), &CaptureSession::cancel);
+    }
+    utils::Logger::info(QStringLiteral("Screenshot"),
+                        QStringLiteral("overlay opened on %1 screen(s)").arg(m_overlays.size()));
     loadState();
     // Um monitor desligado no meio da captura: cancela.
     connect(qApp, &QGuiApplication::screenRemoved, m_session.get(), &CaptureSession::cancel);
@@ -302,6 +318,8 @@ void ScreenshotController::loadState()
     for (const QJsonValue &v : state.value(QStringLiteral("recent_colors")).toArray()) recent << v.toString();
     m_session->setRecentColors(recent);
     m_session->setStamp(state.value(QStringLiteral("stamp")).toString());
+    m_session->setTextFontFamily(state.value(QStringLiteral("font")).toString());
+    m_session->setTextSize(state.value(QStringLiteral("font_size")).toInt(24));
     const QJsonArray last = state.value(QStringLiteral("selection")).toArray();
     if (m_session->settings().rememberSelection && last.size() == 4) {
         const QRect rect(last.at(0).toInt(), last.at(1).toInt(), last.at(2).toInt(), last.at(3).toInt());
@@ -316,7 +334,9 @@ void ScreenshotController::saveState()
     const QString path = m_host.configDir + QStringLiteral("/screenshot-state.json");
     const QRect rect = m_session->selection().rect();
     QJsonObject state{{QStringLiteral("recent_colors"), QJsonArray::fromStringList(m_session->recentColors())},
-                      {QStringLiteral("stamp"), m_session->stamp()}};
+                      {QStringLiteral("stamp"), m_session->stamp()},
+                      {QStringLiteral("font"), m_session->textFontFamily()},
+                      {QStringLiteral("font_size"), m_session->textSize()}};
     if (m_session->settings().rememberSelection && !rect.isEmpty()) {
         state.insert(QStringLiteral("selection"), QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()});
     }
@@ -337,6 +357,7 @@ void ScreenshotController::saveState()
 void ScreenshotController::closeOverlays()
 {
     hideOverlays();
+    for (const auto &overlay : m_overlays) overlay->setParent(nullptr, overlay->windowFlags());
     // Libera as imagens: nada da captura fica na memória depois. deleteLater: pode estar dentro de um evento deles.
     for (auto &overlay : m_overlays) overlay.release()->deleteLater();
     m_overlays.clear();

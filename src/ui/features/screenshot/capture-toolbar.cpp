@@ -1,5 +1,6 @@
 #include "ui/features/screenshot/capture-toolbar.h"
 
+#include <QFontComboBox>
 #include <QColorDialog>
 #include <QCursor>
 #include <QFrame>
@@ -39,6 +40,20 @@ QIcon swatchIcon(const QColor &color)
     return QIcon(pixmap);
 }
 
+// Texto legível sobre a cor de destaque.
+QColor onAccent()
+{
+    return qGray(QColor(tk::accent()).rgb()) > 150 ? QColor(Qt::black) : QColor(Qt::white);
+}
+
+// O ícone da ferramenta ligada usa a cor que contrasta com o fundo de destaque.
+QIcon toolIcon(const QString &name)
+{
+    QIcon icon = LucideIcons::icon(name, QColor(tk::fg()), 18);
+    icon.addPixmap(LucideIcons::icon(name, onAccent(), 18).pixmap(18, 18), QIcon::Normal, QIcon::On);
+    return icon;
+}
+
 QString panelStyle(const QString &name)
 {
     return QStringLiteral(
@@ -46,12 +61,13 @@ QString panelStyle(const QString &name)
         "QWidget#%1 QToolButton { background: transparent; border: none; border-radius: %5px; padding: 4px; }"
         "QWidget#%1 QToolButton:hover { background: %6; }"
         "QWidget#%1 QToolButton:checked { background: %7; }"
+        "QWidget#%1 QComboBox { background: %2; color: %9; border: 1px solid %3; border-radius: %5px; padding: 2px 4px; }"
         "QWidget#%1 QLabel { background: transparent; color: %8; }"
         "QWidget#%1 QSpinBox { background: %2; color: %9; border: 1px solid %3; border-radius: %5px; padding: 2px 4px; }")
         .arg(name, tk::surface2(), tk::borderColor())
         .arg(tk::radiusLg())
         .arg(tk::radiusMd())
-        .arg(tk::hoverBg(), tk::selBg(), tk::mutedFg(), tk::fg())
+        .arg(tk::hoverBg(), tk::accent(), tk::mutedFg(), tk::fg())
         + QStringLiteral("QWidget#%1 QToolButton { color: %2; }").arg(name, tk::fg());
 }
 
@@ -61,7 +77,7 @@ QToolButton *CaptureToolbar::button(const QString &icon, const QString &tipKey, 
 {
     auto *b = new QToolButton(this);
     b->setObjectName(objectName);
-    if (!icon.isEmpty()) b->setIcon(LucideIcons::icon(icon, QColor(tk::fg()), 18));
+    if (!icon.isEmpty()) b->setIcon(toolIcon(icon));
     b->setIconSize(QSize(18, 18));
     b->setToolTip(utils::tr(tipKey));
     b->setFocusPolicy(Qt::NoFocus); // o teclado continua no overlay
@@ -96,7 +112,11 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
         const QString key = QString::fromLatin1(spec.key);
         QToolButton *b = button(QString::fromLatin1(spec.icon), QStringLiteral("screenshot.tool.") + key,
                                 QStringLiteral("captureTool_") + key);
-        if (spec.tool == Tool::FilledRect) b->setIcon(swatchIcon(QColor(tk::fg())));
+        if (spec.tool == Tool::FilledRect) {
+            QIcon filled = swatchIcon(QColor(tk::fg()));
+            filled.addPixmap(swatchIcon(onAccent()).pixmap(16, 16), QIcon::Normal, QIcon::On);
+            b->setIcon(filled);
+        }
         b->setCheckable(true);
         const Tool tool = spec.tool;
         connect(b, &QToolButton::clicked, this, [this, tool]() {
@@ -114,9 +134,9 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
     m_color = button(QString(), QStringLiteral("screenshot.tool.color"), QStringLiteral("captureColor"));
     connect(m_color, &QToolButton::clicked, this, &CaptureToolbar::showColorPopup);
     m_undo = button(QStringLiteral("undo-2"), QStringLiteral("screenshot.tool.undo"), QStringLiteral("captureUndo"));
-    connect(m_undo, &QToolButton::clicked, this, [this]() { m_session->document().undo(); });
+    connect(m_undo, &QToolButton::clicked, this, [this]() { m_session->undo(); });
     m_redo = button(QStringLiteral("redo-2"), QStringLiteral("screenshot.tool.redo"), QStringLiteral("captureRedo"));
-    connect(m_redo, &QToolButton::clicked, this, [this]() { m_session->document().redo(); });
+    connect(m_redo, &QToolButton::clicked, this, [this]() { m_session->redo(); });
     auto *copy = button(QStringLiteral("copy"), QStringLiteral("screenshot.tool.copy"), QStringLiteral("captureCopy"));
     connect(copy, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Copy); });
     auto *save = button(QStringLiteral("save"), QStringLiteral("screenshot.tool.save"), QStringLiteral("captureSave"));
@@ -184,6 +204,56 @@ void CaptureToolbar::toggleSidePanel()
     m_panel->move(12, 12);
     m_panel->show();
     m_panel->raise();
+}
+
+void CaptureToolbar::refreshTextBar(const QRect &anchor)
+{
+    const auto text = m_session->focusedText();
+    if (!text && m_session->tool() != Tool::Text) {
+        if (m_textBar) m_textBar->hide();
+        return;
+    }
+    if (!m_textBar) {
+        m_textBar = new QWidget(parentWidget());
+        m_textBar->setObjectName(QStringLiteral("captureTextBar"));
+        m_textBar->setAttribute(Qt::WA_StyledBackground, true);
+        m_textBar->setStyleSheet(panelStyle(QStringLiteral("captureTextBar")));
+        m_textBar->setCursor(Qt::ArrowCursor);
+        auto *row = new QHBoxLayout(m_textBar);
+        row->setContentsMargins(8, 4, 8, 4);
+        m_font = new QFontComboBox(m_textBar);
+        m_font->setObjectName(QStringLiteral("captureFont"));
+        m_font->setFocusPolicy(Qt::NoFocus);
+        m_font->setToolTip(utils::tr(QStringLiteral("screenshot.tool.font")));
+        m_font->setFixedWidth(200);
+        connect(m_font, &QFontComboBox::currentFontChanged, this,
+                [this](const QFont &font) { m_session->setTextFontFamily(font.family()); });
+        row->addWidget(m_font);
+        m_textSize = new QSpinBox(m_textBar);
+        m_textSize->setObjectName(QStringLiteral("captureFontSize"));
+        m_textSize->setRange(8, 300);
+        m_textSize->setSuffix(QStringLiteral(" px"));
+        m_textSize->setSingleStep(2);
+        m_textSize->setFocusPolicy(Qt::NoFocus);
+        m_textSize->setToolTip(utils::tr(QStringLiteral("screenshot.tool.font_size")));
+        connect(m_textSize, &QSpinBox::valueChanged, m_session, &CaptureSession::setTextSize);
+        row->addWidget(m_textSize);
+    }
+    {
+        const QSignalBlocker a(m_font), b(m_textSize);
+        const QString family = text ? text->font : m_session->textFontFamily();
+        m_font->setCurrentFont(family.isEmpty() ? QFont() : QFont(family));
+        m_textSize->setValue(text ? text->fontSize : m_session->textSize());
+    }
+    m_textBar->adjustSize();
+    const QWidget *host = parentWidget();
+    // Junto da barra de ferramentas (acima ou abaixo), ou no topo quando ainda não há seleção.
+    int x = anchor.isNull() ? (host->width() - m_textBar->width()) / 2 : anchor.right() - m_textBar->width();
+    int y = anchor.isNull() ? 16 : anchor.bottom() + 6;
+    if (!anchor.isNull() && y + m_textBar->height() > host->height()) y = anchor.top() - m_textBar->height() - 6;
+    m_textBar->move(qBound(0, x, qMax(0, host->width() - m_textBar->width())), qMax(0, y));
+    m_textBar->show();
+    m_textBar->raise();
 }
 
 void CaptureToolbar::showStampPicker()

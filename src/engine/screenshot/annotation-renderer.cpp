@@ -1,5 +1,6 @@
 #include "engine/screenshot/annotation-renderer.h"
 
+#include <QFontMetricsF>
 #include <QFont>
 #include <QLineF>
 #include <QPainterPath>
@@ -59,6 +60,22 @@ void paintEffect(QPainter &painter, const Annotation &item, const CanvasSampler 
 
 } // namespace
 
+QFont textFont(const Annotation &item)
+{
+    QFont font;
+    if (!item.font.isEmpty()) font.setFamily(item.font);
+    font.setPixelSize(qMax(6, item.fontSize));
+    return font;
+}
+
+QRectF textBounds(const Annotation &item)
+{
+    if (item.points.isEmpty()) return {};
+    return QFontMetricsF(textFont(item))
+        .boundingRect(QRectF(item.points.first(), QSizeF(100000, 100000)), Qt::AlignLeft | Qt::AlignTop,
+                      item.text.isEmpty() ? QStringLiteral(" ") : item.text);
+}
+
 void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, const CanvasSampler &sample,
                        const StampPainter &stamp)
 {
@@ -98,9 +115,7 @@ void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, cons
             painter.drawEllipse(item.bounds());
             break;
         case AnnotationTool::Text: {
-            QFont font = painter.font();
-            font.setPixelSize(12 + item.thickness * 3);
-            painter.setFont(font);
+            painter.setFont(textFont(item));
             painter.drawText(QRectF(item.points.first(), QSizeF(100000, 100000)), Qt::AlignLeft | Qt::AlignTop,
                              item.text);
             break;

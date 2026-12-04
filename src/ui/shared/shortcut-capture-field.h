@@ -21,6 +21,8 @@ public:
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
+    // O Windows só entrega o KeyRelease do PrintScreen.
+    void keyReleaseEvent(QKeyEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
 
 private:

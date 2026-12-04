@@ -8,6 +8,7 @@
 
 namespace kai::ui {
 
+class CaptureTextEditor;
 class CaptureToolbar;
 
 // Cobre UMA tela com a imagem congelada. Toda a lógica vive na CaptureSession, em coordenadas do canvas.
@@ -18,6 +19,8 @@ public:
     CaptureOverlay(CaptureSession *session, int screenIndex);
 
     int screenIndex() const { return m_index; }
+    // A lupa só aparece enquanto se escolhe a região (ou a cor).
+    bool magnifierVisible() const;
     // Mostra cobrindo a tela e pega o teclado.
     void present(bool takeKeyboard);
     // Solta/retoma o teclado enquanto um popup ou diálogo precisa digitar.
@@ -34,6 +37,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
 private:
@@ -43,8 +47,8 @@ private:
     void updateCursorShape(const QPoint &canvas);
     void paintChip(QPainter &painter, const QString &text, const QPointF &anchor) const;
     void paintMagnifier(QPainter &painter) const;
-    bool editingText() const;
-    bool handleTextKey(QKeyEvent *event);
+    void syncTextEditor();
+    QCursor toolCursor() const;
     bool handleToolKey(QKeyEvent *event);
     void pressTool(const QPoint &point);
     void dragTool(const QPoint &point, bool constrain);
@@ -55,6 +59,10 @@ private:
     QPixmap m_frozen;
     QString m_message;
     CaptureToolbar *m_toolbar = nullptr;
+    CaptureTextEditor *m_editor = nullptr;
+    bool m_movingText = false;
+    bool m_textMoved = false;
+    QPointF m_textGrab; // do canto do texto até o ponteiro
     bool m_drawing = false;
     QString m_thicknessText; // indicador temporário
     QTimer m_thicknessTimer;

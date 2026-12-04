@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 
 #include "cli/cli-screenshot-verb.h"
+#include "core/capture-selection.h"
 #include "core/cli-reserved-verbs.h"
 #include "core/config-manager.h"
 #include "core/screenshot-filename.h"
@@ -126,6 +127,37 @@ private slots:
         const QPointF point(17, 23);
         QCOMPARE(unscaled.canvasToLocal(0, unscaled.localToCanvas(0, point)), point);
         QCOMPARE(unscaled.localToCanvas(0, QPointF(100, 0)), QPointF(150, 0));
+    }
+
+    void selectionHandlesBoundsAndKeys()
+    {
+        using H = core::CaptureSelection::Handle;
+        core::CaptureSelection s(QRect(0, 0, 100, 80));
+        s.press(QPoint(10, 10), 3);
+        s.release();
+        QVERIFY(s.isEmpty()); // clique sem arrasto
+        s.press(QPoint(10, 10), 3);
+        s.drag(QPoint(50, 40));
+        s.release();
+        QCOMPARE(s.rect(), QRect(10, 10, 40, 30));
+        QCOMPARE(s.hitTest(QPoint(10, 10), 3), H::TopLeft);
+        QCOMPARE(s.hitTest(QPoint(50, 25), 3), H::Right);
+        QCOMPARE(s.hitTest(QPoint(30, 25), 3), H::Inside);
+        QCOMPARE(s.hitTest(QPoint(90, 70), 3), H::None);
+        // Redimensionar passando do lado oposto inverte sem quebrar.
+        s.press(QPoint(50, 25), 3);
+        s.drag(QPoint(2, 25));
+        s.release();
+        QCOMPARE(s.rect(), QRect(2, 10, 8, 30));
+        // Mover e crescer não saem do canvas.
+        s.move(-100, 1000);
+        QCOMPARE(s.rect(), QRect(0, 50, 8, 30));
+        s.resize(1000, 1000);
+        QCOMPARE(s.rect(), QRect(0, 50, 100, 30));
+        s.clear();
+        s.press(QPoint(10, 10), 3);
+        s.drag(QPoint(40, 20), true); // Shift = quadrado
+        QCOMPARE(s.rect(), QRect(10, 10, 30, 30));
     }
 
     void sessionDetection()

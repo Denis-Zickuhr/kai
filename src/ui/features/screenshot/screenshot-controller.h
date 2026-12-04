@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 #include "core/screenshot-settings.h"
 #include "engine/screenshot/capture-backend.h"
@@ -14,6 +15,10 @@
 class QWidget;
 
 namespace kai::ui {
+
+class CaptureOverlay;
+class CaptureSession;
+enum class CaptureAction;
 
 // Um pedido de captura, venha da bandeja, de um atalho, da paleta ou do `kai screenshot`.
 struct ScreenshotRequest {
@@ -55,6 +60,8 @@ public:
         std::function<void(const QByteArray &png, const QString &path)> copyToClipboard;
         // Esconde / devolve as janelas do Kai (opção "esconder antes de capturar").
         std::function<void(bool hidden)> setKaiHidden;
+        // "Salvar como": caminho escolhido a partir do sugerido; vazio = cancelado.
+        std::function<QString(const QString &suggested)> pickSaveFile;
         QString configDir;
     };
     using Done = std::function<void(const ScreenshotOutcome &)>;
@@ -65,6 +72,9 @@ public:
     // Uma captura por vez: um segundo pedido durante outra termina na hora (cancelado).
     void start(const ScreenshotRequest &request, const Done &done);
     bool isBusy() const { return m_busy; }
+    // Os overlays abertos (captura interativa), para os testes.
+    QList<CaptureOverlay *> overlays() const;
+    CaptureSession *session() const;
     // Os testes injetam telas falsas.
     void setBackendFactory(const std::function<std::unique_ptr<engine::CaptureBackend>(QString *)> &factory);
 
@@ -72,6 +82,13 @@ private:
     void capture();
     void handleCaptured(const engine::CaptureResult &result);
     void exportAndFinish(const engine::CaptureResult &result, const QString &screenLabel);
+    void openOverlays(const engine::CaptureResult &result);
+    void closeOverlays();
+    void hideOverlays();
+    void showOverlays(const QString &message);
+    void runAction(CaptureAction action);
+    QString baseName(const QRect &selection) const;
+    bool ensureSaveDir(core::ScreenshotSettings &settings);
     QString targetScreenName() const;
     void finish(const ScreenshotOutcome &outcome);
     void fail(ScreenshotOutcome::Code code, const QString &messageKey);
@@ -82,6 +99,9 @@ private:
     bool m_busy = false;
     std::function<std::unique_ptr<engine::CaptureBackend>(QString *)> m_factory;
     std::unique_ptr<engine::CaptureBackend> m_backend;
+    std::unique_ptr<CaptureSession> m_session;
+    std::vector<std::unique_ptr<CaptureOverlay>> m_overlays;
+    bool m_exporting = false;
 };
 
 } // namespace kai::ui

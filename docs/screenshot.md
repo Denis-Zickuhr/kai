@@ -3,9 +3,26 @@
 Kai captures the screen from the tray (**Screenshot**), from a global shortcut
 or from the terminal. Nothing is uploaded; nothing captures on its own.
 
+## Region capture
+
+The screen is frozen first, then Kai covers it with the frozen image.
+
+| Do | Keys / mouse |
+|---|---|
+| select | drag; handles resize, drag inside moves; Shift = square |
+| nudge / resize | arrows / Shift+arrows |
+| main action | **Enter** or double click (Settings: save, copy, both or Save as…) |
+| copy / save / save as | Ctrl+C / Ctrl+S / Ctrl+Shift+S |
+| clear the selection / cancel | right click / Esc |
+
+Without a selection the action takes the whole screen. In **All screens** one
+window covers each monitor and a selection can cross them. If saving fails the
+image stays on screen so you can choose another place.
+
 ## Terminal
 
 ```
+kai screenshot [gui] [--current|--all]      pick a region
 kai screenshot screen [--screen <n|name>]   the screen under the mouse (or that one)
 kai screenshot full                         every screen in one image
 kai screenshot last [--json]                the last saved capture

@@ -1,4 +1,5 @@
 
+#include "core/screenshot-history.h"
 #include "engine/screenshot/session-detect.h"
 #include "ui/shared/global-hotkey-registry.h"
 #include "core/folder-actions.h"
@@ -104,11 +105,22 @@ void MainWindow::setupTrayIcon()
         state.activeTheme = settings.activeTheme;
         state.updateVersion = m_availableUpdate;
         state.screenshotEnabled = settings.screenshot.enabled;
+        if (settings.screenshot.enabled && settings.screenshot.historySize > 0) {
+            // Arquivo pequeno e local, lido ao abrir o menu.
+            for (const core::ScreenshotRecord &record :
+                 core::loadScreenshotHistory(core::screenshotHistoryPath(m_configManager.configDirPath()))) {
+                state.recentCaptures << record.path;
+                if (state.recentCaptures.size() >= 8) break;
+            }
+        }
         menu->rebuild(state);
     });
     connect(menu, &TrayMenu::toggleRequested, this, &MainWindow::toggleVisibility);
     connect(menu, &TrayMenu::screenshotRequested, this, &MainWindow::startScreenshot);
     connect(menu, &TrayMenu::screenshotFolderRequested, this, &MainWindow::openScreenshotFolder);
+    connect(menu, &TrayMenu::screenshotOpenRequested, this, [](const QString &path) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
     // Clicar na notificação da captura abre a pasta dela.
     connect(m_trayIcon, &QSystemTrayIcon::messageClicked, this, [this]() {
         if (!m_lastScreenshotPath.isEmpty()) {

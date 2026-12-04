@@ -15,6 +15,7 @@ public:
     struct State {
         int runningCount = 0;
         bool screenshotEnabled = false;
+        QStringList recentCaptures; // caminhos, a mais nova primeiro
         QString updateVersion; // versão nova conhecida pela busca automática; vazio = sem item
         bool notificationsEnabled = false;
         QStringList environmentIds;
@@ -39,6 +40,7 @@ signals:
     // "gui", "gui_current", "gui_all", "screen" ou "full"; delaySec -1 = o das configurações.
     void screenshotRequested(const QString &kind, int delaySec);
     void screenshotFolderRequested();
+    void screenshotOpenRequested(const QString &path);
     void updateRequested();
     void quickRunRequested();
     void stopAllRequested();

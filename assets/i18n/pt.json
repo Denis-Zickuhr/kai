@@ -2974,7 +2974,6 @@
   "screenshot.done.copied": "Copiado",
   "screenshot.error.disabled": "A captura de tela está desligada",
   "screenshot.error.busy": "Já há uma captura aberta",
-  "screenshot.error.interactive_unavailable": "A captura de região ainda não está disponível",
   "screenshot.error.wslg": "Captura indisponível nesta sessão (WSLg)",
   "screenshot.error.portal_unavailable": "O portal de captura do sistema não está disponível",
   "screenshot.error.no_display": "Não há tela para capturar",
@@ -2984,5 +2983,11 @@
   "screenshot.error.save_failed": "Não foi possível salvar o arquivo",
   "screenshot.error.no_folder": "Nenhuma pasta escolhida: nada foi salvo",
   "cli.screenshot.usage": "  kai screenshot [gui|screen|full|last] [--delay s] [--path p] [-c] [--raw] [--format png|jpg]",
-  "cli.screenshot.no_history": "Nenhuma captura salva ainda"
+  "cli.screenshot.no_history": "Nenhuma captura salva ainda",
+  "tray.screenshot.region": "Região (tela atual)",
+  "tray.screenshot.region_all": "Região (todas as telas)",
+  "screenshot.error.cancelled": "Captura cancelada",
+  "screenshot.overlay.hint": "Arraste para selecionar · Enter confirma · Ctrl+C copia · Ctrl+S salva · Esc cancela",
+  "palette.capture_screen": "Capturar a tela atual",
+  "palette.capture_all": "Capturar todas as telas"
 }

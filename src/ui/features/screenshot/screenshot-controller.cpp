@@ -12,10 +12,25 @@
 
 #include "core/screenshot-filename.h"
 #include "engine/screenshot/image-export-job.h"
+#include "ui/features/screenshot/capture-overlay.h"
+#include "ui/features/screenshot/capture-session.h"
 #include "utils/logger.h"
 #include "utils/translation-manager.h"
 
 namespace kai::ui {
+
+namespace {
+
+// Temporário só do usuário (0600): o CLI copia para o stdout e apaga.
+QString writeRaw(const QByteArray &png)
+{
+    QTemporaryFile file(QDir::tempPath() + QStringLiteral("/kai-shot-XXXXXX.png"));
+    file.setAutoRemove(false);
+    if (!file.open() || file.write(png) != png.size()) return {};
+    return file.fileName();
+}
+
+} // namespace
 
 ScreenshotRequest ScreenshotRequest::fromJson(const QJsonObject &obj)
 {
@@ -56,6 +71,18 @@ ScreenshotController::ScreenshotController(const Host &host, QObject *parent) : 
 
 ScreenshotController::~ScreenshotController() = default;
 
+QList<CaptureOverlay *> ScreenshotController::overlays() const
+{
+    QList<CaptureOverlay *> out;
+    for (const auto &overlay : m_overlays) out << overlay.get();
+    return out;
+}
+
+CaptureSession *ScreenshotController::session() const
+{
+    return m_session.get();
+}
+
 void ScreenshotController::setBackendFactory(
     const std::function<std::unique_ptr<engine::CaptureBackend>(QString *)> &factory)
 {
@@ -64,6 +91,7 @@ void ScreenshotController::setBackendFactory(
 
 void ScreenshotController::finish(const ScreenshotOutcome &outcome)
 {
+    closeOverlays();
     m_busy = false;
     if (m_backend) m_backend.release()->deleteLater();
     if (m_host.setKaiHidden && m_host.settings().hideKaiWindows) m_host.setKaiHidden(false);
@@ -96,10 +124,6 @@ void ScreenshotController::start(const ScreenshotRequest &request, const Done &d
     const core::ScreenshotSettings settings = m_host.settings();
     if (!settings.enabled) {
         fail(ScreenshotOutcome::Unavailable, QStringLiteral("screenshot.error.disabled"));
-        return;
-    }
-    if (request.kind == ScreenshotRequest::Kind::Interactive) {
-        fail(ScreenshotOutcome::Unavailable, QStringLiteral("screenshot.error.interactive_unavailable"));
         return;
     }
     if (settings.hideKaiWindows && m_host.setKaiHidden) m_host.setKaiHidden(true);
@@ -135,13 +159,179 @@ void ScreenshotController::capture()
         utils::Logger::warning(QStringLiteral("Screenshot"), detail);
         fail(ScreenshotOutcome::Unavailable, key);
     });
-    m_backend->capture(m_request.kind == ScreenshotRequest::Kind::Full ? QStringList() : QStringList{targetScreenName()});
+    bool allScreens = m_request.kind == ScreenshotRequest::Kind::Full;
+    if (m_request.kind == ScreenshotRequest::Kind::Interactive) {
+        const QString mode = m_request.mode.isEmpty() ? m_host.settings().defaultMode : m_request.mode;
+        m_request.mode = mode;
+        allScreens = mode == QLatin1String("all");
+    }
+    m_backend->capture(allScreens ? QStringList() : QStringList{targetScreenName()});
 }
 
 void ScreenshotController::handleCaptured(const engine::CaptureResult &result)
 {
+    if (m_request.kind == ScreenshotRequest::Kind::Interactive) {
+        openOverlays(result);
+        return;
+    }
     exportAndFinish(result, m_request.kind == ScreenshotRequest::Kind::Full ? QStringLiteral("all")
                                                                             : result.screens.first().info.name);
+}
+
+void ScreenshotController::openOverlays(const engine::CaptureResult &result)
+{
+    m_session = std::make_unique<CaptureSession>(result, m_host.settings());
+    connect(m_session.get(), &CaptureSession::cancelled, this, [this]() {
+        if (m_exporting) return;
+        ScreenshotOutcome outcome;
+        outcome.code = ScreenshotOutcome::Cancelled;
+        outcome.message = utils::tr(QStringLiteral("screenshot.error.cancelled"));
+        finish(outcome);
+    }, Qt::QueuedConnection);
+    connect(m_session.get(), &CaptureSession::actionRequested, this, &ScreenshotController::runAction,
+            Qt::QueuedConnection);
+    for (int i = 0; i < m_session->layout().count(); ++i) {
+        m_overlays.push_back(std::make_unique<CaptureOverlay>(m_session.get(), i));
+    }
+    // Um monitor desligado no meio da captura: cancela.
+    connect(qApp, &QGuiApplication::screenRemoved, m_session.get(), &CaptureSession::cancel);
+    showOverlays(QString());
+}
+
+void ScreenshotController::showOverlays(const QString &message)
+{
+    QScreen *under = QGuiApplication::screenAt(QCursor::pos());
+    int keyboard = 0;
+    for (size_t i = 0; i < m_overlays.size(); ++i) {
+        if (under && m_session->layout().screen(static_cast<int>(i)).name == under->name()) keyboard = static_cast<int>(i);
+    }
+    for (size_t i = 0; i < m_overlays.size(); ++i) {
+        m_overlays[i]->setMessage(message);
+        m_overlays[i]->present(static_cast<int>(i) == keyboard);
+    }
+}
+
+void ScreenshotController::hideOverlays()
+{
+    for (const auto &overlay : m_overlays) {
+        overlay->releaseKeyboard();
+        overlay->hide();
+    }
+}
+
+void ScreenshotController::closeOverlays()
+{
+    hideOverlays();
+    // Libera as imagens: nada da captura fica na memória depois. deleteLater: pode estar dentro de um evento deles.
+    for (auto &overlay : m_overlays) overlay.release()->deleteLater();
+    m_overlays.clear();
+    if (m_session) m_session.release()->deleteLater();
+    m_exporting = false;
+}
+
+QString ScreenshotController::baseName(const QRect &selection) const
+{
+    core::ScreenshotFilenameContext context;
+    const bool all = m_request.kind == ScreenshotRequest::Kind::Full || m_request.mode == QLatin1String("all");
+    context.mode = all ? QStringLiteral("all") : QStringLiteral("current");
+    context.screen = all || !m_session ? QStringLiteral("all") : m_session->capture().screens.first().info.name;
+    context.width = selection.width();
+    context.height = selection.height();
+    return core::expandScreenshotFilename(m_host.settings().filenamePattern, QDateTime::currentDateTime(), context);
+}
+
+bool ScreenshotController::ensureSaveDir(core::ScreenshotSettings &settings)
+{
+    if (settings.saveDir.isEmpty() && m_host.pickDirectory) {
+        // Pasta padrão: perguntada uma vez e lembrada.
+        const QString chosen = m_host.pickDirectory();
+        if (!chosen.isEmpty()) {
+            settings.saveDir = chosen;
+            m_host.saveSettings(settings);
+        }
+    }
+    return !settings.saveDir.isEmpty();
+}
+
+void ScreenshotController::runAction(CaptureAction action)
+{
+    if (!m_session || m_exporting) return;
+    core::ScreenshotSettings settings = m_host.settings();
+    QString primary = settings.primaryAction;
+    bool copy = m_request.clipboard;
+    bool save = false;
+    bool saveAs = false;
+    switch (action) {
+    case CaptureAction::Primary:
+        copy = copy || primary == QLatin1String("copy") || primary == QLatin1String("copy_and_save");
+        save = primary == QLatin1String("save") || primary == QLatin1String("copy_and_save") || !m_request.path.isEmpty();
+        saveAs = primary == QLatin1String("ask") && m_request.path.isEmpty();
+        break;
+    case CaptureAction::Copy: copy = true; break;
+    case CaptureAction::Save: save = true; break;
+    case CaptureAction::SaveAs: saveAs = true; break;
+    }
+
+    engine::ImageExportRequest job;
+    job.capture = m_session->capture();
+    const auto &layout = m_session->layout();
+    // Sem seleção: a tela inteira (a que tem o ponteiro), ou tudo no modo "todas".
+    job.selection = m_session->selection().rect();
+    if (job.selection.isEmpty() && m_request.mode != QLatin1String("all")) job.selection = layout.physicalRect(0);
+    job.format = m_request.format.isEmpty() ? settings.format : m_request.format;
+    job.jpgQuality = settings.jpgQuality;
+    const QString name = baseName(job.selection.isEmpty() ? layout.canvas() : job.selection);
+
+    // Os seletores ficariam atrás dos overlays: some com eles e volta se o usuário desistir.
+    if (saveAs) {
+        hideOverlays();
+        const QString suggested = (settings.saveDir.isEmpty() ? QDir::homePath() : settings.saveDir)
+            + QLatin1Char('/') + name + QLatin1Char('.') + job.format;
+        const QString chosen = m_host.pickSaveFile ? m_host.pickSaveFile(suggested) : QString();
+        if (chosen.isEmpty()) {
+            showOverlays(QString());
+            return;
+        }
+        job.exactPath = chosen;
+        if (chosen.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)) job.format = QStringLiteral("jpg");
+    } else if (save) {
+        if (!m_request.path.isEmpty()) {
+            if (QFileInfo(m_request.path).isDir()) {
+                job.directory = m_request.path;
+                job.baseName = name;
+            } else {
+                job.exactPath = m_request.path;
+            }
+        } else {
+            if (settings.saveDir.isEmpty()) hideOverlays();
+            if (!ensureSaveDir(settings)) {
+                showOverlays(utils::tr(QStringLiteral("screenshot.error.no_folder")));
+                return;
+            }
+            job.directory = settings.saveDir;
+            job.baseName = name;
+        }
+    }
+
+    hideOverlays();
+    m_exporting = true;
+    const bool raw = m_request.raw;
+    engine::exportImageAsync(job, this, [this, copy, raw](const engine::ImageExportResult &exported) {
+        m_exporting = false;
+        if (!exported.error.isEmpty()) {
+            // A imagem não se perde: o overlay volta com "salvar como".
+            showOverlays(utils::tr(exported.error) + QStringLiteral(" — Ctrl+Shift+S"));
+            return;
+        }
+        ScreenshotOutcome outcome;
+        outcome.path = exported.path;
+        if (copy && m_host.copyToClipboard) m_host.copyToClipboard(exported.png, QString());
+        if (raw) outcome.rawPath = writeRaw(exported.png);
+        outcome.message = !exported.path.isEmpty()
+            ? utils::tr(QStringLiteral("screenshot.done.saved")).arg(QDir::toNativeSeparators(exported.path))
+            : utils::tr(QStringLiteral("screenshot.done.copied"));
+        finish(outcome);
+    });
 }
 
 void ScreenshotController::exportAndFinish(const engine::CaptureResult &result, const QString &screenLabel)
@@ -203,14 +393,11 @@ void ScreenshotController::exportAndFinish(const engine::CaptureResult &result, 
         ScreenshotOutcome outcome;
         outcome.path = exported.path;
         if (m_request.raw) {
-            // Temporário só do usuário (0600): o CLI copia para o stdout e apaga.
-            QTemporaryFile file(QDir::tempPath() + QStringLiteral("/kai-shot-XXXXXX.png"));
-            file.setAutoRemove(false);
-            if (!file.open() || file.write(exported.png) != exported.png.size()) {
+            outcome.rawPath = writeRaw(exported.png);
+            if (outcome.rawPath.isEmpty()) {
                 fail(ScreenshotOutcome::SaveFailed, QStringLiteral("screenshot.error.save_failed"));
                 return;
             }
-            outcome.rawPath = file.fileName();
         }
         if (m_request.clipboard && m_host.copyToClipboard) {
             m_host.copyToClipboard(exported.png, QString());

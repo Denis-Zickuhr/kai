@@ -49,6 +49,10 @@ ScreenshotController *MainWindow::ensureScreenshotController()
         }
         QGuiApplication::clipboard()->setMimeData(mime);
     };
+    host.pickSaveFile = [this](const QString &suggested) {
+        return pickSaveFile(isVisible() ? this : nullptr, utils::tr(QStringLiteral("screenshot.title")), suggested,
+                            QStringLiteral("PNG (*.png);;JPG (*.jpg)"));
+    };
     host.setKaiHidden = [this](bool hidden) {
         if (hidden) {
             m_hiddenForCapture = isVisible();
@@ -77,6 +81,9 @@ void MainWindow::startScreenshot(const QString &kind, int delaySec)
     ScreenshotRequest request = ScreenshotRequest::fromJson(QJsonObject{{QStringLiteral("kind"), kind}});
     const core::ScreenshotSettings settings = m_configManager.loadSettings().screenshot;
     request.delaySec = delaySec >= 0 ? delaySec : settings.delaySec;
+    if (kind == QLatin1String("gui")) {
+        request.kind = ScreenshotRequest::Kind::Interactive;
+    }
     if (kind == QLatin1String("gui_current") || kind == QLatin1String("gui_all")) {
         request.kind = ScreenshotRequest::Kind::Interactive;
         request.mode = kind.mid(4);

@@ -2974,7 +2974,6 @@
   "screenshot.done.copied": "Copied",
   "screenshot.error.disabled": "Screenshots are turned off",
   "screenshot.error.busy": "A capture is already open",
-  "screenshot.error.interactive_unavailable": "Region capture is not available yet",
   "screenshot.error.wslg": "Capture is not available in this session (WSLg)",
   "screenshot.error.portal_unavailable": "The desktop's screenshot portal is not available",
   "screenshot.error.no_display": "There is no screen to capture",
@@ -2984,5 +2983,11 @@
   "screenshot.error.save_failed": "Could not save the file",
   "screenshot.error.no_folder": "No folder chosen: nothing was saved",
   "cli.screenshot.usage": "  kai screenshot [gui|screen|full|last] [--delay s] [--path p] [-c] [--raw] [--format png|jpg]",
-  "cli.screenshot.no_history": "No screenshot saved yet"
+  "cli.screenshot.no_history": "No screenshot saved yet",
+  "tray.screenshot.region": "Region (current screen)",
+  "tray.screenshot.region_all": "Region (all screens)",
+  "screenshot.error.cancelled": "Capture cancelled",
+  "screenshot.overlay.hint": "Drag to select · Enter confirm · Ctrl+C copy · Ctrl+S save · Esc cancel",
+  "palette.capture_screen": "Capture current screen",
+  "palette.capture_all": "Capture all screens"
 }

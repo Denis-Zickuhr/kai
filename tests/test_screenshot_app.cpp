@@ -13,6 +13,8 @@
 
 #include "core/config-manager.h"
 #include "engine/screenshot/fake-capture-backend.h"
+#include "ui/features/screenshot/capture-overlay.h"
+#include "ui/features/screenshot/capture-session.h"
 #include "ui/features/screenshot/screenshot-controller.h"
 #include "ui/features/settings/tabs/screenshot-tab.h"
 #include "ui/main-window.h"
@@ -157,6 +159,94 @@ private slots:
 
         settings.enabled = false;
         QCOMPARE(run({{"kind", "full"}}).code, ui::ScreenshotOutcome::Unavailable);
+    }
+
+    // Região: arrastar cria a seleção em pixels físicos; Enter salva o recorte; Esc cancela.
+    void theOverlaySelectsAndSaves()
+    {
+        QTemporaryDir pictures;
+        core::ScreenshotSettings settings;
+        settings.saveDir = pictures.path();
+        QByteArray copied;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        host.saveSettings = [&settings](const core::ScreenshotSettings &s) { settings = s; };
+        host.copyToClipboard = [&copied](const QByteArray &png, const QString &) { copied = png; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(engine::FakeCaptureBackend::fromEnvironment(
+                QString(), QStringLiteral("0,0,400x300@1;400,0,200x150@2")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        const auto done = [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; };
+
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}, {"mode", "all"}}), done);
+        QTRY_COMPARE(controller.overlays().size(), 2);
+        ui::CaptureOverlay *first = controller.overlays().first();
+        QCOMPARE(first->objectName(), QStringLiteral("captureOverlay"));
+        QTest::mousePress(first, Qt::LeftButton, Qt::NoModifier, QPoint(10, 20));
+        QTest::mouseMove(first, QPoint(110, 70));
+        QTest::mouseRelease(first, Qt::LeftButton, Qt::NoModifier, QPoint(110, 70));
+        QCOMPARE(controller.session()->selection().rect(), QRect(10, 20, 100, 50));
+        QTest::keyClick(first, Qt::Key_Right);
+        QTest::keyClick(first, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(controller.session()->selection().rect(), QRect(11, 20, 100, 51));
+        QVERIFY(!first->grab().isNull());
+        // A segunda tela (DPR 2) mapeia lógico -> físico do canvas.
+        ui::CaptureOverlay *second = controller.overlays().at(1);
+        QTest::mousePress(second, Qt::LeftButton, Qt::NoModifier, QPoint(50, 60));
+        QTest::mouseMove(second, QPoint(100, 100));
+        QTest::mouseRelease(second, Qt::LeftButton, Qt::NoModifier, QPoint(100, 100));
+        QCOMPARE(controller.session()->selection().rect(), QRect(500, 120, 100, 80));
+        QTest::keyClick(second, Qt::Key_Return);
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Ok);
+        QCOMPARE(QImage(outcome->path).size(), QSize(100, 80));
+        QVERIFY(controller.overlays().isEmpty());
+        QVERIFY(copied.isEmpty()); // a ação principal padrão é salvar
+
+        outcome.reset();
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}), done);
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        QTest::keyClick(controller.overlays().first(), Qt::Key_Escape);
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Cancelled);
+
+        outcome.reset();
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}), done);
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        QTest::keyClick(controller.overlays().first(), Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(outcome.has_value());
+        QVERIFY(outcome->path.isEmpty());
+        QCOMPARE(QImage::fromData(copied, "PNG").size(), QSize(400, 300)); // sem seleção: a tela inteira
+    }
+
+    // Falha ao salvar não perde a imagem: o overlay volta com a mensagem.
+    void aFailedSaveKeepsTheOverlayOpen()
+    {
+        QTemporaryDir dir;
+        QFile blocker(dir.filePath(QStringLiteral("file")));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        core::ScreenshotSettings settings;
+        settings.saveDir = blocker.fileName();
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QString()));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        QTest::keyClick(controller.overlays().first(), Qt::Key_S, Qt::ControlModifier);
+        QTest::qWait(500);
+        QVERIFY(!outcome.has_value());
+        QVERIFY(controller.overlays().first()->isVisible());
+        QTest::keyClick(controller.overlays().first(), Qt::Key_Escape);
+        QTRY_VERIFY(outcome.has_value());
     }
 
     void theTabReflectsItsDependencies()

@@ -12,6 +12,7 @@ Menu **Settings**. Changes apply when you press **OK** (the **Storage** page is 
 | **Storage** | every command, HTTP request, folder, collection and note in one filterable table (filter chips by type, with counts), with bulk **duplicate** and **delete**. Deleting a folder moves its contents up one level instead of deleting them. Applies immediately. |
 | **Notifications** | the master switch and one switch per event — see [Notifications & logs](notifications.md). |
 | **AI** | the AI providers (key, address, model — kept in `ai.json`, never exported), the default provider, the agent step limit, extra instructions, the chat history (*Delete all*) and the **MCP bridge** for external agents — see [AI assistant](ai.md). |
+| **Screenshot** | on/off, default mode and delay, global shortcuts, save folder, file name, format, what happens after a capture — see [Screenshot](screenshot.md). |
 | **KIP** | wait times (first message, field updates, after Cancel), remembering the last answers (and a button to forget them all), opening the Details drawer on failure, and the size of the KIP own window (follow the general setting, normal, maximized or fullscreen) — see [KIP](kip.md). |
 
 From the tray menu, **Settings**, **Import** and **Quick run** open by themselves — the main window stays hidden. **Logs** and **Notifications** are panels of the window, so they bring it up.

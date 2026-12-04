@@ -122,6 +122,13 @@ already lives — the tray and a global shortcut. The rules that keep it in line
   format, multi-monitor mode, default colour from the theme). They are personal settings — never part of a project.
 - **Multi-monitor is first-class:** capture the screen under the mouse, or all screens merged into one image.
 - Same design system, i18n and fail-safe rules as everything else: a capture that fails is a message, never a crash.
+- **Captures never leave the machine on their own.** No upload, no cloud, no history outside the config folder. The AI
+  assistant and the MCP bridge have no tool that captures the screen, and never will.
+- **Honest about platforms.** X11 and Windows are fully supported. On Wayland the image comes from the desktop portal
+  and the global shortcut is a desktop shortcut that runs `kai screenshot`; what does not work there is documented, not
+  hidden.
+- **Kai's look, not a copy.** The overlay, toolbar and icons come from Kai's design system and Lucide; no code, icons or
+  texts from other screenshot tools (they are GPL; Kai is Apache-2.0).
 
 ---
 

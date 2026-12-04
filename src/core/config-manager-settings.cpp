@@ -349,6 +349,9 @@ SettingsData ConfigManager::loadSettings()
     if (root.contains("notify_on_first_error_in_formatted_output")) {
         data.notifyOnFirstErrorInFormattedOutput = root.value("notify_on_first_error_in_formatted_output").toBool();
     }
+    if (root.value("screenshot").isObject()) {
+        data.screenshot = ScreenshotSettings::fromJson(root.value("screenshot").toObject());
+    }
     {
         const QJsonObject updates = root.value("updates").toObject();
         data.updates.autoCheck = updates.value("auto_check").toBool(false);
@@ -570,6 +573,8 @@ bool ConfigManager::saveSettings(const SettingsData &data)
         }
         root["updates"] = updates;
     }
+
+    root["screenshot"] = data.screenshot.clamped().toJson();
 
     return writeJsonAtomic(settingsFilePath(), QJsonDocument(root));
 }

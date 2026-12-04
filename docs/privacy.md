@@ -24,6 +24,10 @@ A local provider keeps everything on your machine.
 
 - Settings, commands, collections, run history and logs live in your config
   folder. Nothing is uploaded.
+- Screenshots are saved only where you choose and copied only to your
+  clipboard. The list of recent captures (`screenshot-history.json`) lives in
+  your config folder. `kai screenshot full` and `screen` capture without any
+  window, for any program running as you that can reach Kai's local socket.
 - AI API keys are kept in `ai.json` (mode `0600` on Linux), and are never
   exported, synced or shown to the assistant.
 - Secret variables are never exported; only their names travel in project

@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QTemporaryDir>
+#include <optional>
 
 #include "core/config-manager.h"
 #include "core/update-model.h"
@@ -103,6 +104,31 @@ private slots:
         file.write("garbage");
         file.close();
         QVERIFY(loadUpdateState(path).skippedVersion.isEmpty());
+    }
+
+    // Importar: o canal vem; a busca automática nunca é ligada, e um pacote sem "updates" não mexe em nada.
+    void importingNeverTurnsTheCheckOnOrOffByAccident()
+    {
+        QTemporaryDir config;
+        qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+        ConfigManager manager;
+        SettingsData mine = manager.loadSettings();
+        mine.updates.autoCheck = true;
+        QVERIFY(manager.saveSettings(mine));
+        const auto import = [&manager](const QByteArray &updates) {
+            const QByteArray package = "{\"kai_export\":{\"scope\":\"global\",\"version\":1},"
+                                       "\"settings\":{\"active_theme\":\"kai-dark\"" + updates + "}}";
+            const auto result = ConfigManager::importFromJson(QString::fromUtf8(package));
+            return result.ok && manager.mergeImportResult(result);
+        };
+        QVERIFY(import(""));
+        QCOMPARE(manager.loadSettings().updates.autoCheck, true);
+        QVERIFY(import(",\"updates\":{\"auto_check\":true,\"include_betas\":true}"));
+        QCOMPARE(manager.loadSettings().updates.includeBetas, std::optional<bool>(true));
+        QVERIFY(import(",\"updates\":{\"auto_check\":false}"));
+        QCOMPARE(manager.loadSettings().updates.autoCheck, false);
+        QVERIFY(import(",\"updates\":{\"auto_check\":true}"));
+        QCOMPARE(manager.loadSettings().updates.autoCheck, false);
     }
 
     // O export leva a preferência de canal, nunca o estado local.

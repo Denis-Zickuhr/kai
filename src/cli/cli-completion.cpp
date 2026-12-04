@@ -43,7 +43,7 @@ const QStringList &topLevelVerbs()
         QStringLiteral("show"), QStringLiteral("help"), QStringLiteral("import"),
         QStringLiteral("validate"), QStringLiteral("ps"), QStringLiteral("attach"),
         QStringLiteral("kill"), QStringLiteral("raise"), QStringLiteral("completion"),
-        QStringLiteral("history"), QStringLiteral("last"), QStringLiteral("init"), QStringLiteral("convert"),
+        QStringLiteral("history"), QStringLiteral("last"), QStringLiteral("init"), QStringLiteral("convert"), QStringLiteral("screenshot"),
         QStringLiteral("kip"),     QStringLiteral("version"),
         QStringLiteral("store"),
     };
@@ -402,6 +402,21 @@ int runCompletionRequest(const QStringList &args)
             if (c.startsWith(partial)) {
                 lines << c;
             }
+        }
+        writeStdout(lines.join(QLatin1Char('\n')) + (lines.isEmpty() ? QString() : QStringLiteral("\n")));
+        return 0;
+    }
+    if (!anyFlag && !words.isEmpty() && words.first() == QStringLiteral("screenshot")) {
+        const QString sub = words.value(1);
+        QStringList options;
+        if (words.size() == 1) options = {QStringLiteral("gui"), QStringLiteral("screen"), QStringLiteral("full"), QStringLiteral("last")};
+        if (sub.isEmpty() || sub == QStringLiteral("gui")) options << QStringLiteral("--current") << QStringLiteral("--all");
+        if (sub == QStringLiteral("screen")) options << QStringLiteral("--screen");
+        if (sub != QStringLiteral("last")) options << QStringLiteral("--delay") << QStringLiteral("--path") << QStringLiteral("--clipboard") << QStringLiteral("--raw") << QStringLiteral("--format");
+        else options << QStringLiteral("--json");
+        QStringList lines;
+        for (const QString &f : std::as_const(options)) {
+            if (f.startsWith(partial) && !words.contains(f)) lines << f;
         }
         writeStdout(lines.join(QLatin1Char('\n')) + (lines.isEmpty() ? QString() : QStringLiteral("\n")));
         return 0;

@@ -76,7 +76,7 @@ files:                            # written by `kai store pack`
   - { path: kai.yml, sha256: "<64 hex>" }
 ```
 
-- `kai.requires` capabilities: `http`, `pipelines`, `kip`, `folder_actions`, `hooks`, `cron`, `collections`, `notes`, `responders`, `project_bundle`.
+- `kai.requires` capabilities: `http`, `pipelines`, `kip`, `folder_actions`, `hooks`, `cron`, `collections`, `notes`, `responders`, `project_bundle`, `screenshot`.
   A Kai without one greys the package out with the reason.
 - Media files (icon, screenshots) are PNG/JPG/WebP/GIF only, each under 2 MB. They are not listed in `files:`.
 - The description is Markdown. Relative images work (`![](shot1.png)` next to `package.yml`).

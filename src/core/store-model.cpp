@@ -91,7 +91,7 @@ QStringList kaiCapabilities()
     return {QStringLiteral("http"),         QStringLiteral("pipelines"),   QStringLiteral("kip"),
             QStringLiteral("folder_actions"), QStringLiteral("hooks"),     QStringLiteral("cron"),
             QStringLiteral("collections"),  QStringLiteral("notes"),       QStringLiteral("responders"),
-            QStringLiteral("project_bundle")};
+            QStringLiteral("project_bundle"), QStringLiteral("screenshot")};
 }
 
 // --- LocalizedText -----------------------------------------------------------------------------------------------

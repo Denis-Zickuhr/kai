@@ -151,6 +151,20 @@ ConfigManager::ImportResult ConfigManager::importFromJson(const QString &jsonTex
         result.hasTerminalProfiles = s.contains(QStringLiteral("terminal_targets"))
             && !s.value(QStringLiteral("terminal_targets")).toArray().isEmpty();
         result.settings.activeTheme = s.value("active_theme").toString(result.settings.activeTheme);
+        if (s.value("updates").isObject()) {
+            const QJsonObject updates = s.value("updates").toObject();
+            result.hasUpdates = true;
+            if (updates.contains("include_betas")) {
+                result.settings.updates.includeBetas = updates.value("include_betas").toBool();
+            }
+            if (updates.contains("auto_check")) {
+                result.importedAutoCheck = updates.value("auto_check").toBool();
+            }
+        }
+        if (s.value("screenshot").isObject()) {
+            result.hasScreenshot = true;
+            result.settings.screenshot = ScreenshotSettings::fromJson(s.value("screenshot").toObject());
+        }
         result.settings.uiDensity = s.value("ui_density").toString(result.settings.uiDensity);
         result.settings.uiCornerStyle = s.value("ui_corner_style").toInt(result.settings.uiCornerStyle);
         result.settings.treeConnectorStyle = s.value("tree_connector_style").toInt(result.settings.treeConnectorStyle);

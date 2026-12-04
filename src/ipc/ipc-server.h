@@ -4,6 +4,9 @@
 #include "core/ipc-endpoint.h"
 #include <QString>
 #include <QByteArray>
+#include <QJsonObject>
+
+#include <functional>
 #include <QJsonArray>
 #include <QMap>
 
@@ -13,6 +16,9 @@ class QLocalSocket;
 namespace kai::ipc {
 
 class StreamChannel;
+
+// Resposta de um pedido que termina depois (o moc não entende std::function escrita no próprio sinal).
+using DeferredReply = std::function<void(const QJsonObject &)>;
 
 // Protocolo de linha do IPC do Kai (CLI <-> instância rodando).
 // Uma requisição é um objeto JSON em UMA linha, terminado por '\n':
@@ -63,6 +69,9 @@ signals:
     void importTreeRequested(const QString &path, bool &ok, QString &message);
     // Kai Store: um pacote JÁ baixado e verificado pelo CLI (StoreInstallRequest em JSON).
     void storeInstallRequested(const QJsonObject &request, bool &ok, QString &message);
+    // `kai screenshot`: a resposta chega depois (uma captura interativa leva minutos). `reply` pode ser chamado uma
+    // vez, quando for; o cliente ter desconectado não cancela a captura.
+    void screenshotRequested(const QJsonObject &request, const kai::ipc::DeferredReply &reply);
     // `kai raise`: notificação (level = info|warning|error; título opcional).
     void raiseRequested(const QString &level, const QString &title, const QString &message,
                         bool &ok, QString &reply);

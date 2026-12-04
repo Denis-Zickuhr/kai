@@ -78,6 +78,7 @@ The order below is the order of the in-app **Help** (menu **Help**, which has a 
 | Settings | [settings.md](settings.md) |
 | Privacy | [privacy.md](privacy.md) |
 | Updates | [updates.md](updates.md) |
+| Screenshot | [screenshot.md](screenshot.md) |
 | Keyboard shortcuts | [shortcuts.md](shortcuts.md) |
 | Themes | [themes.md](themes.md) |
 

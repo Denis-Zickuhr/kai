@@ -45,7 +45,6 @@
 #include "ui/layout/layout-model.h"
 #include "utils/theme-manager.h"
 
-class QHotkey;
 class QSplitter;
 class QMenu;
 class QShortcut;
@@ -66,6 +65,10 @@ class ExternalRunSession;
 class AiChatWindow;
 class MainWindowAgentHost;
 class UpdateAutoCheck;
+class GlobalHotkeyRegistry;
+class ScreenshotController;
+struct ScreenshotRequest;
+struct ScreenshotOutcome;
 class McpBridge;
 class RunMirrorPanel;
 class DocSessionStore;
@@ -96,6 +99,18 @@ public:
     bool installStorePackage(const core::StoreInstallRequest &request, QString &message);
     // Remove só o que a instalação criou (a pasta registrada e o clone que o Kai fez). false se nada foi removido.
     bool uninstallStorePackage(const QString &folderId, QString &message);
+    // Captura de tela (main-window-screenshot.cpp).
+    ScreenshotController *ensureScreenshotController();
+    void handleScreenshotRequest(const QJsonObject &request, const std::function<void(const QJsonObject &)> &reply);
+    void startScreenshot(const QString &kind, int delaySec);
+    void runScreenshot(const ScreenshotRequest &request, const std::function<void(const QJsonObject &)> &reply);
+    void recordScreenshot(const ScreenshotOutcome &outcome);
+    void openScreenshotFolder();
+    void applyGlobalHotkeys();
+    GlobalHotkeyRegistry *hotkeys() const { return m_hotkeys; }
+    // Grava e aplica as configurações como o diálogo faz, sem diálogo (ferramentas de configuração da IA).
+    bool applySettingsFromAgent(const core::SettingsData &settings, QString &error);
+
     // Pacote-bundle: grava na pasta instalada o que foi aprovado na prévia.
     bool writeApprovedBundle(const QString &folderId, const QStringList &installedFiles);
     // `kai import --recursive <pasta>`: importa cada projeto (kai.yml) abaixo da pasta, a própria inclusa.
@@ -144,8 +159,8 @@ public:
     // false sem ícone de bandeja (afeta notificações e "ocultar ao rodar").
     bool trayAvailable() const { return m_trayIcon != nullptr; }
 
-    // true se o atalho global foi registrado (setupGlobalHotkey roda síncrono no construtor).
-    bool globalHotkeyRegistered() const { return static_cast<bool>(m_globalHotkey); }
+    // true se o atalho de mostrar/ocultar está registrado.
+    bool globalHotkeyRegistered() const;
 
     // Decisão final de visibilidade no boot: binária, vem só de settings.startVisible e nunca consulta o atalho
     // global (ele pode falhar por motivo alheio ao usuário: WSL/WSLg, colisão com outro app). Reabrir sem ele:
@@ -611,8 +626,6 @@ private:
     QStringList bundledThemeNames() const;
     QJsonObject themeDocument(const QString &name) const;
     bool saveThemeFromAgent(const QString &name, const QJsonObject &doc, QString &error);
-    // Grava e aplica as configurações como o diálogo faz, sem diálogo (ferramentas de configuração da IA).
-    bool applySettingsFromAgent(const core::SettingsData &settings, QString &error);
     QString resolveTargetFolderId() const;
     // Criação pelo menu de contexto: roda `create` com a pasta clicada como destino (em vez de a seleção).
     void withCreationTarget(const QString &folderId, const std::function<void()> &create);
@@ -787,9 +800,10 @@ private:
     UpdateAutoCheck *m_updateAutoCheck = nullptr;
     QString m_availableUpdate;
     QString m_notifiedUpdate;
-    std::unique_ptr<QHotkey> m_globalHotkey;
-    // Segundo atalho global, opcional (settings.paletteHotkey): abre a paleta Ctrl+K de fora do Kai.
-    std::unique_ptr<QHotkey> m_paletteHotkey;
+    GlobalHotkeyRegistry *m_hotkeys = nullptr;
+    ScreenshotController *m_screenshot = nullptr;
+    bool m_hiddenForCapture = false;
+    QString m_lastScreenshotPath;
     ProcessListDialog *m_processListDialog = nullptr;
 
     // Borda da janela frameless sob o cursor (0 = interior); `kResizeMargin` é a largura da faixa sensível.

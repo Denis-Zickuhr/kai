@@ -1,0 +1,4 @@
+icon: "hammer"
+cli_path: "dev"
+env_vars:
+  PORT: "3000"

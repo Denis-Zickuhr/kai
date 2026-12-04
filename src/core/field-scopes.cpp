@@ -63,6 +63,7 @@ const Table &folderTable()
     static const Table table{
         F("id", S::Identity), F("parent_id", S::Identity),
         F("name", S::Portable), F("icon", S::Portable), F("is_project", S::Portable), F("hidden", S::Portable),
+        F("project_bundle", S::Local),           // onde está a pasta .kai desta instalação
         F("order", S::Portable), F("cli_path", S::Portable), F("cli_description", S::Portable),
         F("env_vars", S::Portable),              // o VALOR das secretas sai (ver secret_env_keys)
         F("secret_env_keys", S::Portable),       // só os NOMES das variáveis secretas

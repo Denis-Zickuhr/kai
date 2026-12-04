@@ -1,6 +1,7 @@
 #include "cli/cli-init.h"
 #include "utils/console-context.h"
 
+#include "core/project-location.h"
 #include "core/cli-reserved-verbs.h"
 #include "core/models.h"
 #include "ui/features/collections/project-detection-strategy.h"
@@ -163,6 +164,10 @@ int runInitVerb(const QStringList &args)
     const QDir dir(QDir::currentPath());
 
     if (!force) {
+        if (const auto existing = core::locateProject(dir.absolutePath()); existing && existing->isBundle()) {
+            err << utils::tr(QStringLiteral("cli.init.exists")).arg(QDir(existing->bundleDir).dirName()) << "\n";
+            return 1;
+        }
         if (dir.exists(QStringLiteral("kai.yml"))) {
             err << utils::tr(QStringLiteral("cli.init.exists")).arg(QStringLiteral("kai.yml")) << "\n";
             return 1;

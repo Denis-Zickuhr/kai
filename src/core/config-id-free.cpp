@@ -138,12 +138,14 @@ QJsonObject stripIdsFromExport(QJsonObject root, const QString &exportRootFolder
             QJsonObject rootMeta = f;
             rootMeta.remove(QStringLiteral("id"));
             rootMeta.remove(QStringLiteral("parent_id"));
+            rootMeta.remove(QStringLiteral("project_bundle"));
             root.insert(QStringLiteral("root_folder"), rootMeta);
             continue;
         }
         const QString path = pathFor(id);
         f.remove(QStringLiteral("id"));
         f.remove(QStringLiteral("parent_id"));
+        f.remove(QStringLiteral("project_bundle"));
         f.insert(QStringLiteral("path"), path);
         newFolders.append(f);
     }

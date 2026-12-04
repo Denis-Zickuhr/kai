@@ -57,6 +57,7 @@ The order below is the order of the in-app **Help** (menu **Help**, which has a 
 | Topic | File |
 |--------|---------|
 | The `kai.yml` file | [kai-yml.md](kai-yml.md) |
+| Project folders (`.kai`) | [kai-bundle.md](kai-bundle.md) |
 | cURL import | [import-curl.md](import-curl.md) |
 | OpenAPI/Swagger import | [import-openapi.md](import-openapi.md) |
 | Export & Import | [export-import.md](export-import.md) |

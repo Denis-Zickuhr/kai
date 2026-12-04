@@ -1,3 +1,4 @@
+#include "core/project-location.h"
 #include "core/project-format.h"
 #include "core/folder-actions.h"
 #include "core/working-dir.h"
@@ -184,6 +185,19 @@ void MainWindow::importProjectFromDirectory(const QString &directory)
     }
 
     LoadingScope loading(m_loadingOverlay, utils::tr(QStringLiteral("mainwindow.import_project.loading")));
+    // Várias pastas de projeto no mesmo diretório são projetos distintos: entram todas.
+    const QVector<core::ProjectLocation> projects = core::locateProjects(confirmedDirectory);
+    if (projects.size() > 1) {
+        QStringList bundles;
+        for (const core::ProjectLocation &project : projects) bundles << project.bundleDir;
+        const TreeImportOutcome outcome = importProjectTree(confirmedDirectory, bundles, optionsDialog.projectPath(),
+            optionsDialog.detectGenericDefinitions(), optionsDialog.parentFolderId());
+        if (!outcome.failures.isEmpty()) {
+            QMessageBox::warning(this, utils::tr(QStringLiteral("mainwindow.import_project.title")),
+                outcome.failures.join(QLatin1Char('\n')));
+        }
+        return;
+    }
     ProjectImportResult importResult =
         m_projectSelector->importFromDirectory(confirmedDirectory, optionsDialog.projectPath(),
                                                 optionsDialog.detectGenericDefinitions());
@@ -230,6 +244,9 @@ MainWindow::TreeImportOutcome MainWindow::importProjectTree(const QString &rootD
         }
     };
     for (const QString &directory : directories) {
+        // Numa pasta de projeto, "onde o projeto está" é a raiz dele (normalmente o pai da pasta .kai).
+        const auto location = core::locateProject(directory);
+        const QString projectDirectory = location ? location->rootDir : directory;
         const QString relative = root.relativeFilePath(directory);
         QString projectPath = rootProjectPath;
         if (relative != QLatin1String(".")) {
@@ -242,9 +259,9 @@ MainWindow::TreeImportOutcome MainWindow::importProjectTree(const QString &rootD
             outcome.failures << QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(directory), result.errorMessage);
             continue;
         }
-        QString parentId = importedParentFor(directory);
+        QString parentId = importedParentFor(projectDirectory);
         if (parentId.isEmpty()) {
-            parentId = parentFolderId.isEmpty() ? enclosingFolderIdFor(directory) : parentFolderId;
+            parentId = parentFolderId.isEmpty() ? enclosingFolderIdFor(projectDirectory) : parentFolderId;
         }
         QString newRootId;
         if (!mergeImportedProject(result, parentId, &newRootId, false)) {
@@ -252,7 +269,7 @@ MainWindow::TreeImportOutcome MainWindow::importProjectTree(const QString &rootD
                 QDir::toNativeSeparators(directory), utils::tr(QStringLiteral("mainwindow.import_project.save_failed")));
             continue;
         }
-        importedFolderIds.insert(QDir::cleanPath(directory), newRootId);
+        importedFolderIds.insert(QDir::cleanPath(projectDirectory), newRootId);
         ++outcome.imported;
     }
     if (outcome.imported > 0) {
@@ -609,7 +626,19 @@ bool MainWindow::importProjectFromCli(const QString &path, const QStringList &on
         return false;
     }
     const QString directory = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
-    if (!info.isDir()) {
+    if (info.isDir()) {
+        const QVector<core::ProjectLocation> projects = core::locateProjects(directory);
+        if (projects.size() > 1) {
+            QStringList bundles;
+            for (const core::ProjectLocation &project : projects) bundles << project.bundleDir;
+            const TreeImportOutcome outcome =
+                importProjectTree(directory, bundles, utils::toPosixPath(directory), false, QString());
+            message = outcome.failures.isEmpty()
+                ? utils::tr(QStringLiteral("cli.import.done_projects")).arg(outcome.imported)
+                : outcome.failures.join(QLatin1Char('\n'));
+            return outcome.failures.isEmpty();
+        }
+    } else {
         const QString fileName = info.fileName().toLower();
         if (fileName != QStringLiteral("kai.yml")) {
             message = utils::tr(QStringLiteral("cli.import.unsupported_file")).arg(info.fileName());
@@ -623,7 +652,8 @@ bool MainWindow::importProjectFromCli(const QString &path, const QStringList &on
         return false;
     }
     // Um projeto dentro da pasta de outro (monorepo) entra dentro dele, como no disco; senão vai para a raiz.
-    const QString parentId = enclosingFolderIdFor(directory);
+    const auto location = core::locateProject(directory);
+    const QString parentId = enclosingFolderIdFor(location ? location->rootDir : directory);
     if (!mergeImportedProject(importResult, parentId)) {
         message = utils::tr(QStringLiteral("mainwindow.import_project.save_failed"));
         return false;

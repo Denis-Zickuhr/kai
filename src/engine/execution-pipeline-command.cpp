@@ -215,18 +215,30 @@ void ExecutionPipeline::applyProjectBuiltins(const core::Command &command, core:
     const core::ProjectRoot root = core::projectRootFor(command.folderId, m_folders);
     if (root.directory.isEmpty()) {
         env.clearBuiltinVar(QStringLiteral("PROJECT_PATH"));
+        env.clearBuiltinVar(QStringLiteral("KAI_BUNDLE"));
+        env.clearBuiltinVar(QStringLiteral("KAI_ASSETS"));
         return;
     }
     QString dir = env.interpolate(root.directory);
+    QString bundle;
+    for (const core::Folder &folder : m_folders) {
+        if (folder.id == root.projectFolderId && !folder.projectBundle.isEmpty()) {
+            bundle = QDir::cleanPath(dir + QLatin1Char('/') + folder.projectBundle);
+        }
+    }
     const QString targetName = effectiveTerminalProfileName(command);
     for (const core::TerminalProfile &target : m_terminalProfiles) {
         if (target.name == targetName && !target.commandTemplate.isEmpty()
             && effectiveShellFlavor(target) == core::ShellFlavor::Posix) {
             dir = utils::toPosixPath(dir);
+            if (!bundle.isEmpty()) bundle = utils::toPosixPath(bundle);
             break;
         }
     }
     env.setBuiltinVar(QStringLiteral("PROJECT_PATH"), dir);
+    // Num projeto de arquivo único as duas ficam vazias.
+    env.setBuiltinVar(QStringLiteral("KAI_BUNDLE"), bundle);
+    env.setBuiltinVar(QStringLiteral("KAI_ASSETS"), bundle.isEmpty() ? QString() : bundle + QStringLiteral("/assets"));
 }
 
 QString ExecutionPipeline::effectiveWorkingDir(const core::Command &command, core::EnvironmentManager &env) const

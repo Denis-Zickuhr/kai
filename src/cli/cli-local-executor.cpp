@@ -4,6 +4,7 @@
 #include "cli/cli-help-format.h"
 #include "cli/terminal-input.h"
 
+#include "core/project-location.h"
 #include "core/http-resolve.h"
 #include "core/cli-path-resolver.h"
 #include "core/cli-param-binder.h"
@@ -60,8 +61,8 @@ QTextStream &err()
 
 QString findLocalKaiFile(const QString &directoryPath)
 {
-    const QString candidate = QDir(directoryPath).filePath(QStringLiteral("kai.yml"));
-    return QFile::exists(candidate) ? candidate : QString();
+    const auto project = core::locateProject(directoryPath);
+    return project ? project->manifestPath : QString();
 }
 
 // Diferenças de EXECUÇÃO entre os modos (resolução e binding são idênticos):
@@ -638,21 +639,59 @@ bool looksLikeLocalCliPathAttempt(const QStringList &args)
     return !findLocalKaiFile(QDir::currentPath()).isEmpty();
 }
 
+namespace {
+
+// O(s) projeto(s) do diretório como árvore do CLI. Com várias pastas de projeto, cada uma é uma raiz que responde pelo
+// seu cli_path (obrigatório então). `projectPath` vazio = o próprio caminho em disco.
+bool loadLocalProjects(const QString &directoryPath, const QString &projectPath, QVector<core::Folder> &folders,
+                       QVector<core::Command> &commands, QString &error)
+{
+    const QVector<core::ProjectLocation> projects = core::locateProjects(directoryPath);
+    if (projects.isEmpty()) {
+        error = utils::tr(QStringLiteral("project_selector.error.file_not_found")).arg(directoryPath);
+        return false;
+    }
+    QStringList sources;
+    if (projects.size() == 1) {
+        sources << directoryPath;
+    } else {
+        for (const core::ProjectLocation &project : projects) sources << project.bundleDir;
+    }
+    ui::ProjectSelector selector;
+    QSet<QString> rootIds;
+    for (const QString &source : std::as_const(sources)) {
+        QString saved = projectPath;
+        if (!saved.isEmpty() && projects.size() > 1) saved += QLatin1Char('/') + QDir(source).dirName();
+        const ui::ProjectImportResult imported = selector.importFromDirectory(source, saved);
+        if (!imported.success) {
+            error = imported.errorMessage;
+            return false;
+        }
+        if (projects.size() > 1 && (imported.folder.cliPath.isEmpty() || rootIds.contains(imported.folder.id))) {
+            error = utils::tr(QStringLiteral("project_bundle.error.several_need_cli_path"))
+                        .arg(QDir(source).dirName());
+            return false;
+        }
+        rootIds.insert(imported.folder.id);
+        folders << imported.folder;
+        folders += imported.subFolders;
+        commands += imported.commands;
+    }
+    return true;
+}
+
+} // namespace
+
 bool loadLocalCliTree(const QString &directoryPath, QVector<core::Folder> &folders,
                       QVector<core::Command> &commands)
 {
     if (findLocalKaiFile(directoryPath).isEmpty()) {
         return false;
     }
-    ui::ProjectSelector selector;
-    const ui::ProjectImportResult imported = selector.importFromDirectory(directoryPath);
-    if (!imported.success) {
-        return false;
-    }
-    folders = imported.subFolders;
-    folders.prepend(imported.folder);
-    commands = imported.commands;
-    return true;
+    QString error;
+    folders.clear();
+    commands.clear();
+    return loadLocalProjects(directoryPath, QString(), folders, commands, error);
 }
 
 LocalExecutionOutcome runLocalCliPath(const QStringList &args, const CliFlags &flags)
@@ -692,19 +731,17 @@ LocalExecutionOutcome runLocalCliPath(const QStringList &args, const CliFlags &f
     }
 #endif
 
-    ui::ProjectSelector selector;
-    const ui::ProjectImportResult imported = selector.importFromDirectory(cwd, projectPath);
-    if (!imported.success) {
-        err() << utils::tr(QStringLiteral("cli_local.error.import_failed")).arg(imported.errorMessage) << "\n";
+    QVector<core::Folder> allFolders;
+    QVector<core::Command> allCommands;
+    QString error;
+    if (!loadLocalProjects(cwd, projectPath, allFolders, allCommands, error)) {
+        err() << utils::tr(QStringLiteral("cli_local.error.import_failed")).arg(error) << "\n";
         err().flush();
         outcome.exitCode = 1;
         return outcome;
     }
 
-    QVector<core::Folder> allFolders = imported.subFolders;
-    allFolders.prepend(imported.folder);
-
-    return runCliPathAgainst(allFolders, imported.commands, args.mid(1), runProfile);
+    return runCliPathAgainst(allFolders, allCommands, args.mid(1), runProfile);
 }
 
 QStringList stripLeadingCliFlags(const QStringList &args, CliFlags &flags)

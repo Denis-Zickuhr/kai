@@ -1229,6 +1229,12 @@ Used as `kai plat docker up api --build=true` and `kai plat where`.
 
 ---
 
+### Project folders (`.kai`, Kai 1.1)
+
+The same content can be split over a folder `name.kai/`: `kai.yml` (manifest, same keys plus `format: 2` and
+`root: ".."`) and `commands/`, where each subdirectory is a Kai folder (so no `folder:` key there), each `.yml` holds one
+command or a `commands:` list, and `_folder.yml` holds that folder's metadata. Do not define the same command twice.
+
 ## 11. Checklist
 
 - [ ] One YAML document, 2-space indent, **no tabs**, no anchors/aliases/tags (§1).

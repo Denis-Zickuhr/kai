@@ -2855,5 +2855,18 @@
   "updates.install.error.no_signature": "This release is not signed, use the release page if you trust it",
   "updates.install.error.bad_signature": "Invalid signature, use the release page if you trust it",
   "updates.settings.auto_check": "Check automatically",
-  "tray.update_available": "Update available: %1"
+  "tray.update_available": "Update available: %1",
+  "project_bundle.warning.absolute_root": "\"root\" must be relative; ignored: %1",
+  "project_bundle.warning.two_definitions": "Two projects defined here, the .kai folder wins: %1",
+  "project_bundle.error.unreadable": "Could not read the file",
+  "project_bundle.error.too_large": "File too large",
+  "project_bundle.error.parse": "Invalid YAML: %1",
+  "project_bundle.error.duplicate_command": "Duplicate command in two files: %1",
+  "project_bundle.error.folder_file_at_root": "_folder.yml belongs in a subfolder; use kai.yml",
+  "project_bundle.error.folder_twice": "Folder also defined in kai.yml: %1",
+  "project_bundle.error.not_a_command": "Not a command file (no \"name\" or \"commands\")",
+  "project_bundle.error.folder_key": "\"folder\" is not allowed here: the directory is the folder",
+  "project_bundle.error.several_need_cli_path": "Several projects here: each needs its own cli_path (%1)",
+  "project_sync.error.bundle_not_supported": "Sync is not available for this project folder yet",
+  "cli.import.done_projects": "%1 projects imported"
 }

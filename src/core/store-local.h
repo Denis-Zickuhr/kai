@@ -18,6 +18,7 @@ struct StoreInstalledRecord {
     QString contentHash; // hash do conteúdo da pasta logo depois da instalação (detecta edição do usuário)
     QString folderId;    // pasta criada (vazio para environment/profile)
     QString cloneDir;    // projeto por referência: o checkout que o Kai criou (removido ao desinstalar)
+    QString installDir;  // pacote embutido com arquivos: <dados>/store/installed/... (removido ao desinstalar)
     QDateTime installedAt;
 };
 

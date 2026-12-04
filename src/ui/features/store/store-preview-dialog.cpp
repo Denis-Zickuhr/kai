@@ -162,6 +162,14 @@ StorePreviewDialog::StorePreviewDialog(const engine::StoreStagedPackage &staged,
     if (!p.httpUrls.isEmpty()) {
         outer->addWidget(lh::wrapWithLabel(this, utils::tr(QStringLiteral("store.preview.urls")), caption(this, p.httpUrls.join(QLatin1Char('\n')))));
     }
+    if (p.assetFiles > 0) {
+        // Pasta de projeto: quanto vem em assets/ e quais arquivos podem ser executados.
+        QString text = utils::tr(QStringLiteral("store.preview.assets")).arg(p.assetFiles).arg(p.assetBytes / 1024);
+        if (!p.executableAssets.isEmpty()) {
+            text += QLatin1Char('\n') + p.executableAssets.join(QLatin1Char('\n'));
+        }
+        outer->addWidget(caption(this, text));
+    }
     if (p.hooksSkipped > 0) {
         outer->addWidget(caption(this, utils::tr(QStringLiteral("store.preview.hooks_skipped")).arg(p.hooksSkipped)));
     }

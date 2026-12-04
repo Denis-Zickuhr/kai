@@ -1,0 +1,10 @@
+name: "Upload logo"
+type: "http"
+http_config:
+  method: "POST"
+  url: "{{BASE_URL}}/post"
+  body_type: "multipart"
+  form_fields:
+    - name: "file"
+      value: "asset:icons/api.svg"
+      file: true

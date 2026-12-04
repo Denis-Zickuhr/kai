@@ -40,6 +40,15 @@ public:
     void cancel();
 
     static void discard(const StoreStagedPackage &staged);
+
+    // A pasta do payload de um staging (a que contém o kai.yml, ou a pasta .kai).
+    static QString payloadRoot(const QString &kaiFilePath);
+    // Há algo além do kai.yml (scripts, assets, uma pasta .kai)? Então o payload tem que continuar em disco.
+    static bool payloadHasFiles(const QString &payloadRoot);
+    // Guarda o payload em `installedRoot/<publisher>/<slug>[-n]` e devolve o diretório (vazio se falhar). Move quando
+    // `payload` está sob `stagingRoot`; senão copia.
+    static QString keepPayload(const QString &payload, const QString &installedRoot, const QString &stagingRoot,
+                               const QString &packageId);
     // sha256 em hex do conteúdo bruto (para testes e para `kai store pack`).
     static QString sha256Hex(const QByteArray &data);
     // Heurística: o `ref` parece tag de versão ou commit (reprodutível)?

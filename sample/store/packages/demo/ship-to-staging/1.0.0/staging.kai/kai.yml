@@ -1,3 +1,5 @@
+format: 2
+root: ".."
 project_name: "Pipeline Sample"
 icon: "list-checks"
 commands:

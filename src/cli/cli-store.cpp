@@ -367,6 +367,11 @@ void printPreview(const LoadedProvider &p, const StoreStagedPackage &staged)
         const QString body = c.type == QLatin1String("http") ? c.url : c.body;
         for (const QString &line : body.split(QLatin1Char('\n'))) out() << "    | " << line << "\n";
     }
+    if (staged.preview.assetFiles > 0) {
+        out() << utils::tr(QStringLiteral("store.preview.assets")).arg(staged.preview.assetFiles)
+                     .arg(staged.preview.assetBytes / 1024) << "\n";
+        for (const QString &file : staged.preview.executableAssets) out() << "    ! " << file << "\n";
+    }
     if (staged.preview.hooksSkipped > 0) out() << utils::tr(QStringLiteral("store.cli.preview.hooks_skipped")).arg(staged.preview.hooksSkipped) << "\n";
     if (!m.secrets.isEmpty()) out() << utils::tr(QStringLiteral("store.cli.preview.secrets")).arg(m.secrets.join(QStringLiteral(", "))) << "\n";
     for (const ValidationIssue &w : staged.validation.issues) {

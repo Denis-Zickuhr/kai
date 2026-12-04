@@ -1,5 +1,8 @@
 #include "core/store-preview.h"
 
+#include <QFile>
+#include <QDirIterator>
+#include <QDir>
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QStandardPaths>
@@ -281,8 +284,23 @@ int remapCollidingStoreIds(QVector<Folder> &folders, QVector<Command> &commands,
 
 QString storeContentHash(const QString &folderId, const CommandsData &data)
 {
-    const QString text = ConfigManager::exportFolder(folderId, data);
-    return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(ConfigManager::exportFolder(folderId, data).toUtf8());
+    // Pasta de projeto instalada em disco: editar os arquivos também é editar o pacote.
+    for (const Folder &folder : data.folders) {
+        if (folder.id != folderId || folder.projectBundle.isEmpty()) continue;
+        const QDir bundle(QDir::cleanPath(folder.workingDir + QLatin1Char('/') + folder.projectBundle));
+        QStringList files;
+        QDirIterator it(bundle.absolutePath(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (it.hasNext()) files << bundle.relativeFilePath(it.next());
+        files.sort();
+        for (const QString &relative : std::as_const(files)) {
+            hash.addData(relative.toUtf8());
+            QFile file(bundle.absoluteFilePath(relative));
+            if (file.open(QIODevice::ReadOnly)) hash.addData(&file);
+        }
+    }
+    return QString::fromLatin1(hash.result().toHex());
 }
 
 } // namespace kai::core

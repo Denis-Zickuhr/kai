@@ -80,9 +80,22 @@ packages/<publisher>/<slug>/<version>/package.yml
 packages/<publisher>/<slug>/<version>/kai.yml, scripts/…, icon.png
 ```
 
-**Known limitation (1.0.0):** packages with files besides the `kai.yml` (scripts, assets) do not work yet after they
-are installed: those files are removed once the commands are imported. A package installed by reference
-(`source.clone`) is not affected.
+A package with files besides the `kai.yml` (scripts, assets) keeps them after
+installing, in `store/installed/<publisher>/<slug>/` of Kai's data folder; the
+installed folder runs there, and uninstalling removes that directory.
+
+### A project folder as the package
+
+Instead of a `kai.yml` the package root can hold a [project folder](kai-bundle.md)
+(`name.kai/` or `.kai/`). It is installed as a project, with sync,
+`command_file`, `asset:` and `{{KAI_ASSETS}}`. What you leave out in the
+preview (hooks, schedules, auto-run, unchecked commands) is also removed from
+the installed files, so a later **Sync File → Kai** cannot bring it back.
+Editing the commands or the files makes **Update** offer to install a copy.
+
+`kai store pack` lists every file of the folder, adds
+`kai.requires: [project_bundle]` (older Kai versions show the package greyed
+out) and refuses symbolic links. The usual limits apply (500 files, 25 MB).
 
 `store.yml`:
 

@@ -5,7 +5,7 @@ third-party components; this file reproduces the copyright notices and
 licenses required by those components, and ships with both the source code
 and the distributed packages.
 
-Index: [Qt 6](#qt-6) · [QHotkey](#qhotkey) · [libvterm](#libvterm) · [Lucide](#lucide-icons) · [Simple Icons](#simple-icons)
+Index: [Qt 6](#qt-6) · [QHotkey](#qhotkey) · [libvterm](#libvterm) · [miniz](#miniz) · [Lucide](#lucide-icons) · [Simple Icons](#simple-icons)
 
 ---
 
@@ -84,6 +84,40 @@ Project: <https://github.com/neovim/libvterm> (commit
 The MIT License
 
 Copyright (c) 2008 Paul Evans <leonerd@leonerd.org.uk>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+---
+
+## miniz
+
+Reads and writes `.kai.zip` files. **Statically linked.** Version 3.0.2,
+vendored unmodified in `src/utils/third_party/miniz/`.
+
+Project: <https://github.com/richgel999/miniz> (MIT)
+
+```
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+
+All Rights Reserved.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

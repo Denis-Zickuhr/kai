@@ -243,6 +243,12 @@ void ImportDialog::importPath(const QString &path, DropTarget target)
             utils::tr(QStringLiteral("import.error.unrecognized")));
         return;
     }
+    if (path.endsWith(QStringLiteral(".kai.zip"), Qt::CaseInsensitive)) {
+        m_kind = Kind::ProjectZip;
+        m_path = path;
+        accept();
+        return;
+    }
     const bool collectionOnly = target == DropTarget::Collection;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {

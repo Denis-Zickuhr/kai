@@ -16,7 +16,7 @@ class ImportDialog : public QDialog {
     Q_OBJECT
 
 public:
-    enum class Kind { Project, OpenApi, Config, Postman, Insomnia, Har };
+    enum class Kind { Project, OpenApi, Config, Postman, Insomnia, Har, ProjectZip };
 
     explicit ImportDialog(QWidget *parent = nullptr);
 

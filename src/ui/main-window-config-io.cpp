@@ -480,6 +480,13 @@ void MainWindow::showExportDialog(const QString &targetId, bool targetIsFolder)
         return;
     }
 
+    if (dlg.selectedFormat() != ExportDialog::Format::Yaml) {
+        exportProjectFolder(dlg.selectedScope() == ExportDialog::Scope::Command, dlg.selectedTargetId(),
+                            dlg.selectedCollections(), dlg.selectedFormat() == ExportDialog::Format::BundleZip,
+                            dlg.bringFiles());
+        return;
+    }
+
     const QString format = QStringLiteral("yml"); // o único formato de arquivo
     const QString filter = utils::tr(QStringLiteral("importcfg.filter.yaml_only"));
 

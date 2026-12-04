@@ -57,6 +57,7 @@ void printUsage()
           << kai::utils::tr(QStringLiteral("cli.usage.last")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.kill")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.import")) << "\n"
+          << kai::utils::tr(QStringLiteral("cli.usage.convert")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.raise")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.show")) << "\n"
           << "\n"

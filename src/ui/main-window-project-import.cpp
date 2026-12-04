@@ -163,6 +163,9 @@ void MainWindow::handleImportRequested()
     case ImportDialog::Kind::Config:
         importConfigFromFile(dialog.path());
         break;
+    case ImportDialog::Kind::ProjectZip:
+        openProjectZip(dialog.path());
+        break;
     case ImportDialog::Kind::Postman:
     case ImportDialog::Kind::Insomnia:
     case ImportDialog::Kind::Har:

@@ -2834,5 +2834,22 @@
   "cli.version_check.available": "Kai %1 is available (installed: %2)\n%3",
   "cli.version_check.usage": "usage: kai version --check [--json]",
   "help.topic.updates.title": "Updates",
-  "help.topic.updates.keywords": "update upgrade version release beta download"
+  "help.topic.updates.keywords": "update upgrade version release beta download",
+  "updates.button.install": "Install",
+  "updates.button.download": "Download",
+  "updates.button.cancel": "Cancel download",
+  "updates.button.restart": "Restart now",
+  "updates.button.install_now": "Close Kai and install",
+  "updates.downloading": "Downloading…",
+  "updates.installing": "Replacing the AppImage…",
+  "updates.confirm.installer": "Kai will close and open the installer",
+  "updates.done.saved": "Saved to %1",
+  "updates.done.replaced": "Updated. The new version opens on restart",
+  "updates.install.error.insecure": "Refused an insecure download address",
+  "updates.install.error.network": "Download failed, try the release page",
+  "updates.install.error.no_checksums": "This release has no checksum for the file",
+  "updates.install.error.checksum_mismatch": "The file does not match its checksum",
+  "updates.install.error.too_large": "The file is larger than announced",
+  "updates.install.error.disk": "Could not write the file",
+  "updates.install.error.start": "Could not start it, open it by hand"
 }

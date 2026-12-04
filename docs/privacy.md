@@ -12,7 +12,7 @@ network requests that you configure or trigger.
 | **AI assistant** (optional, off until you add a provider) | The provider you configured (Anthropic, OpenAI, Google, OpenRouter, a local Ollama/LM Studio, or any compatible address) | Only inside a conversation or editor request you started, or an agent you connected. **List models** and **Test connection** also call the provider, on click |
 | **Store** (off until you add a provider) | The provider you added (a Git host, a catalog address or an API), plus the Git host for packages that are cloned | Only when you open the Store, click **Refresh** or install from it. A token, if you set one, goes only to that provider's host |
 | **Your own commands** | Whatever they do (`curl`, `git`, a script…) | When you run them |
-| **Check for updates** | `api.github.com` (GitHub sees your IP address and the Kai version) | Only when you click **Check for updates** / **Check now** or run `kai version --check` |
+| **Check for updates** | `api.github.com` and, to download, `github.com` and its file servers (GitHub sees your IP address and the Kai version) | Only when you click **Check for updates** / **Check now** or run `kai version --check`; the download only when you click **Install** or **Download** |
 | **Links** | Your browser | When you click a link or turn on "open last link" for a command |
 
 With a **remote** AI provider, what the assistant reads is sent to that host:

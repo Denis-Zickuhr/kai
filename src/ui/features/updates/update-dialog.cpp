@@ -1,14 +1,19 @@
 #include "ui/features/updates/update-dialog.h"
 
 #include <QDesktopServices>
+#include <QCoreApplication>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLocale>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QTextBrowser>
 #include <QTextDocument>
 #include <QVBoxLayout>
 
+#include "engine/update-applier.h"
 #include "ui/shared/dialog-utils.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
@@ -67,6 +72,14 @@ UpdateDialog::UpdateDialog(const Context &context, QWidget *parent) : QDialog(pa
     m_notes->setOpenLinks(false);
     m_notes->setOpenExternalLinks(false);
     layout->addWidget(m_notes, 1);
+    m_progress = new QProgressBar(this);
+    m_progress->setObjectName(QStringLiteral("updateProgress"));
+    m_progress->setTextVisible(true);
+    m_progress->setStyleSheet(QStringLiteral(
+        "QProgressBar { background: %1; border: none; border-radius: %2px; text-align: center; }"
+        "QProgressBar::chunk { background: %3; border-radius: %2px; }")
+        .arg(utils::tokens::surface2()).arg(utils::tokens::radiusSm()).arg(utils::tokens::accent()));
+    layout->addWidget(m_progress);
     layout->addStretch();
 
     auto *box = new QDialogButtonBox(QDialogButtonBox::Close, this);
@@ -76,6 +89,23 @@ UpdateDialog::UpdateDialog(const Context &context, QWidget *parent) : QDialog(pa
     m_skipButton->setObjectName(QStringLiteral("updateSkipButton"));
     m_retryButton = box->addButton(utils::tr(QStringLiteral("updates.button.retry")), QDialogButtonBox::ActionRole);
     m_retryButton->setObjectName(QStringLiteral("updateRetryButton"));
+    const auto actionButton = [box](const QString &key, const QString &name) {
+        auto *button = box->addButton(utils::tr(key), QDialogButtonBox::ActionRole);
+        button->setObjectName(name);
+        return button;
+    };
+    m_installButton = actionButton(m_context.installKind == core::InstallKind::WindowsPortable
+                                       ? QStringLiteral("updates.button.download")
+                                       : QStringLiteral("updates.button.install"),
+                                   QStringLiteral("updateInstallButton"));
+    m_cancelButton = actionButton(QStringLiteral("updates.button.cancel"), QStringLiteral("updateCancelButton"));
+    m_continueButton = actionButton(m_context.installKind == core::InstallKind::AppImage
+                                        ? QStringLiteral("updates.button.restart")
+                                        : QStringLiteral("updates.button.install_now"),
+                                    QStringLiteral("updateContinueButton"));
+    connect(m_installButton, &QPushButton::clicked, this, &UpdateDialog::startDownload);
+    connect(m_cancelButton, &QPushButton::clicked, this, &UpdateDialog::cancelDownload);
+    connect(m_continueButton, &QPushButton::clicked, this, &UpdateDialog::continueInstall);
     stripDialogButtonIcons(box);
     connect(box, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_pageButton, &QPushButton::clicked, this, [this]() { QDesktopServices::openUrl(m_release.pageUrl); });
@@ -86,6 +116,33 @@ UpdateDialog::UpdateDialog(const Context &context, QWidget *parent) : QDialog(pa
     m_checker = new engine::UpdateChecker(m_context.checker, this);
     connect(m_checker, &engine::UpdateChecker::finished, this, &UpdateDialog::showResult);
     connect(m_checker, &engine::UpdateChecker::failed, this, &UpdateDialog::showError);
+
+    engine::UpdateDownloader::Options download;
+    download.allowUrl = m_context.checker.allowUrl;
+    download.userAgent = m_context.checker.userAgent;
+    m_downloader = new engine::UpdateDownloader(download, this);
+    connect(m_downloader, &engine::UpdateDownloader::ready, this, [this]() {
+        m_installButton->show();
+        setDetail(utils::tr(QStringLiteral("updates.current")).arg(m_context.currentVersion));
+    });
+    connect(m_downloader, &engine::UpdateDownloader::progress, this, [this](qint64 received, qint64 total) {
+        if (total > 0) {
+            m_progress->setRange(0, 1000);
+            m_progress->setValue(int(received * 1000 / total));
+        }
+    });
+    connect(m_downloader, &engine::UpdateDownloader::finished, this, &UpdateDialog::downloaded);
+    connect(m_downloader, &engine::UpdateDownloader::failed, this, &UpdateDialog::showInstallError);
+
+    if (!m_context.startInstaller) m_context.startInstaller = &engine::startWindowsInstaller;
+    if (!m_context.restart) {
+        m_context.restart = [](const QString &path) {
+            return engine::startAfterExit(path, QCoreApplication::applicationPid());
+        };
+    }
+    if (!m_context.openFolder) {
+        m_context.openFolder = [](const QString &dir) { QDesktopServices::openUrl(QUrl::fromLocalFile(dir)); };
+    }
     startCheck();
 }
 
@@ -98,6 +155,10 @@ void UpdateDialog::startCheck()
     m_pageButton->hide();
     m_skipButton->hide();
     m_retryButton->hide();
+    m_installButton->hide();
+    m_cancelButton->hide();
+    m_continueButton->hide();
+    m_progress->hide();
     engine::UpdateCheckRequest request;
     request.currentVersion = m_context.currentVersion;
     request.includeBetas = m_context.includeBetas;
@@ -107,6 +168,8 @@ void UpdateDialog::startCheck()
 
 void UpdateDialog::showResult(const engine::UpdateCheckResult &result)
 {
+    // O que foi baixado antes e não aplicado sai (menos a versão que será oferecida agora).
+    engine::removeStaleDownloads(m_context.downloadRoot, result.available ? result.release.version : QString());
     if (!result.available) {
         m_status->setText(utils::tr(QStringLiteral("updates.up_to_date")).arg(m_context.currentVersion));
         record(QStringLiteral("up_to_date"));
@@ -126,6 +189,101 @@ void UpdateDialog::showResult(const engine::UpdateCheckResult &result)
     m_pageButton->show();
     m_skipButton->show();
     record(QStringLiteral("available:") + m_release.version);
+    offerInstall();
+}
+
+void UpdateDialog::setDetail(const QString &text)
+{
+    m_detail->setText(text);
+    m_detail->setVisible(!text.isEmpty());
+}
+
+// "Instalar" só aparece com o arquivo desta instalação publicado e a soma dele na lista.
+void UpdateDialog::offerInstall()
+{
+    const auto asset = core::pickAsset(m_release, m_context.installKind);
+    if (asset) {
+        m_downloader->prepare(m_release, *asset);
+    }
+}
+
+void UpdateDialog::startDownload()
+{
+    m_downloading = true;
+    m_installButton->hide();
+    m_skipButton->hide();
+    m_cancelButton->show();
+    m_progress->setRange(0, 0);
+    m_progress->show();
+    setDetail(utils::tr(QStringLiteral("updates.downloading")));
+    m_downloader->download(QDir(m_context.downloadRoot).filePath(m_release.version));
+}
+
+void UpdateDialog::cancelDownload()
+{
+    m_downloading = false;
+    m_downloader->cancel();
+    m_progress->hide();
+    m_cancelButton->hide();
+    m_installButton->show();
+    m_skipButton->show();
+    setDetail(utils::tr(QStringLiteral("updates.current")).arg(m_context.currentVersion));
+}
+
+void UpdateDialog::downloaded(const QString &path)
+{
+    m_downloading = false;
+    m_progress->hide();
+    m_cancelButton->hide();
+    if (m_context.installKind == core::InstallKind::WindowsInstaller) {
+        m_readyPath = path;
+        setDetail(utils::tr(QStringLiteral("updates.confirm.installer")));
+        m_continueButton->show();
+        return;
+    }
+    if (m_context.installKind == core::InstallKind::WindowsPortable) {
+        setDetail(utils::tr(QStringLiteral("updates.done.saved")).arg(QDir::toNativeSeparators(path)));
+        m_context.openFolder(QFileInfo(path).absolutePath());
+        return;
+    }
+    setDetail(utils::tr(QStringLiteral("updates.installing")));
+    engine::applyAppImageAsync(path, m_context.appImagePath, m_context.fallbackDir, this,
+                               [this](const engine::AppImageApplyResult &result) {
+        if (!result.ok) {
+            showInstallError(QStringLiteral("disk"));
+        } else if (result.savedElsewhere) {
+            setDetail(utils::tr(QStringLiteral("updates.done.saved")).arg(result.path));
+            m_context.openFolder(QFileInfo(result.path).absolutePath());
+        } else {
+            m_readyPath = result.path;
+            setDetail(utils::tr(QStringLiteral("updates.done.replaced")));
+            m_continueButton->show();
+        }
+    });
+}
+
+void UpdateDialog::continueInstall()
+{
+    const bool started = m_context.installKind == core::InstallKind::AppImage ? m_context.restart(m_readyPath)
+                                                                              : m_context.startInstaller(m_readyPath);
+    if (!started) {
+        showInstallError(QStringLiteral("start"));
+        return;
+    }
+    emit quitRequested();
+    accept();
+}
+
+void UpdateDialog::showInstallError(const QString &code)
+{
+    m_downloading = false;
+    m_progress->hide();
+    m_cancelButton->hide();
+    m_installButton->hide();
+    m_continueButton->hide();
+    m_skipButton->show();
+    // Chaves: updates.install.error.insecure|network|no_checksums|checksum_mismatch|too_large|disk|start
+    setDetail(utils::tr(QStringLiteral("updates.install.error.") + code));
 }
 
 void UpdateDialog::showError(const QString &code)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QString>
 #include <QUrl>
 #include <QVector>
@@ -41,6 +42,12 @@ std::optional<UpdateAsset> pickAsset(const ReleaseInfo &release, InstallKind kin
 
 // Canal quando o usuário não escolheu: quem roda uma beta vê betas.
 bool defaultIncludeBetas(const QString &currentVersion);
+
+// O arquivo da release com este nome exato.
+std::optional<UpdateAsset> findAsset(const ReleaseInfo &release, const QString &name);
+
+// SHA256SUMS: "<hex>  <nome>" por linha (saída do sha256sum). Linhas fora do formato são ignoradas.
+QHash<QString, QByteArray> parseSha256Sums(const QByteArray &text);
 
 // HTTPS e um dos hosts do GitHub que servem a lista e os arquivos de uma release.
 bool isTrustedUpdateUrl(const QUrl &url);

@@ -1,9 +1,26 @@
 #include "engine/screenshot/capture-backend.h"
 
+#include <QPainter>
+
 #include "engine/screenshot/fake-capture-backend.h"
 #include "engine/screenshot/qscreen-capture-backend.h"
 
 namespace kai::engine {
+
+QImage CaptureResult::region(const core::VirtualDesktopLayout &layout, const QRect &canvasRect) const
+{
+    const QRect rect = canvasRect.intersected(layout.canvas());
+    QImage out(canvasRect.size(), QImage::Format_ARGB32_Premultiplied);
+    if (out.isNull()) return out;
+    out.fill(Qt::transparent);
+    QPainter painter(&out);
+    painter.translate(-canvasRect.topLeft());
+    painter.setClipRect(rect);
+    for (int i = 0; i < layout.count() && i < screens.size(); ++i) {
+        if (layout.physicalRect(i).intersects(rect)) painter.drawImage(layout.physicalRect(i), screens.at(i).image);
+    }
+    return out;
+}
 
 core::VirtualDesktopLayout CaptureResult::layout() const
 {

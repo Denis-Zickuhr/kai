@@ -15,6 +15,25 @@ The screen is frozen first, then Kai covers it with the frozen image.
 | copy / save / save as | Ctrl+C / Ctrl+S / Ctrl+Shift+S |
 | clear the selection / cancel | right click / Esc |
 
+### Drawing on it
+
+| Tool | Key | Tool | Key |
+|---|---|---|---|
+| pencil | P | text | T |
+| line | L | counter | N |
+| arrow | A | pixelate | X |
+| rectangle | R | blur | B |
+| filled rectangle | F | invert | I |
+| ellipse | E | pick a color | K |
+| highlighter | M | color/thickness panel | Space |
+
+Press a tool key again to go back to selecting. The mouse wheel changes the
+thickness; Shift keeps squares, circles and 15° lines. Undo with Ctrl+Z, redo
+with Ctrl+Shift+Z or Ctrl+Y. While typing text, Enter breaks the line,
+Ctrl+Enter (or a click elsewhere) places it and Esc drops it. Pixelate and blur
+hide content from a casual look; to hide a secret for good use the filled
+rectangle.
+
 Without a selection the action takes the whole screen. In **All screens** one
 window covers each monitor and a selection can cross them. If saving fails the
 image stays on screen so you can choose another place.

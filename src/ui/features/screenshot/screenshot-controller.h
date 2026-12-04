@@ -67,7 +67,7 @@ public:
     using Done = std::function<void(const ScreenshotOutcome &)>;
 
     explicit ScreenshotController(const Host &host, QObject *parent = nullptr);
-    ~ScreenshotController() override;
+    ~ScreenshotController() override; // espera os workers de estado
 
     // Uma captura por vez: um segundo pedido durante outra termina na hora (cancelado).
     void start(const ScreenshotRequest &request, const Done &done);
@@ -89,6 +89,8 @@ private:
     void runAction(CaptureAction action);
     QString baseName(const QRect &selection) const;
     bool ensureSaveDir(core::ScreenshotSettings &settings);
+    void loadState();
+    void saveState();
     QString targetScreenName() const;
     void finish(const ScreenshotOutcome &outcome);
     void fail(ScreenshotOutcome::Code code, const QString &messageKey);

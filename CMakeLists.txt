@@ -132,6 +132,16 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/utils/action-shortcuts.cpp
     src/core/models.h
     src/core/models.cpp
+    src/core/pipeline-model.h
+    src/core/pipeline-model.cpp
+    src/core/store-model.h
+    src/core/store-model.cpp
+    src/core/store-preview.h
+    src/core/store-preview.cpp
+    src/core/store-local.h
+    src/core/store-local.cpp
+    src/core/store-texts.h
+    src/core/store-texts.cpp
     src/core/note-files.h
     src/core/note-files.cpp
     src/core/config-manager.h
@@ -196,8 +206,16 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/text-diff.cpp
     src/core/unified-diff.h
     src/core/unified-diff.cpp
+    src/core/palette-usage.h
+    src/core/palette-usage.cpp
+    src/core/tree-view.h
+    src/core/tree-view.cpp
+    src/core/hook-resolve.h
+    src/core/hook-resolve.cpp
     src/core/kip-settings.h
     src/core/kip-settings.cpp
+    src/core/identification-settings.h
+    src/core/identification-settings.cpp
     src/core/ipc-endpoint.h
     src/core/ipc-endpoint.cpp
     src/core/project-tree-scan.h
@@ -256,6 +274,18 @@ endif()
 add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/process-runner.h
     src/engine/process-runner.cpp
+    src/engine/store-source.h
+    src/engine/store-source.cpp
+    src/engine/store-git.h
+    src/engine/store-git.cpp
+    src/engine/store-client.h
+    src/engine/store-client.cpp
+    src/engine/store-installer.h
+    src/engine/store-installer.cpp
+    src/engine/store-signature.h
+    src/engine/store-signature.cpp
+    src/engine/store-publisher.h
+    src/engine/store-publisher.cpp
     src/engine/process-manager.h
     src/engine/process-manager.cpp
     src/engine/http-runner.h
@@ -277,6 +307,11 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/project-sync-manager.cpp
     src/engine/kip-session.h
     src/engine/kip-session.cpp
+    src/engine/step-executor.h
+    src/engine/runbook-runner.h
+    src/engine/runbook-runner.cpp
+    src/engine/pipeline-step-executor.h
+    src/engine/pipeline-step-executor.cpp
     src/engine/command-language.h
     src/engine/command-language.cpp
     src/engine/script-spill.h
@@ -356,6 +391,7 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/output/output-panel-chrome.cpp
     src/ui/features/output/output-panel-search.cpp
     src/ui/features/output/output-panel-session.cpp
+    src/ui/features/output/output-panel-text-sessions.cpp
     src/ui/features/output/output-tabs-bar.h
     src/ui/features/output/output-tabs-bar.cpp
     src/ui/features/output/quick-run-popup.h
@@ -376,6 +412,7 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/docs/doc-viewer-internal.h
     src/ui/features/docs/doc-viewer-helpers.cpp
     src/ui/features/docs/doc-viewer-render.cpp
+    src/ui/features/docs/doc-viewer-remote.cpp
     src/ui/features/docs/doc-viewer-search.cpp
     src/ui/features/docs/doc-viewer-navigation.cpp
     src/ui/features/docs/doc-viewer-edit.cpp
@@ -508,6 +545,12 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/command-editor/parameter-row-dialog.cpp
     src/ui/features/command-editor/output-responders-editor-widget.h
     src/ui/features/command-editor/output-responders-editor-widget.cpp
+    src/ui/features/command-editor/pipeline-steps-editor-widget.h
+    src/ui/features/command-editor/pipeline-steps-editor-widget.cpp
+    src/ui/features/command-editor/pipeline-step-dialog.h
+    src/ui/features/command-editor/pipeline-step-dialog.cpp
+    src/ui/features/command-editor/step-rows-editor.h
+    src/ui/features/command-editor/step-rows-editor.cpp
     src/ui/features/command-editor/folder-actions-view.h
     src/ui/features/command-editor/folder-actions-view.cpp
     src/ui/features/command-editor/inline-row-actions.h
@@ -542,6 +585,7 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/command-editor/tabs/declared-env-vars-tab.cpp
     src/ui/features/command-editor/tabs/params-tab.cpp
     src/ui/features/command-editor/tabs/responders-tab.cpp
+    src/ui/features/command-editor/tabs/steps-tab.cpp
     src/ui/features/command-editor/tabs/conditions-tab.cpp
     src/ui/features/command-editor/tabs/hooks-tab.cpp
     src/ui/features/command-editor/command-json-editor-dialog.h
@@ -578,6 +622,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/settings/tabs/actions-tab.cpp
     src/ui/features/settings/tabs/kip-tab.h
     src/ui/features/settings/tabs/kip-tab.cpp
+    src/ui/features/settings/tabs/identification-tab.h
+    src/ui/features/settings/tabs/identification-tab.cpp
     src/ui/features/settings/tabs/notifications-tab.cpp
     src/ui/shared/manifesto-dialog.h
     src/ui/shared/manifesto-dialog.cpp
@@ -598,6 +644,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/shared/icon-picker-dialog.cpp
     src/ui/features/collections/collection-editor-dialog.h
     src/ui/features/collections/collection-editor-dialog.cpp
+    src/ui/features/collections/tree-view-editor-dialog.h
+    src/ui/features/collections/tree-view-editor-dialog.cpp
     src/ui/shared/json-viewer-widget.h
     src/ui/shared/json-viewer-widget.cpp
     src/ui/shared/foldable-json-view.h
@@ -689,8 +737,19 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-layout.cpp
     src/ui/main-window-output.cpp
     src/ui/main-window-palette.cpp
+    src/ui/main-window-trees.cpp
     src/ui/main-window-processes.cpp
+    src/ui/main-window-pipelines.cpp
     src/ui/main-window-project-import.cpp
+    src/ui/main-window-store.cpp
+    src/ui/features/store/store-provider-dialog.h
+    src/ui/features/store/store-provider-dialog.cpp
+    src/ui/features/store/store-preview-dialog.h
+    src/ui/features/store/store-preview-dialog.cpp
+    src/ui/features/store/store-window.h
+    src/ui/features/store/store-window.cpp
+    src/ui/features/settings/tabs/store-tab.h
+    src/ui/features/settings/tabs/store-tab.cpp
     src/ui/main-window-run.cpp
     src/ui/main-window-selection.cpp
     src/ui/main-window-settings.cpp
@@ -712,12 +771,16 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/shared/item-actions-bar.cpp
     src/ui/shared/adaptive-button.h
     src/ui/shared/adaptive-button.cpp
+    src/ui/shared/identification-chips.h
+    src/ui/shared/identification-chips.cpp
     src/ui/shared/search-line-edit.h
     src/ui/shared/search-line-edit.cpp
     src/ui/shared/combo-popup-filter.h
     src/ui/shared/combo-popup-filter.cpp
     src/ui/shared/key-trace-filter.h
     src/ui/shared/key-trace-filter.cpp
+    src/ui/shared/open-time-filter.h
+    src/ui/shared/open-time-filter.cpp
     src/ui/shared/status-line.h
     src/ui/shared/status-line.cpp
     src/ui/shared/action-group-container.h
@@ -776,6 +839,8 @@ endif()
 # juntos — nenhuma das duas bibliotecas existentes pode depender da outra
 # na direção que isto exigiria.
 add_library(kai-cli ${KAI_LIB_TYPE}
+    src/cli/cli-store.h
+    src/cli/cli-store.cpp
     src/cli/cli-local-executor.h
     src/cli/cli-local-executor.cpp
     src/cli/terminal-mode-filter.h

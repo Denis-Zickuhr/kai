@@ -9,6 +9,9 @@
 
 #include "core/ai-profile.h"
 #include "core/interpreter-settings.h"
+#include "core/identification-settings.h"
+#include "core/palette-usage.h"
+#include "core/tree-view.h"
 #include "core/kip-settings.h"
 #include "core/models.h"
 
@@ -72,6 +75,8 @@ struct SettingsData {
     // Linhas de conexão da árvore: 0 = nativa do Qt (some assim que um QSS de app é aplicado), 1 =
     // nenhuma (só o indicador de expandir), 2 = contínua (uma linha vertical por nível, padrão).
     int treeConnectorStyle = 2;
+    // Visual da árvore de comandos (principal e extras): "classic" ou "explorer" (estilo explorador de pastas).
+    QString treeLook = QStringLiteral("classic");
 
     // Imagem de fundo da árvore de comandos (caminho absoluto; vazio = sem fundo).
     QString commandsBackgroundImage;
@@ -89,13 +94,6 @@ struct SettingsData {
     // QSplitter::sizes() do splitter externo (árvore+ações vs. Saída); vazio = defaults de
     // MainWindow::applyOutputPosition().
     QList<int> outputSplitterSizes;
-    // Efeitos opcionais, desligados por padrão (sem compositor, ex: WSLg, e por performance).
-    bool fxShadows = false;        // elevação com sombra
-    bool fxTranslucency = false;   // fundo translúcido
-    bool fxBlur = false;           // "material líquido": Mica/Acrylic no Win11
-    bool fxAnimations = false;     // fade/slide em painéis e diálogos
-    // Gradientes de tema (janela/header/sidebar/badges); ligado por padrão pois o TEMA já declara os pares de cor.
-    bool gradientsEnabled = true;
 
     // --- Janela ---
     // Auto-ocultar ao perder o foco (launcher): sem isto o atalho global exige DUAS pressões.
@@ -108,6 +106,8 @@ struct SettingsData {
     int detachedWindowWidth = 0;
     int detachedWindowHeight = 0;
     QString globalHotkey = QStringLiteral("Ctrl+Shift+B");
+    // Atalho global OPCIONAL que abre só a paleta (Ctrl+K) de fora do Kai, sem trazer a janela. Vazio = desligado.
+    QString paletteHotkey;
 
     // Iniciar visível: override da decisão de boot, independente do atalho global (cujo registro pode
     // falhar em WSL/WSLg ou por colisão, abrindo visível sem o usuário pedir). Default true; desligar
@@ -200,6 +200,9 @@ struct SettingsData {
     // árvore, logo depois do nome, conforme o estado dele. Desligado (padrão): só pelo grupo Execução e pelo menu.
     bool inlineActions = false;
 
+    // Imagens http(s) dos documentos são baixadas sozinhas ao abrir o documento (padrão). Desligado: só pelo botão do leitor.
+    bool autoLoadRemoteImages = true;
+
     // Código do idioma da interface ("en" padrão, "pt"); resolve para assets/i18n/<code>.json via
     // TranslationManager. Sem tradução cai no inglês, depois na própria chave.
     QString language = QStringLiteral("en");
@@ -231,6 +234,8 @@ struct SettingsData {
 
     // Configurações → KIP (spec 11 §23), objeto "kip".
     KipSettings kip;
+    // Configurações → Identificação: quais chips visuais aparecem na árvore, objeto "identification".
+    IdentificationSettings identification;
     // Apps KIP com painel próprio que abrem com o Kai (ids de comando); entra ao pôr o app num painel,
     // sai pelo menu do painel ("Abrir com o Kai").
     QStringList kipPanelAutoStart;
@@ -254,6 +259,8 @@ public:
     QString notesFilePath() const;
     // Memória do leitor de documentos (posições, rascunhos, recentes) — ui::DocSessionStore.
     QString docUsageFilePath() const;
+    QString paletteUsageFilePath() const;
+    QString treeViewsFilePath() const;
     QString docStateFilePath() const;
     // Layout flexível da janela (zonas, painéis, flutuantes, perspectivas) — ui::layout::LayoutStore.
     // Estado pessoal: fora do settings.json e nunca no YAML do projeto.
@@ -306,6 +313,14 @@ public:
     // (fora de exportação e sync); ordena o menu de documentos por uso.
     QMap<QString, int> loadDocUsage();
     bool saveDocUsage(const QMap<QString, int> &usage);
+
+    // palette-usage.json: o que mais se usa na paleta (Ctrl+K), para subir na lista. Estado LOCAL, como o doc-usage.
+    PaletteUsage loadPaletteUsage();
+    bool savePaletteUsage(const PaletteUsage &usage);
+
+    // tree-views.json: as árvores extras do menu Exibir (core::TreeViewDef). Estado LOCAL e pessoal, como o layout.json.
+    QVector<TreeViewDef> loadTreeViews();
+    bool saveTreeViews(const QVector<TreeViewDef> &views);
 
     // --- Import/Export de configuração ---
     // O JSON exportado tem o cabeçalho {"kai_export": {"scope": ..., "version": 1}} para validação na importação.

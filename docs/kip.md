@@ -51,6 +51,8 @@ for this command and links to the Exportable variables), or in
   auto-replies or `capture_env`, and cannot be used as a hook. The editor
   disables those controls; files get validator warnings (`kai validate`).
   `declared_env_vars` stays available (see `set_env`).
+- It *can* be a step of a [pipeline](pipelines.md): its screen replaces the pipeline's checklist while it runs, and its
+  `done` decides the step (`error` fails it; `success`/`warning` pass, with the text as the step's detail).
 
 ## 2. Transport
 
@@ -136,6 +138,7 @@ Common attributes: `name` (required, unique), `label`, `description`,
 | `textarea` | `max_length` (a "41 / 72" counter; over the limit, Submit stays off) | string |
 | `number` | `min`, `max`, `step`, `decimals` | number or `null` |
 | `date` | `mode` (`date` `time` `datetime`), `range` | ISO string; with `range`: `{start, end}` |
+| `time` | `range` | Time of day (`HH:mm`); same as `date` with `mode: time` |
 | `select` | `options[]`, `style` (`cards` \| `segmented`; default: a dropdown) | string |
 | `list` | `options[]`, `multiple`, `searchable`, `page_size` | string, or array with `multiple` |
 | `table` | `columns[]`, `rows[]`, `row_key` (default `id`), `multiple`, `searchable`, `page_size`, `row_actions` (§5.2) | the row key, or array |
@@ -509,16 +512,11 @@ message. The value is available immediately to other commands as
   render them.
 - `kai kip …` is the helper from §6; `kai kip --help` lists everything.
 
-## 10. A real example: `packaging/release.sh --kip`
+## 10. A real example: pipelines with KIP steps
 
-Kai's own release script (version bump, build, commit, tag, push, GitHub Release) speaks KIP when you pass
-`--kip`; the *Publish a release (KIP)* command in Kai's `kai.yml` does exactly that. One form replaces the
-terminal questions (the `--bump/--build/--tag…` flags become its initial values), the plan is a confirmation
-that turns **red** when it pushes or publishes, and the run is a live checklist whose failures show the tail of
-the log. Without `--kip` the script behaves exactly as before. It is also a good reference for turning an
-existing interactive script into a KIP program: the protocol is written by hand in the script, all
-non-protocol output goes to stderr (Details → Log), the `docker compose run` gets `-T` (no TTY), and the
-validations of the terminal flow are reused to produce `invalid`.
+`sample/pipeline-kip` mixes plain steps with KIP steps (a release wizard, a danger confirmation, a restore
+checklist, a report). Each KIP step is an ordinary command with `kip: true` written with the injected `kip`
+function (§25); the pipeline passes the answers on with `set-env` and step params. See `docs/pipelines.md`.
 
 ## 11. Settings and the creation manifesto
 

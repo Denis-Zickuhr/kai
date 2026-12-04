@@ -13,6 +13,13 @@
 
 #include "ui/features/command-editor/command-tree-widget-internal.h"
 
+#include "ui/features/command-editor/command-tree-chip-delegate.h"
+#include "core/identification-settings.h"
+#include "ui/shared/identification-chips.h"
+#include "utils/translation-manager.h"
+#include "utils/design-tokens.h"
+#include <QColor>
+
 namespace kai::ui {
 
 using namespace cmdtree;
@@ -38,6 +45,7 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
     tree->setFrameShape(QFrame::NoFrame);
     tree->setRootIsDecorated(true);
     tree->setConnectorStyle(static_cast<DraggableTreeWidget::ConnectorStyle>(m_treeConnectorStyle));
+    tree->setExplorerLook(m_explorerLook);
     if (m_treeConnectorLineColor.isValid()) {
         tree->setConnectorLineColor(m_treeConnectorLineColor);
     }
@@ -45,6 +53,48 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
     // (DraggableTreeWidget::setRowColors); o QSS deixa o item transparente em todo estado.
     tree->setRowColors(QColor(utils::tokens::bg()), QColor(utils::tokens::treeStripeBg()),
                         QColor(utils::tokens::hoverBg()), QColor(utils::tokens::selBg()));
+    // Só a árvore dona das marcas de foco destaca a linha selecionada (senão duas árvores mostram "foco" ao mesmo tempo).
+    tree->setSelectionVisiblePredicate([this]() { return ownsFocusMarks(); });
+    // Clicar no item que já era o atual não muda a seleção, mas a árvore clicada passa a ser a destacada.
+    connect(tree, &QTreeWidget::itemPressed, this, [this]() { claimFocusMarks(); });
+
+    // Chips de identificação (Configurações → Identificação): um delegate na coluna 0 desenha
+    // ícone + chip + nome quando o item tem kChipTextRole. Sem chips ligados, o delegate delega ao
+    // padrão (nenhum item recebe texto de chip), então o comportamento comum fica intacto.
+    const core::IdentificationSettings &ident = core::identificationSettings();
+    tree->setItemDelegateForColumn(0, new ChipItemDelegate(tree));
+
+    // Pastas que contêm comandos HTTP (direta ou via subpasta/comando aninhado): sobe o folderId de cada
+    // comando HTTP pela cadeia de pastas e marca todas como "coleção HTTP".
+    QSet<QString> httpCollectionFolderIds;
+    if (ident.folderHttpCollection) {
+        for (const core::Command &command : m_commands) {
+            if (command.type != core::CommandType::Http) {
+                continue;
+            }
+            QString cur = command.folderId;
+            QSet<QString> visited;
+            for (int guard = 0; guard < 128; ++guard) {
+                if (cur.isEmpty() || visited.contains(cur)) {
+                    break;
+                }
+                visited.insert(cur);
+                const auto fit = std::find_if(m_folders.constBegin(), m_folders.constEnd(),
+                    [&cur](const core::Folder &f) { return f.id == cur; });
+                if (fit != m_folders.constEnd()) {
+                    httpCollectionFolderIds.insert(fit->id);
+                    cur = fit->parentId.value_or(QString());
+                    continue;
+                }
+                const auto cit = std::find_if(m_commands.constBegin(), m_commands.constEnd(),
+                    [&cur](const core::Command &c) { return c.id == cur; });
+                if (cit == m_commands.constEnd()) {
+                    break;
+                }
+                cur = cit->folderId;
+            }
+        }
+    }
 
     // Ícones das AÇÕES na linha de cada subpasta (ver FolderActionsView).
     {
@@ -58,7 +108,7 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         provider.iconsFor = [this](const QString &folderId) { return folderActionIcons(folderId); };
         provider.isRunning = [this](const QString &virtualId) { return m_runningCommandIds.contains(virtualId); };
         provider.hasOutput = [this](const QString &virtualId) { return m_actionsWithOutput.contains(virtualId); };
-        provider.focusedId = [this]() { return m_focusedActionId; };
+        provider.focusedId = [this]() { return ownsFocusMarks() ? m_focusedActionId : QString(); };
         provider.outputMarkOf = [this](const QTreeWidgetItem *item) {
             using Mark = FolderActionsView::OutputMark;
             if (!m_outputMarks || !item->data(0, kIsCommandRole).toBool() || !m_commandHasOutput) {
@@ -68,7 +118,7 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
             if (!m_commandHasOutput(id)) {
                 return Mark::None;
             }
-            return id == m_shownCommandId ? Mark::Shown : Mark::Available;
+            return (id == m_shownCommandId && ownsFocusMarks()) ? Mark::Shown : Mark::Available;
         };
         auto *actionsView = new FolderActionsView(tree, std::move(provider));
         connect(actionsView, &FolderActionsView::activated, this, &CommandTreeWidget::folderActionActivated);
@@ -109,9 +159,24 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
             if (!item->data(0, kIsCollectionRole).toBool() && m_itemHasDocument && m_itemHasDocument(id)) {
                 kinds.append(Kind::Document);
             }
+            // Árvore com seleção própria de botões: só os escolhidos.
+            if (m_view && !m_view->inlineKinds.isEmpty()) {
+                const auto name = [](Kind k) {
+                    switch (k) {
+                    case Kind::Play: return QStringLiteral("play");
+                    case Kind::Stop: return QStringLiteral("stop");
+                    case Kind::Reset: return QStringLiteral("reset");
+                    case Kind::EditBody: return QStringLiteral("edit");
+                    case Kind::Output: return QStringLiteral("output");
+                    case Kind::Document: return QStringLiteral("document");
+                    }
+                    return QString();
+                };
+                kinds.removeIf([&](Kind k) { return !m_view->inlineKinds.contains(name(k)); });
+            }
             return kinds;
         });
-        inlineActions->setEnabled(m_inlineActions);
+        inlineActions->setEnabled(effectiveInlineActions());
         connect(inlineActions, &InlineRowActions::activated, this, [this](const QTreeWidgetItem *item, Kind kind) {
             const QString id = item->data(0, kCommandIdRole).toString();
             switch (kind) {
@@ -217,6 +282,13 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         folderItem->setData(0, kIsCommandRole, false);
         folderItem->setIcon(0, folderIconFor(folder));
         folderItem->setToolTip(0, syncTooltipFor(folder.id));
+        if (ident.folderProject && folder.isProject) {
+            folderItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.project")));
+            folderItem->setData(0, kChipColorRole, QColor(utils::tokens::accent()));
+        } else if (ident.folderHttpCollection && httpCollectionFolderIds.contains(folder.id)) {
+            folderItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.http_collection")));
+            folderItem->setData(0, kChipColorRole, QColor(utils::tokens::warningFg()));
+        }
         if (folder.hidden) {
             folderItem->setForeground(0, QColor(utils::tokens::mutedFg()));
         }
@@ -282,6 +354,18 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         commandItem->setData(0, kIsCommandRole, true);
         commandItem->setData(0, kIsHttpRole, command.type == core::CommandType::Http);
         commandItem->setIcon(0, IconPickerWidget::iconForName(command.icon));
+        if (ident.httpVerb && command.type == core::CommandType::Http) {
+            const QString verb = command.httpConfig ? command.httpConfig->methodName() : QStringLiteral("GET");
+            commandItem->setData(0, kChipTextRole, verb);
+            commandItem->setData(0, kChipColorRole, httpVerbChipColor(verb));
+        } else if (ident.scriptLanguage && command.type == core::CommandType::Command) {
+            const QString lang = command.language == core::CommandLanguage::Native
+                ? QStringLiteral("shell")
+                : core::commandLanguageToString(command.language);
+            commandItem->setData(0, kChipTextRole, lang);
+            commandItem->setData(0, kChipColorRole, scriptLangChipColor(command.language));
+            commandItem->setData(0, kChipIconRole, scriptLangChipIcon(command.language));
+        }
         if (command.hidden) {
             commandItem->setForeground(0, QColor(utils::tokens::mutedFg()));
         }
@@ -346,6 +430,10 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         noteItem->setData(0, kIsNoteRole, true);
         noteItem->setIcon(0, noteIconFor(note));
         noteItem->setToolTip(0, noteTooltipFor(note));
+        if (ident.note) {
+            noteItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.note")));
+            noteItem->setData(0, kChipColorRole, QColor(utils::tokens::successFg()));
+        }
         if (note.hidden) {
             noteItem->setForeground(0, QColor(utils::tokens::mutedFg()));
         }

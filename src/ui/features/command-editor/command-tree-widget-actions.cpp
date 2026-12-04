@@ -12,12 +12,50 @@ using namespace cmdtree;
 
 void CommandTreeWidget::setGlobalActions(const QVector<core::GlobalAction> &actions)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setGlobalActions(actions); });
     m_globalActions = actions;
     refreshActionViews();
 }
 
+bool CommandTreeWidget::ownsFocusMarks() const
+{
+    if (s_markOwner) {
+        return s_markOwner == this;
+    }
+    return !isFiltered();
+}
+
+bool CommandTreeWidget::effectiveInlineActions() const
+{
+    if (m_view && m_view->inlineActions == QLatin1String("on")) return true;
+    if (m_view && m_view->inlineActions == QLatin1String("off")) return false;
+    return m_inlineActions;
+}
+
+void CommandTreeWidget::claimFocusMarks()
+{
+    if (s_markOwner == this) {
+        return;
+    }
+    const QPointer<CommandTreeWidget> previous = s_markOwner;
+    s_markOwner = this;
+    refreshActionViews();
+    if (previous) {
+        previous->refreshActionViews();
+    }
+    emit activeTreeChanged();
+    if (previous) {
+        emit previous->activeTreeChanged();
+    }
+    // A principal (dona por omissão) também precisa se redesenhar.
+    for (CommandTreeWidget *other : window()->findChildren<CommandTreeWidget *>()) {
+        if (other != this && other != previous.data()) other->refreshActionViews();
+    }
+}
+
 void CommandTreeWidget::setFocusedAction(const QString &virtualId)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setFocusedAction(virtualId); });
     if (m_focusedActionId == virtualId) {
         return;
     }
@@ -27,12 +65,14 @@ void CommandTreeWidget::setFocusedAction(const QString &virtualId)
 
 void CommandTreeWidget::setActionsWithOutput(const QSet<QString> &virtualIds)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setActionsWithOutput(virtualIds); });
     m_actionsWithOutput = virtualIds;
     refreshActionViews();
 }
 
 void CommandTreeWidget::setOutputMarksEnabled(bool enabled)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setOutputMarksEnabled(enabled); });
     if (m_outputMarks == enabled) {
         return;
     }
@@ -42,6 +82,7 @@ void CommandTreeWidget::setOutputMarksEnabled(bool enabled)
 
 void CommandTreeWidget::setShownCommand(const QString &commandId)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setShownCommand(commandId); });
     if (m_shownCommandId == commandId) {
         return;
     }
@@ -51,10 +92,11 @@ void CommandTreeWidget::setShownCommand(const QString &commandId)
 
 void CommandTreeWidget::setInlineActionsEnabled(bool enabled)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setInlineActionsEnabled(enabled); });
     m_inlineActions = enabled;
     for (QTreeWidget *tree : std::as_const(m_treesByRootId)) {
         for (auto *delegate : tree->findChildren<InlineRowActions *>(QString(), Qt::FindDirectChildrenOnly)) {
-            delegate->setEnabled(enabled);
+            delegate->setEnabled(effectiveInlineActions());
         }
     }
 }

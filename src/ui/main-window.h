@@ -14,6 +14,8 @@
 #include <memory>
 
 #include "core/config-manager.h"
+#include "core/store-preview.h"
+#include "ui/features/output/quick-run-popup.h"
 #include "core/environment-manager.h"
 #include "core/run-history.h"
 #include "core/notification-history.h"
@@ -21,6 +23,7 @@
 #include "core/note-files.h"
 #include "engine/execution-pipeline.h"
 #include "engine/process-manager.h"
+#include "engine/runbook-runner.h"
 #include "engine/cron-scheduler.h"
 #include "engine/project-sync-manager.h"
 #include "ui/features/command-editor/command-tree-widget.h"
@@ -44,6 +47,7 @@
 
 class QHotkey;
 class QSplitter;
+class QMenu;
 class QShortcut;
 class QStackedWidget;
 class QTimer;
@@ -62,7 +66,6 @@ class ExternalRunSession;
 class AiChatWindow;
 class MainWindowAgentHost;
 class McpBridge;
-class QuickRunPopup;
 class RunMirrorPanel;
 class DocSessionStore;
 class DocumentPanel;
@@ -87,6 +90,11 @@ public:
     // `kai import [arquivo|pasta]`: importa o kai.yml sem diálogo (pasta-pai = raiz). `only` vazio = tudo;
     // ver cliImportSelection. `message` = resumo ou erro.
     bool importProjectFromCli(const QString &path, const QStringList &only, QString &message);
+    // Kai Store (specs/14-store.md §5, passos 5-6): importa um pacote JÁ baixado e verificado, aplicando as regras de
+    // instalação (hooks nunca, cron/auto_run só se aceitos, segredos vazios) e registrando a procedência. Sem rede, sem diálogo.
+    bool installStorePackage(const core::StoreInstallRequest &request, QString &message);
+    // Remove só o que a instalação criou (a pasta registrada e o clone que o Kai fez). false se nada foi removido.
+    bool uninstallStorePackage(const QString &folderId, QString &message);
     // `kai import --recursive <pasta>`: importa cada projeto (kai.yml) abaixo da pasta, a própria inclusa.
     // `parentFolderId` vazio = raiz (ou a pasta do Kai que já contém o diretório).
     bool importProjectTreeFromCli(const QString &rootDirectory, QString &message, const QString &parentFolderId = QString());
@@ -197,6 +205,8 @@ private slots:
     void handleThemeReloaded(const utils::ResolvedTheme &theme);
     void handleNewFolderRequested();
     void handleNewCommandRequested();
+    void handleNewPipelineRequested();
+    void createCommandFlow(bool asPipeline);
     void handleNewCollectionRequested();
     void handleEditRequested(const QString &commandId, bool isFolder);
     void handleDeleteRequested(const QString &commandId, bool isFolder);
@@ -211,6 +221,8 @@ private slots:
     void exportNote(const QString &noteId, core::NoteFileAction action, const QString &content);
     // A saída guardada de um comando vira uma nota (na pasta dele), sem abrir nada além dela.
     void saveOutputAsNote(const QString &commandId);
+    // Esquece o que a janela guardou da saída de um comando (log, resposta HTTP, motivo de "pulado"): a lixeira da Saída.
+    void discardStoredOutput(const QString &commandId);
     QString plainLogFor(const QString &commandId) const;
     void handleNoteActivated(const QString &noteId);
     void handleNoteSelected(const QString &noteId);
@@ -242,6 +254,10 @@ private slots:
     // IA (roadmap A10): abre o chat; sem provedor configurado o painel do chat não existe.
     void showAiChat();
     void refreshAiAvailability();
+    // Kai Store: o painel só existe com ao menos um provedor habilitado (como o chat de IA).
+    void refreshStoreAvailability();
+    void showStore();
+    bool anyStoreProviderEnabled() const;
     void handleConfigRecovered(const QString &filePath, const QString &backupPath);
     void handleEnvironmentSelected(const QString &environmentId);
     void handleManageEnvironmentsRequested();
@@ -307,6 +323,22 @@ private:
     void setupLayout();
     void registerPanelViews();
     void registerRunViews();
+    // Árvores extras de comandos (Exibir → Commands ▸): `tree:<id>`, definidas em tree-views.json.
+    void registerTreeViews();
+    QWidget *createTreePanel(const QString &treeId);
+    void wireExtraTree(CommandTreeWidget *tree);
+    void rebuildExtraTreeBars(CommandTreeWidget *tree);
+    void populateTreesMenu(QMenu *menu);
+    void newTreeView();
+    void editTreeView(const QString &treeId);
+    void persistTreeViews();
+    // Os grupos de ações (Execução, Exibição, Item) de uma árvore extra: cópias dos da principal, ligadas aos mesmos
+    // tratadores (a seleção do usuário na extra é espelhada na principal). Devolve a barra, ou nulo se todos estão ocultos.
+    class ActionGroupContainer *buildExtraTreeBars(CommandTreeWidget *tree, QWidget *parent);
+    // Leva a seleção atual (tipo, execução, oculto) aos botões das barras das árvores extras.
+    void syncExtraBars();
+    void syncPrimaryBars();
+    void syncActionContexts();
     void restoreLayoutFromDisk();
     // Painéis de UM comando: o espelho vivo de uma execução (`run:<id>`) e o comando KIP fixado (`kip:<id>`). Recebem log,
     // resposta HTTP, estado e sessão KIP do comando de origem, sem seguir a seleção da lista.
@@ -456,8 +488,15 @@ private:
     QuickRunPopup *preparedQuickRun();
     QuickRunPopup *m_quickRun = nullptr;
     // Ctrl+K: a mesma janelinha do "+", mas com comandos, pastas, notas, ambientes e ações.
-    void showCommandPalette();
+    void showCommandPalette(bool standalone = false);
+    // Atalho global da paleta (settings.paletteHotkey): abre a paleta mesmo com o Kai oculto, só ela, sem trazer a janela.
+    void showCommandPaletteFromHotkey();
     void runPaletteAction(const QString &actionId);
+    // Ações inline da paleta (editar, duplicar, mostrar na lista) sobre um item.
+    void runPaletteEntryAction(QuickRunPopup::Kind kind, const QString &id, const QString &actionId);
+    // Conta um uso na paleta (sobe o item na lista) e grava palette-usage.json numa thread, sem pressa.
+    void recordPaletteUse(QuickRunPopup::Kind kind, const QString &id);
+    QString paletteUsageKey(QuickRunPopup::Kind kind, const QString &id) const;
     void revealInTree(const QString &itemId, const std::function<void()> &fallback);
     void showCommandInTree(const QString &commandId);
     QString folderPathOf(const QString &folderId) const;
@@ -472,6 +511,17 @@ private:
     QString m_docFolderId;
     QMap<QString, int> m_docUsage; // id da pasta -> vezes que a documentação dela foi aberta (doc-usage.json)
     QTimer *m_docUsageSaveTimer = nullptr;
+    QVector<core::TreeViewDef> m_treeViews; // tree-views.json: as árvores extras
+    struct ExtraTreeBars {
+        QPointer<CommandTreeWidget> tree;
+        QPointer<class ActionSidebar> exec;
+        QPointer<class ExpandCollapseBar> display;
+        QPointer<class ItemActionsBar> item;
+    };
+    QVector<ExtraTreeBars> m_extraBars;
+    core::PaletteUsage m_paletteUsage; // palette-usage.json: o que mais se usa na paleta (Ctrl+K)
+    QTimer *m_paletteUsageSaveTimer = nullptr;
+    bool m_paletteUsageSaving = false;
     bool m_docUsageSaving = false;
     DocumentPanel *m_documentPanel = nullptr;
     // O painel Variáveis (a tela de ambientes embutida) e o aviso de que a gravação veio dele (não recarregar a lista).
@@ -543,6 +593,9 @@ private:
     // Grava e aplica as configurações como o diálogo faz, sem diálogo (ferramentas de configuração da IA).
     bool applySettingsFromAgent(const core::SettingsData &settings, QString &error);
     QString resolveTargetFolderId() const;
+    // Criação pelo menu de contexto: roda `create` com a pasta clicada como destino (em vez de a seleção).
+    void withCreationTarget(const QString &folderId, const std::function<void()> &create);
+    QString m_explicitCreateFolderId;
     // Id único para pasta nova: nomes iguais geram o mesmo slug e ids repetidos colidem nos lookups (árvore, herança
     // de env_vars). Anexa sufixo numérico até achar um livre.
     QString uniqueFolderId(const QString &candidate) const;
@@ -564,6 +617,7 @@ private:
     McpBridge *m_mcpBridge = nullptr;
     QPointer<AiChatWindow> m_aiChat;
     bool m_aiConfigured = false;
+    bool m_storeAvailable = false;
     QVector<core::GlobalAction> m_globalActions;
     std::map<QString, std::shared_ptr<ActionRun>> m_actionRuns; // execuções de ação em andamento
     QSet<QString> m_actionsRan; // ações que já rodaram nesta sessão (têm saída guardada pra carregar)
@@ -571,6 +625,16 @@ private:
     // depois do fim do processo, então o pipeline fica vivo até a próxima execução da ação.
     std::map<QString, QPointer<engine::ExecutionPipeline>> m_keptKipPipelines;
     engine::KipSession *kipSessionFor(const QString &commandId) const;
+    // Pipelines (spec 13): um RunbookRunner por comando, vivo até a próxima execução (a view mostra o estado final).
+    std::map<QString, std::unique_ptr<engine::RunbookRunner>> m_runbooks;
+    void startPipelineRun(const core::Command &command, const QMap<QString, QString> &paramValues);
+    // Troca a view KIP de uma pipeline entre a sessão dela e a de um passo KIP (filho).
+    void bindPipelineView(const QString &commandId, engine::KipSession *session, bool takeFocus);
+    // `kai -g <pipeline> --from/--only <passo>`: opções que a próxima execução da pipeline consome.
+    QMap<QString, engine::RunbookRunner::Options> m_pendingRunbookOptions;
+    void handleRunbookFinished(const QString &commandId, const engine::RunbookResult &result);
+    bool isRunbookRunning(const QString &commandId) const;
+    engine::KipSession *runbookSessionFor(const QString &commandId) const;
     engine::ProjectSyncManager *m_projectSync = nullptr;
     QSet<QString> m_projectSyncBusy;
     // Destaque de pasta dessincronizada: sem watcher, só confere (em segundo plano) ao abrir,
@@ -589,6 +653,9 @@ private:
     QSet<QString> m_failedCommandIds;
     QMap<QString, QString> m_backgroundProcessLogs;
     QMap<QString, QString> m_commandLogs;
+    QHash<QString, int> m_commandLogGeneration; // muda quando a execução refaz o log (invalida a sessão de texto montada)
+    QHash<QString, qint64> m_commandLogTotal; // caracteres já acrescentados ao log de cada comando (zera com o log novo)
+    QHash<QString, int> m_commandLogDroppedLines; // linhas do começo que o teto do log guardado já descartou
     // "Abrir último link" em terminal interativo: o processo nunca termina com sucesso, então a URL é checada a cada
     // chunk de saída (handlePipelineLog) e a primeira abre uma vez por execução.
     QSet<QString> m_openedLastLinkForRun;
@@ -644,6 +711,7 @@ private:
     utils::ThemeManager *m_themeManager = nullptr;
 
     TopUtilityBar *m_topBar = nullptr;
+    QPointer<class StoreWindow> m_storeWindow;
     // Os 3 grupos de ações (Item/Exibição/Execução) são widgets soltos até applyActionGroupPlacement()
     // reparentá-los num dos containers abaixo (ou em nenhum, se "não exibir").
     ItemActionsBar *m_itemActionsBar{nullptr};
@@ -696,6 +764,8 @@ private:
 
     QSystemTrayIcon *m_trayIcon = nullptr;
     std::unique_ptr<QHotkey> m_globalHotkey;
+    // Segundo atalho global, opcional (settings.paletteHotkey): abre a paleta Ctrl+K de fora do Kai.
+    std::unique_ptr<QHotkey> m_paletteHotkey;
     ProcessListDialog *m_processListDialog = nullptr;
 
     // Borda da janela frameless sob o cursor (0 = interior); `kResizeMargin` é a largura da faixa sensível.

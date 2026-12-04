@@ -264,7 +264,8 @@ private slots:
     void everyManifestoFileExistsAndTheirRelativeLinksResolve()
     {
         for (const QString &name : {QStringLiteral("kai-manifesto.md"), QStringLiteral("kip-manifesto.md"),
-                                    QStringLiteral("kai-icons.md"), QStringLiteral("kai.schema.json")}) {
+                                    QStringLiteral("kai-icons.md"), QStringLiteral("kai.schema.json"),
+                                    QStringLiteral("pipeline-manifesto.md")}) {
             QVERIFY2(QFile::exists(QStringLiteral("assets/manifesto/") + name), qPrintable(name));
         }
         // Links relativos `](./x)` ou `](x.md)` dentro da pasta têm de existir.
@@ -478,7 +479,7 @@ private slots:
         const QSet<QString> rootKeys = {QStringLiteral("project_name"), QStringLiteral("icon"), QStringLiteral("cli_path"),
                                         QStringLiteral("cli_description"), QStringLiteral("env_vars"), QStringLiteral("commands"),
                                         QStringLiteral("collections"), QStringLiteral("folders"),
-                                        QStringLiteral("http_defaults")};
+                                        QStringLiteral("http_defaults"), QStringLiteral("hooks"), QStringLiteral("inherit_hooks")};
         for (const QString &doc : {QStringLiteral("kai-manifesto.md"), QStringLiteral("kip-manifesto.md")}) {
             for (const Fence &fence : fences(readAsset(doc))) {
                 if (fence.info == QStringLiteral("yaml model project")) {
@@ -495,7 +496,8 @@ private slots:
                 if (fence.info == QStringLiteral("yaml model kip_command") || fence.info == QStringLiteral("yaml model folder_meta")) {
                     const QJsonObject item = yamlToJson(fence.body).toArray().first().toObject();
                     const QSet<QString> folderMeta = {QStringLiteral("path"), QStringLiteral("icon"), QStringLiteral("cli_path"),
-                                                      QStringLiteral("cli_description"), QStringLiteral("http_defaults")};
+                                                      QStringLiteral("cli_description"), QStringLiteral("http_defaults"),
+                                                      QStringLiteral("hooks"), QStringLiteral("inherit_hooks")};
                     const QSet<QString> command = keysWrittenBy(QStringLiteral("src/core/models.cpp"), QStringLiteral("QJsonObject Command::toJson() const"));
                     for (auto it = item.constBegin(); it != item.constEnd(); ++it) {
                         const bool known = fence.info.endsWith(QStringLiteral("folder_meta")) ? folderMeta.contains(it.key())
@@ -874,10 +876,10 @@ private slots:
         QSignalSpy loaded(&dialog, &ui::ManifestoDialog::loaded);
         QSignalSpy copied(&dialog, &ui::ManifestoDialog::copyFinished);
         dialog.show();
-        QCOMPARE(dialog.tabs()->count(), 2);
+        QCOMPARE(dialog.tabs()->count(), 4);
         // O texto só chega quando a leitura em segundo plano termina: antes disso o botão está desabilitado.
         QVERIFY(!dialog.copyButton(QStringLiteral("kai"))->isEnabled());
-        QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 2, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 4, 5000);
         for (const QVariantList &args : std::as_const(loaded)) QVERIFY(args.at(1).toBool());
 
         QApplication::clipboard()->setText(QStringLiteral("untouched"));

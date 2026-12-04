@@ -361,8 +361,9 @@ void AgentToolbox::buildTools()
 
     add(QStringLiteral("read_manifesto"),
         QStringLiteral("Read the Kai reference by section. document: kai (the kai.yml format), kip (interactive protocol), "
-                       "icons (valid icon names) or schema (JSON Schema definitions). Without 'section' it lists the sections."),
-        objectSchema({{QStringLiteral("document"), prop(QStringLiteral("string"), QStringLiteral("kai, kip, icons or schema."))},
+                       "icons (valid icon names), schema (JSON Schema definitions) or store (how to create a Kai Store: layout, "
+                       "package.yml, publishing, signing). Without 'section' it lists the sections."),
+        objectSchema({{QStringLiteral("document"), prop(QStringLiteral("string"), QStringLiteral("kai, kip, icons, schema or store."))},
                       {QStringLiteral("section"), prop(QStringLiteral("string"), QStringLiteral("Section id from the list, e.g. 3.1."))},
                       {QStringLiteral("offset"), prop(QStringLiteral("integer"), QStringLiteral("Character offset for long sections."))}},
                      {QStringLiteral("document")}),
@@ -563,7 +564,9 @@ void AgentToolbox::buildTools()
 
     add(QStringLiteral("create_command"),
         QStringLiteral("Create a command in a folder. 'command' is an object with the kai.yml command keys (name, type, command, "
-                       "language, params, hooks by name, http_config...). Read the reference with read_manifesto (kai, 3.1) first when unsure."),
+                       "language, params, hooks by name, http_config...). For a pipeline use type 'pipeline' and 'steps' (a list of "
+                       "{id, run: 'Folder/Command name', check, confirm, on_fail, ...}) instead of 'command'. "
+                       "Read the reference with read_manifesto (kai, 3.1) first when unsure."),
         objectSchema({{QStringLiteral("folder_id"), prop(QStringLiteral("string"), QStringLiteral("Destination folder id."))},
                       {QStringLiteral("command"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
                                                               {QStringLiteral("description"), QStringLiteral("The command definition.")}}}},

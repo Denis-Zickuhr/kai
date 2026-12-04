@@ -46,6 +46,23 @@ QString readManifesto(const QStringList &files)
     return parts.join(QStringLiteral("\n\n---\n\n")) + QLatin1Char('\n');
 }
 
+// Chaves literais (o teste de i18n só enxerga texto escrito no código, não chaves montadas com .arg()).
+QString tabKeyFor(const QString &id)
+{
+    if (id == QLatin1String("kip")) return QStringLiteral("manifesto.tab.kip");
+    if (id == QLatin1String("pipeline")) return QStringLiteral("manifesto.tab.pipeline");
+    if (id == QLatin1String("store")) return QStringLiteral("manifesto.tab.store");
+    return QStringLiteral("manifesto.tab.kai");
+}
+
+QString descKeyFor(const QString &id)
+{
+    if (id == QLatin1String("kip")) return QStringLiteral("manifesto.kip.desc");
+    if (id == QLatin1String("pipeline")) return QStringLiteral("manifesto.pipeline.desc");
+    if (id == QLatin1String("store")) return QStringLiteral("manifesto.store.desc");
+    return QStringLiteral("manifesto.kai.desc");
+}
+
 QString mutedStyle()
 {
     return QStringLiteral("color: %1; background: transparent; border: none;").arg(tk::mutedFg());
@@ -58,6 +75,8 @@ const QVector<ManifestoDialog::Source> &ManifestoDialog::sources()
     static const QVector<Source> list = {
         {QStringLiteral("kai"), {QStringLiteral("kai-manifesto.md"), QStringLiteral("kai-icons.md")}},
         {QStringLiteral("kip"), {QStringLiteral("kip-manifesto.md")}},
+        {QStringLiteral("pipeline"), {QStringLiteral("pipeline-manifesto.md")}},
+        {QStringLiteral("store"), {QStringLiteral("store-manifesto.md")}},
     };
     return list;
 }
@@ -81,14 +100,13 @@ ManifestoDialog::ManifestoDialog(QWidget *parent)
     root->addWidget(m_tabs, 1);
 
     for (const Source &source : sources()) {
-        const bool kip = source.id == QLatin1String("kip");
+        const QString id = source.id;
         auto *page = new QWidget(m_tabs);
         auto *pageLayout = new QVBoxLayout(page);
         pageLayout->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(3));
         pageLayout->setSpacing(tk::space(2));
 
-        auto *description = new QLabel(utils::tr(kip ? QStringLiteral("manifesto.kip.desc")
-                                                     : QStringLiteral("manifesto.kai.desc")), page);
+        auto *description = new QLabel(utils::tr(descKeyFor(id)), page);
         description->setWordWrap(true);
         description->setStyleSheet(mutedStyle());
         pageLayout->addWidget(description);
@@ -114,7 +132,7 @@ ManifestoDialog::ManifestoDialog(QWidget *parent)
         preview->setPlaceholderText(utils::tr(QStringLiteral("manifesto.loading")));
         pageLayout->addWidget(preview, 1);
 
-        m_tabs->addTab(page, utils::tr(kip ? QStringLiteral("manifesto.tab.kip") : QStringLiteral("manifesto.tab.kai")));
+        m_tabs->addTab(page, utils::tr(tabKeyFor(id)));
 
         m_buttons.insert(source.id, button);
         m_status.insert(source.id, status);

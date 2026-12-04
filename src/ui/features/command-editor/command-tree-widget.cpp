@@ -1,6 +1,8 @@
 #include "ui/features/command-editor/command-tree-widget.h"
 
 #include <QHBoxLayout>
+#include <QPointer>
+#include <QScrollBar>
 
 #include <QTimer>
 
@@ -12,6 +14,8 @@
 #include "ui/shared/tab-strip-background.h"
 
 #include "utils/translation-manager.h"
+#include "utils/design-tokens.h"
+#include "utils/scoped-timer.h"
 #include "ui/features/command-editor/command-tree-widget-internal.h"
 
 namespace kai::ui {
@@ -26,6 +30,8 @@ CommandTreeWidget::CommandTreeWidget(QWidget *parent)
 
 void CommandTreeWidget::setTabBarHeight(int height)
 {
+    m_tabBarHeight = height;
+    forFollowers([height](CommandTreeWidget *f) { f->setTabBarHeight(height); });
     if (m_tabWidget) {
         m_tabWidget->tabBar()->setStyleSheet(flatTabBarQss(height));
     }
@@ -56,6 +62,7 @@ void CommandTreeWidget::setupUi()
     new TabStripBackground(m_tabWidget, m_tabWidget->tabBar());
     // Ao trocar de aba o foco vai p/ a árvore e seleciona o primeiro item, p/ ↑/↓ navegarem sem clique.
     connect(m_tabWidget, &QTabWidget::currentChanged, this, [this](int) {
+        m_mirrorTree = nullptr; // trocar de aba é escolha de quem usa esta árvore
         // Reconstruir a árvore (ex.: comando editado pelo agente de IA) troca de aba sozinho: o
         // teclado só vai p/ a árvore se já era dela (rebuildTabs devolve o foco no fim).
         if (!m_rebuilding) {
@@ -95,33 +102,80 @@ void CommandTreeWidget::setupUi()
 void CommandTreeWidget::setData(const QVector<core::Folder> &folders,
                                 const QVector<core::Command> &commands)
 {
-    m_folders = folders;
-    m_commands = commands;
     // Versão 2-arg legada (testes): zera coleções/notas para não exibir dados órfãos.
-    m_collections.clear();
-    m_notes.clear();
-    applyDataAndRebuild();
+    storeData(folders, commands, {}, {});
 }
 
 void CommandTreeWidget::setData(const QVector<core::Folder> &folders,
                                 const QVector<core::Command> &commands,
                                 const QVector<core::Collection> &collections)
 {
-    m_folders = folders;
-    m_commands = commands;
-    m_collections = collections;
-    m_notes.clear();
-    applyDataAndRebuild();
+    storeData(folders, commands, collections, {});
 }
 
 void CommandTreeWidget::setData(const QVector<core::Folder> &folders, const QVector<core::Command> &commands,
                                 const QVector<core::Collection> &collections, const QVector<core::Note> &notes)
 {
-    m_folders = folders;
-    m_commands = commands;
-    m_collections = collections;
-    m_notes = notes;
+    storeData(folders, commands, collections, notes);
+}
+
+void CommandTreeWidget::storeData(const QVector<core::Folder> &folders, const QVector<core::Command> &commands,
+                                  const QVector<core::Collection> &collections, const QVector<core::Note> &notes)
+{
+    forFollowers([&](CommandTreeWidget *f) { f->setData(folders, commands, collections, notes); });
+    if (m_view) {
+        m_raw = core::TreeData{folders, commands, collections, notes};
+        const core::TreeData filtered = core::filterTreeData(*m_view, m_raw);
+        m_folders = filtered.folders;
+        m_commands = filtered.commands;
+        m_collections = filtered.collections;
+        m_notes = filtered.notes;
+    } else {
+        m_folders = folders;
+        m_commands = commands;
+        m_collections = collections;
+        m_notes = notes;
+    }
     applyDataAndRebuild();
+}
+
+void CommandTreeWidget::setView(const core::TreeViewDef &view)
+{
+    m_view = view;
+    // O arrastar de abas reordenaria só as raízes visíveis; a ordem delas fica com a árvore principal.
+    m_tabWidget->tabBar()->setMovable(false);
+    setShowHidden(view.showHidden);
+    setShowRunningOnly(view.runningOnly);
+    setFilterQuery(view.query);
+    setInlineActionsEnabled(m_inlineActions); // reaplica o liga/desliga próprio desta árvore
+    // Refiltra o conjunto completo que já tinha (trocar os filtros de uma árvore aberta); sem dados ainda, só limpa.
+    storeData(m_raw.folders, m_raw.commands, m_raw.collections, m_raw.notes);
+}
+
+// A seguidora nasce com o estado de agora (ela só recebe as mudanças seguintes) e entra na lista de repasse.
+void CommandTreeWidget::addFollower(CommandTreeWidget *follower)
+{
+    if (!follower || follower == this || m_followers.contains(follower)) {
+        return;
+    }
+    m_followers.append(follower);
+    if (m_tabBarHeight > 0) {
+        follower->setTabBarHeight(m_tabBarHeight);
+    }
+    follower->setTreeConnectorStyle(m_treeConnectorStyle, m_treeConnectorLineColor);
+    follower->setExplorerLook(m_explorerLook);
+    follower->setGlobalActions(m_globalActions);
+    follower->setInlineActionsEnabled(m_inlineActions);
+    follower->setOutputMarksEnabled(m_outputMarks);
+    follower->setFocusPredicates(m_commandHasOutput, m_itemHasDocument);
+    follower->setActionsWithOutput(m_actionsWithOutput);
+    follower->setFocusedAction(m_focusedActionId);
+    follower->setShownCommand(m_shownCommandId);
+    follower->setFailedCommandIds(m_failedCommandIds);
+    follower->setRunningCommandIds(m_runningCommandIds);
+    follower->setSyncDrift(m_syncDrift);
+    follower->setDraftMarks(m_draftFolderIds, m_draftNoteIds);
+    follower->setData(m_folders, m_commands, m_collections, m_notes);
 }
 
 QString CommandTreeWidget::defaultFolderId()
@@ -172,6 +226,7 @@ void CommandTreeWidget::applyDataAndRebuild()
 
 void CommandTreeWidget::setRunningCommandIds(const QSet<QString> &runningCommandIds)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setRunningCommandIds(runningCommandIds); });
     // Marca o INÍCIO dos que passaram a rodar e descarta os que terminaram
     // (o contador de tempo é por execução).
     const QDateTime now = QDateTime::currentDateTime();
@@ -211,6 +266,7 @@ void CommandTreeWidget::setRunningCommandIds(const QSet<QString> &runningCommand
 
 void CommandTreeWidget::resetRunTimer(const QString &commandId)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->resetRunTimer(commandId); });
     // Sobrescreve INCONDICIONALMENTE (o laço de setRunningCommandIds só grava
     // se ausente); o MainWindow chama no instante síncrono em que a execução
     // começa, sem esperar o próximo poll.
@@ -260,6 +316,7 @@ void CommandTreeWidget::updateElapsedLabels()
                 if (startIt != m_runStartedAt.constEnd()) {
                     const qint64 secs = startIt.value().secsTo(now);
                     item->setText(kStatusColumn, formatElapsed(secs));
+                    item->setForeground(kStatusColumn, QColor(utils::tokens::accent()));
                 }
             }
             for (int i = 0; i < item->childCount(); ++i) {
@@ -274,12 +331,14 @@ void CommandTreeWidget::updateElapsedLabels()
 
 void CommandTreeWidget::setFailedCommandIds(const QSet<QString> &failedCommandIds)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setFailedCommandIds(failedCommandIds); });
     m_failedCommandIds = failedCommandIds;
     refreshCommandVisuals();
 }
 
 void CommandTreeWidget::rebuildTabs()
 {
+    const utils::ScopedTimer timer("CommandTree", QStringLiteral("reconstrução das abas"));
     struct RebuildGuard {
         bool &flag;
         explicit RebuildGuard(bool &f) : flag(f) { flag = true; }
@@ -299,8 +358,24 @@ void CommandTreeWidget::rebuildTabs()
     const QWidget *focused = QApplication::focusWidget();
     const bool keepsFocus = !focused || isAncestorOf(focused);
 
+    // O rebuild recria as árvores: a posição de rolagem de cada raiz volta no fim (excluir/editar não joga ao topo).
+    QHash<QString, int> scrollByRootId;
+    for (auto it = m_treesByRootId.constBegin(); it != m_treesByRootId.constEnd(); ++it) {
+        if (it.value()) {
+            scrollByRootId.insert(it.key(), it.value()->verticalScrollBar()->value());
+        }
+    }
+
+    // QTabWidget::clear() só remove as abas: sem apagar as árvores antigas, cada rebuild deixava uma cópia
+    // inteira (com os widgets de ação) viva e escondida.
+    const auto oldTrees = m_treesByRootId;
     m_tabWidget->clear();
     m_treesByRootId.clear();
+    for (QTreeWidget *oldTree : oldTrees) {
+        if (oldTree) {
+            oldTree->deleteLater();
+        }
+    }
 
     QMap<QString, core::Folder> foldersById;
     for (const core::Folder &folder : m_folders) {
@@ -408,6 +483,22 @@ void CommandTreeWidget::rebuildTabs()
         }
     }
 
+    // Depois da seleção (que rola até o item): devolve a rolagem de antes. Adiado também, pois o intervalo da barra só
+    // existe depois do layout.
+    auto restoreScroll = [scrollByRootId](const QMap<QString, QPointer<QTreeWidget>> &trees) {
+        for (auto it = trees.constBegin(); it != trees.constEnd(); ++it) {
+            if (it.value() && scrollByRootId.contains(it.key())) {
+                it.value()->verticalScrollBar()->setValue(scrollByRootId.value(it.key()));
+            }
+        }
+    };
+    QMap<QString, QPointer<QTreeWidget>> newTrees;
+    for (auto it = m_treesByRootId.constBegin(); it != m_treesByRootId.constEnd(); ++it) {
+        newTrees.insert(it.key(), it.value());
+    }
+    restoreScroll(newTrees);
+    QTimer::singleShot(0, this, [restoreScroll, newTrees]() { restoreScroll(newTrees); });
+
     // O rebuild recria os QTreeWidget, perdendo o estilo de setBackground.
     applyBackgroundStyle();
     refreshActionViews(); // largura da coluna de ações nas árvores novas
@@ -459,6 +550,7 @@ QString CommandTreeWidget::noteTooltipFor(const core::Note &note) const
 
 void CommandTreeWidget::setDraftMarks(const QSet<QString> &folderIds, const QSet<QString> &noteIds)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setDraftMarks(folderIds, noteIds); });
     QMap<QString, core::Folder> foldersById;
     for (const core::Folder &f : std::as_const(m_folders)) {
         foldersById.insert(f.id, f);
@@ -482,6 +574,7 @@ void CommandTreeWidget::setDraftMarks(const QSet<QString> &folderIds, const QSet
 
 void CommandTreeWidget::setSyncDrift(const QMap<QString, core::SyncDrift> &driftByFolderId)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setSyncDrift(driftByFolderId); });
     if (m_syncDrift == driftByFolderId) {
         return;
     }

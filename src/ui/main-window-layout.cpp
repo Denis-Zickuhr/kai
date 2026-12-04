@@ -6,6 +6,8 @@
 #include "ui/main-window.h"
 
 #include "ui/layout/dock-host.h"
+#include "core/store-local.h"
+#include "ui/features/store/store-window.h"
 #include "ui/layout/layout-controller.h"
 #include "ui/layout/panel-card.h"
 #include "ui/layout/layout-store.h"
@@ -353,6 +355,9 @@ void MainWindow::setupLayout()
     commands.titleKey = QStringLiteral("layout.view.commands");
     commands.icon = QStringLiteral("folder-tree");
     commands.home = Home::Primary;
+    // A setinha ao lado do título (e a linha do menu Exibir) abre as árvores extras.
+    commands.chevronMenu = [this](QMenu *menu) { populateTreesMenu(menu); };
+    commands.chevronInViewMenu = true;
     m_viewRegistry->registerView(commands, m_mainAreaWrapper);
 
     ViewSpec output;
@@ -368,6 +373,7 @@ void MainWindow::setupLayout()
     registerPanelViews();
 
     registerRunViews();
+    registerTreeViews();
 
     m_layoutStore = new LayoutStore(m_configManager.layoutFilePath(), this);
     m_dock = new DockHost(m_viewRegistry, this, m_content);
@@ -427,6 +433,7 @@ QWidget *MainWindow::createDocumentPanel()
 {
     m_documentPanel = new DocumentPanel;
     m_documentPanel->setSessionStore(m_docStore);
+    m_documentPanel->setAutoLoadRemoteImages(m_configManager.loadSettings().autoLoadRemoteImages);
     connect(m_documentPanel, &DocumentPanel::documentKaiLinkActivated, this, &MainWindow::handleDocKaiLink);
     connect(m_documentPanel, &DocumentPanel::documentDirectoryFixAutomatically, this,
             [this](const QString &dir, const QString &suggestion) { fixDocDirectory(true, dir, suggestion); });
@@ -581,6 +588,26 @@ void MainWindow::registerPanelViews()
         return wrapInPanelCard(m_aiChat, QSize(kAiChatMinWidth, 300));
     };
     m_viewRegistry->registerView(aiChat);
+
+    // Sem provedor habilitado: nenhum botão, nenhum painel, nenhuma rede.
+    constexpr int kStoreMinWidth = 340;
+    m_storeAvailable = anyStoreProviderEnabled();
+    ViewSpec store = base(view_id::kStore, "layout.view.store", "shopping-cart", Home::Secondary);
+    store.minWidth = kStoreMinWidth;
+    store.available = [this]() { return m_storeAvailable; };
+    store.factory = [this]() -> QWidget * {
+        StoreWindow::Host host;
+        host.configDir = m_configManager.configDirPath();
+        host.install = [this](const core::StoreInstallRequest &request, QString &message) {
+            return installStorePackage(request, message);
+        };
+        host.uninstall = [this](const QString &folderId, QString &message) { return uninstallStorePackage(folderId, message); };
+        host.commands = [this]() { return m_commandsData; };
+        m_storeWindow = new StoreWindow(core::StoreLocalState(m_configManager.configDirPath()).loadProviders(), host);
+        m_storeWindow->setEmbedded(true);
+        return wrapInPanelCard(m_storeWindow, QSize(kStoreMinWidth, 360));
+    };
+    m_viewRegistry->registerView(store);
 }
 
 // `run:<id>` é o espelho de uma execução (a guia da Saída puxada para uma zona); `kip:<id>` é um comando KIP fixado como
@@ -591,7 +618,7 @@ void MainWindow::registerRunViews()
     const auto spec = [this](const QString &id, const QString &prefix, bool kip) -> std::optional<ViewSpec> {
         const QString commandId = id.mid(prefix.size());
         const auto it = m_commandsById.constFind(commandId);
-        if (it == m_commandsById.constEnd() || (kip && !(it->kip && it->type == core::CommandType::Command))) {
+        if (it == m_commandsById.constEnd() || (kip && !(core::showsKipView(*it)))) {
             return std::nullopt;
         }
         ViewSpec view;
@@ -623,11 +650,12 @@ QWidget *MainWindow::createMirrorPanel(const QString &commandId, bool kip)
     const QString name = it != m_commandsById.constEnd() ? it->name : commandId;
     const auto kind = kip ? RunMirrorPanel::Kind::Kip : RunMirrorPanel::Kind::Run;
     auto *panel = new RunMirrorPanel(commandId, name, kind);
-    const bool kipCommand = it != m_commandsById.constEnd() && it->kip && it->type == core::CommandType::Command;
+    const bool kipCommand = it != m_commandsById.constEnd() && core::showsKipView(*it);
     const bool ownsOutput = it != m_commandsById.constEnd() && panelOwnsOutput(*it);
     panel->setFormattedOutput(it != m_commandsById.constEnd() && it->formattedOutput && !kipCommand);
     panel->setAcceptsInput(ownsOutput && !kipCommand);
     panel->output()->addHeaderWidget(makeCommandActionStrip(commandId));
+    connect(panel->output(), &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     OutputPanel *embedded = m_terminalDrawer->embeddedPanel();
     panel->applyBarHeight(embedded->barHeight());
     panel->seed(embedded, m_commandLogs.value(commandId));
@@ -720,7 +748,7 @@ void MainWindow::refreshCommandActionStrips()
 
 bool MainWindow::panelOwnsOutput(const core::Command &command)
 {
-    return (command.kip && command.type == core::CommandType::Command) || !command.interactiveTerminal;
+    return (core::showsKipView(command)) || !command.interactiveTerminal;
 }
 
 QWidget *MainWindow::dialogParent()
@@ -830,7 +858,7 @@ void MainWindow::pinKipPanel(const QString &commandId)
 QString MainWindow::panelIdForCommand(const QString &commandId) const
 {
     const auto it = m_commandsById.constFind(commandId);
-    const bool kip = it != m_commandsById.constEnd() && it->kip && it->type == core::CommandType::Command
+    const bool kip = it != m_commandsById.constEnd() && core::showsKipView(*it)
         && !core::isFolderActionCommandId(commandId);
     return (kip ? layout::view_id::kKipPrefix : layout::view_id::kRunPrefix) + commandId;
 }

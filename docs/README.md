@@ -25,6 +25,7 @@ The order below is the order of the in-app **Help** (menu **Help**, which has a 
 | Collections | [collections.md](collections.md) |
 | Auto-replies | [responders.md](responders.md) |
 | Hooks & execution conditions | [hooks.md](hooks.md) |
+| Pipelines (guided multi-step routines) | [pipelines.md](pipelines.md) |
 | Schedules & auto-run | [scheduling.md](scheduling.md) |
 
 **Variables & environments**
@@ -59,6 +60,7 @@ The order below is the order of the in-app **Help** (menu **Help**, which has a 
 | cURL import | [import-curl.md](import-curl.md) |
 | OpenAPI/Swagger import | [import-openapi.md](import-openapi.md) |
 | Export & Import | [export-import.md](export-import.md) |
+| Store (find and install packages from Git repos or catalogs) | [store.md](store.md) |
 
 **Terminal & CLI**
 

@@ -13,14 +13,32 @@
 #endif
 
 #include <QApplication>
+#include <QScreen>
+#include <QCursor>
+#include <QDateTime>
+#include <QPointer>
+#include <QThread>
+#include <QTimer>
 
 #include "ui/features/output/output-tabs-bar.h"
 
 #include "ui/features/output/quick-run-popup.h"
 
+#include "ui/shared/identification-chips.h"
 #include "utils/translation-manager.h"
 
 namespace kai::ui {
+
+namespace {
+
+void applyChip(QuickRunPopup::Entry &entry, const IdentificationChip &chip)
+{
+    entry.chipText = chip.text;
+    entry.chipColor = chip.color;
+    entry.chipIcon = chip.icon;
+}
+
+} // namespace
 
 QString MainWindow::folderPathOf(const QString &folderId) const
 {
@@ -137,16 +155,28 @@ void MainWindow::revealInTree(const QString &itemId, const std::function<void()>
     }
 }
 
-void MainWindow::showCommandPalette()
+void MainWindow::showCommandPalette(bool standalone)
 {
     if (!m_palette) {
         m_palette = new QuickRunPopup(this);
         m_palette->setObjectName(QStringLiteral("commandPalette"));
         m_palette->setPlaceholder(utils::tr(QStringLiteral("palette.placeholder")));
+        m_palette->setInlineActionsEnabled(true);
+        connect(m_palette, &QuickRunPopup::entryActionRequested, this,
+                [this](QuickRunPopup::Kind kind, const QString &id, const QString &actionId) {
+            recordPaletteUse(kind, id);
+            // Depois que a paleta fechou: os diálogos não podem nascer dentro do clique dela.
+            QTimer::singleShot(0, this, [this, kind, id, actionId]() { runPaletteEntryAction(kind, id, actionId); });
+        });
         connect(m_palette, &QuickRunPopup::entryChosen, this, [this](QuickRunPopup::Kind kind, const QString &id) {
+            recordPaletteUse(kind, id);
             switch (kind) {
             case QuickRunPopup::Kind::Command:
+            case QuickRunPopup::Kind::Http:
                 handleCommandActivated(id);
+                break;
+            case QuickRunPopup::Kind::Collection:
+                revealInTree(id, [this, id]() { m_commandTree->selectCommand(id); });
                 break;
             case QuickRunPopup::Kind::Folder:
                 revealInTree(id, [this, id]() {
@@ -171,19 +201,32 @@ void MainWindow::showCommandPalette()
     const core::SettingsData settings = m_configManager.loadSettings();
     using Kind = QuickRunPopup::Kind;
     QVector<QuickRunPopup::Entry> entries;
+    const QSet<QString> httpFolders = httpCollectionFolderIds(m_commandsData.commands, m_commandsData.folders);
     for (const core::Command &command : m_commandsData.commands) {
         if (!command.hidden) {
-            entries.append({command.id, command.name, folderPathOf(command.folderId), Kind::Command});
+            const Kind kind = command.type == core::CommandType::Http ? Kind::Http : Kind::Command;
+            QuickRunPopup::Entry entry{command.id, command.name, folderPathOf(command.folderId), kind};
+            applyChip(entry, commandChip(command));
+            entries.append(entry);
         }
     }
     for (const core::Folder &folder : m_commandsData.folders) {
         if (!folder.hidden) {
-            entries.append({folder.id, folder.name, folder.parentId ? folderPathOf(*folder.parentId) : QString(), Kind::Folder});
+            QuickRunPopup::Entry entry{folder.id, folder.name, folder.parentId ? folderPathOf(*folder.parentId) : QString(), Kind::Folder};
+            applyChip(entry, folderChip(folder, httpFolders.contains(folder.id)));
+            entries.append(entry);
+        }
+    }
+    for (const core::Collection &collection : m_collections) {
+        if (!collection.hidden) {
+            entries.append({collection.id, collection.name, folderPathOf(collection.folderId), Kind::Collection});
         }
     }
     for (const core::Note &note : m_notes) {
         if (!note.hidden) {
-            entries.append({note.id, note.name, folderPathOf(note.folderId), Kind::Note});
+            QuickRunPopup::Entry entry{note.id, note.name, folderPathOf(note.folderId), Kind::Note};
+            applyChip(entry, noteChip());
+            entries.append(entry);
         }
     }
     for (const core::Environment &environment : settings.environments) {
@@ -229,9 +272,30 @@ void MainWindow::showCommandPalette()
                                      .toString(QKeySequence::NativeText);
         entries.append({QStringLiteral("view_ai_chat"), utils::tr(QStringLiteral("layout.view.ai_chat")), shortcut, Kind::Action});
     }
+    if (m_storeAvailable) {
+        entries.append({QStringLiteral("view_store"), utils::tr(QStringLiteral("layout.view.store")), QString(), Kind::Action});
+    }
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    for (QuickRunPopup::Entry &entry : entries) {
+        entry.score = m_paletteUsage.score(paletteUsageKey(entry.kind, entry.id), nowMs);
+    }
     m_palette->refreshStyle();
     m_palette->setEntries(entries);
-    m_palette->openCentered(this);
+    if (standalone && (!isVisible() || isMinimized())) {
+        // Chamado pelo atalho global com o Kai oculto: abre só a paleta, na tela sob o cursor, sem trazer a janela.
+        const QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+        if (!screen) {
+            screen = QGuiApplication::primaryScreen();
+        }
+        m_palette->openOnScreen(screen->availableGeometry());
+    } else {
+        m_palette->openCentered(this);
+    }
+}
+
+void MainWindow::showCommandPaletteFromHotkey()
+{
+    showCommandPalette(true);
 }
 
 // Buscar item (Ctrl+F): a mesma busca da paleta, mas inerte. Escolher leva até o item na árvore e abre o menu de ações
@@ -249,19 +313,32 @@ void MainWindow::showFindPalette()
     }
     using Kind = QuickRunPopup::Kind;
     QVector<QuickRunPopup::Entry> entries;
+    const QSet<QString> httpFolders = httpCollectionFolderIds(m_commandsData.commands, m_commandsData.folders);
     for (const core::Command &command : m_commandsData.commands) {
         if (!command.hidden) {
-            entries.append({command.id, command.name, folderPathOf(command.folderId), Kind::Command});
+            const Kind kind = command.type == core::CommandType::Http ? Kind::Http : Kind::Command;
+            QuickRunPopup::Entry entry{command.id, command.name, folderPathOf(command.folderId), kind};
+            applyChip(entry, commandChip(command));
+            entries.append(entry);
         }
     }
     for (const core::Folder &folder : m_commandsData.folders) {
         if (!folder.hidden) {
-            entries.append({folder.id, folder.name, folder.parentId ? folderPathOf(*folder.parentId) : QString(), Kind::Folder});
+            QuickRunPopup::Entry entry{folder.id, folder.name, folder.parentId ? folderPathOf(*folder.parentId) : QString(), Kind::Folder};
+            applyChip(entry, folderChip(folder, httpFolders.contains(folder.id)));
+            entries.append(entry);
+        }
+    }
+    for (const core::Collection &collection : m_collections) {
+        if (!collection.hidden) {
+            entries.append({collection.id, collection.name, folderPathOf(collection.folderId), Kind::Collection});
         }
     }
     for (const core::Note &note : m_notes) {
         if (!note.hidden) {
-            entries.append({note.id, note.name, folderPathOf(note.folderId), Kind::Note});
+            QuickRunPopup::Entry entry{note.id, note.name, folderPathOf(note.folderId), Kind::Note};
+            applyChip(entry, noteChip());
+            entries.append(entry);
         }
     }
     m_findPalette->refreshStyle();
@@ -285,6 +362,75 @@ void MainWindow::revealItemActions(const QString &itemId)
     m_commandTree->openContextMenuForCurrent();
 }
 
+QString MainWindow::paletteUsageKey(QuickRunPopup::Kind kind, const QString &id) const
+{
+    return QStringLiteral("%1:%2").arg(int(kind)).arg(id);
+}
+
+void MainWindow::recordPaletteUse(QuickRunPopup::Kind kind, const QString &id)
+{
+    m_paletteUsage.record(paletteUsageKey(kind, id), QDateTime::currentMSecsSinceEpoch());
+    if (!m_paletteUsageSaveTimer) {
+        m_paletteUsageSaveTimer = new QTimer(this);
+        m_paletteUsageSaveTimer->setSingleShot(true);
+        m_paletteUsageSaveTimer->setInterval(1500);
+        connect(m_paletteUsageSaveTimer, &QTimer::timeout, this, [this]() {
+            if (m_paletteUsageSaving) {
+                m_paletteUsageSaveTimer->start();
+                return;
+            }
+            m_paletteUsageSaving = true;
+            const core::PaletteUsage snapshot = m_paletteUsage;
+            QPointer<MainWindow> guard(this);
+            QThread *thread = QThread::create([guard, snapshot]() {
+                core::ConfigManager config;
+                config.savePaletteUsage(snapshot);
+                QMetaObject::invokeMethod(guard.data(), [guard]() {
+                    if (guard) {
+                        guard->m_paletteUsageSaving = false;
+                    }
+                }, Qt::QueuedConnection);
+            });
+            connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+            thread->start();
+        });
+    }
+    m_paletteUsageSaveTimer->start();
+}
+
+void MainWindow::runPaletteEntryAction(QuickRunPopup::Kind kind, const QString &id, const QString &actionId)
+{
+    using Kind = QuickRunPopup::Kind;
+    // O usuário pediu a ação explicitamente: com a janela oculta (paleta aberta pelo atalho global) ela volta para o diálogo.
+    showAndRaise("palette action");
+    if (actionId == QLatin1String("edit")) {
+        switch (kind) {
+        case Kind::Command:
+        case Kind::Http: handleEditRequested(id, false); break;
+        case Kind::Folder: handleEditRequested(id, true); break;
+        case Kind::Collection: handleCollectionEditRequested(id); break;
+        case Kind::Note: handleNoteEditRequested(id); break;
+        case Kind::Environment: handleManageEnvironmentsRequested(); break;
+        case Kind::Action: break;
+        }
+    } else if (actionId == QLatin1String("reveal")) {
+        switch (kind) {
+        case Kind::Command:
+        case Kind::Http: showCommandInTree(id); break;
+        case Kind::Collection: revealInTree(id, [this, id]() { m_commandTree->selectCommand(id); }); break;
+        case Kind::Folder:
+            revealInTree(id, [this, id]() {
+                m_commandTree->showRootTab(id);
+                showFolderDocumentation(id);
+            });
+            break;
+        case Kind::Note: revealInTree(id, [this, id]() { showNoteView(id, false); }); break;
+        case Kind::Environment:
+        case Kind::Action: break;
+        }
+    }
+}
+
 void MainWindow::runPaletteAction(const QString &actionId)
 {
     static const QHash<QString, std::function<void(MainWindow *)>> handlers = {
@@ -305,6 +451,7 @@ void MainWindow::runPaletteAction(const QString &actionId)
         {QStringLiteral("view_variables"), [](MainWindow *w) { w->m_layoutController->focusView(layout::view_id::kVariables); }},
         {QStringLiteral("view_logs"), [](MainWindow *w) { w->m_layoutController->focusView(layout::view_id::kLogs); }},
         {QStringLiteral("view_ai_chat"), [](MainWindow *w) { w->showAiChat(); }},
+        {QStringLiteral("view_store"), [](MainWindow *w) { w->showStore(); }},
         {QStringLiteral("maximize_panel"), [](MainWindow *w) { w->m_layoutController->toggleMaximizeFocused(); }},
         {QStringLiteral("rearrange_panels"), [](MainWindow *w) { w->m_dock->setEditMode(!w->m_dock->editMode()); }},
         {QStringLiteral("restore_layout"), [](MainWindow *w) { w->restoreDefaultLayout(); }},

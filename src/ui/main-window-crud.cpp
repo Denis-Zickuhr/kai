@@ -187,8 +187,19 @@ bool MainWindow::hasDuplicateCollectionName(const QString &folderId, const QStri
     return collectionNameCollides(m_collections, folderId, name, excludeId);
 }
 
+void MainWindow::withCreationTarget(const QString &folderId, const std::function<void()> &create)
+{
+    m_explicitCreateFolderId = folderId;
+    create();
+    m_explicitCreateFolderId.clear();
+}
+
 QString MainWindow::resolveTargetFolderId() const
 {
+    // Pedido explícito (menu de contexto numa pasta): vale mais que a seleção.
+    if (!m_explicitCreateFolderId.isEmpty()) {
+        return m_explicitCreateFolderId;
+    }
     // Prioriza a seleção na árvore (pasta, ou a pasta do comando/nota); sem
     // seleção, a raiz da aba ativa; sem nenhuma aba, vazio.
     const QString selectedId = m_commandTree->currentSelectionId();
@@ -336,6 +347,16 @@ void MainWindow::handleNewFolderRequested()
 
 void MainWindow::handleNewCommandRequested()
 {
+    createCommandFlow(false);
+}
+
+void MainWindow::handleNewPipelineRequested()
+{
+    createCommandFlow(true);
+}
+
+void MainWindow::createCommandFlow(bool asPipeline)
+{
     QString targetFolderId = resolveTargetFolderId();
 
     if (targetFolderId.isEmpty()) {
@@ -366,6 +387,23 @@ void MainWindow::handleNewCommandRequested()
     bool advanced = (settings.commandCreationMode == QStringLiteral("advanced"));
     bool hasDraft = false;      // há rascunho para transportar entre modos
     core::Command draft;        // rascunho preservado no swap
+    if (asPipeline) {
+        // "Nova pipeline": o formulário abre já no tipo Pipeline; o JSON cru não tem esse atalho.
+        draft.type = core::CommandType::Pipeline;
+        hasDraft = true;
+        advanced = false;
+    }
+    {
+        // Nome padrão (i18n), com sufixo numérico se já existir na pasta.
+        const QString base = asPipeline ? utils::tr(QStringLiteral("pipeline.default_name"))
+                                           : utils::tr(QStringLiteral("command.default_name"));
+        QString name = base;
+        for (int n = 2; hasDuplicateCommandName(targetFolderId, name, QString()); ++n) {
+            name = QStringLiteral("%1 %2").arg(base).arg(n);
+        }
+        draft.name = name;
+        hasDraft = true;
+    }
     bool committed = false;     // usuário confirmou (OK), não só trocou de modo
 
     while (true) {

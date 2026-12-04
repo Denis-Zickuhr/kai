@@ -10,8 +10,8 @@ cleans up after itself: stop a command and nothing it started is left running.
 From 1.1.0 it is also a screenshot tool: capture a region, a screen or all
 screens, annotate it and save or copy it — no separate screenshot app needed.
 
-**Status: beta.** It is used daily, but the UI and the config format may still
-change between versions.
+**Status: stable.** 1.0.0 is the first stable release. Beta builds of the next
+version are published as pre-releases.
 
 ---
 

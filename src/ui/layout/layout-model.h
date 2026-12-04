@@ -52,6 +52,7 @@ inline const QString kCommands = QStringLiteral("commands");
 inline const QString kOutput = QStringLiteral("output");
 inline const QString kDocument = QStringLiteral("document");
 inline const QString kAiChat = QStringLiteral("ai_chat");
+inline const QString kStore = QStringLiteral("store");
 inline const QString kProcesses = QStringLiteral("processes");
 inline const QString kHistory = QStringLiteral("history");
 inline const QString kNotifications = QStringLiteral("notifications");
@@ -59,6 +60,8 @@ inline const QString kVariables = QStringLiteral("variables");
 inline const QString kLogs = QStringLiteral("logs");
 // Um comando KIP fixado como painel: "kip:<commandId>".
 inline const QString kKipPrefix = QStringLiteral("kip:");
+// Uma árvore extra de comandos: "tree:<id>" (definida em tree-views.json).
+inline const QString kTreePrefix = QStringLiteral("tree:");
 // Uma execução arrastada para fora da Saída: "run:<commandId>".
 inline const QString kRunPrefix = QStringLiteral("run:");
 } // namespace view_id

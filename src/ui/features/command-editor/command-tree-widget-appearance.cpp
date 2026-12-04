@@ -48,6 +48,7 @@ void CommandTreeWidget::setBackground(const QString &imagePath, int opacity)
 
 void CommandTreeWidget::setTreeConnectorStyle(int style, const QColor &lineColor)
 {
+    forFollowers([&](CommandTreeWidget *f) { f->setTreeConnectorStyle(style, lineColor); });
     m_treeConnectorStyle = style;
     if (lineColor.isValid()) {
         m_treeConnectorLineColor = lineColor;
@@ -61,6 +62,17 @@ void CommandTreeWidget::setTreeConnectorStyle(int style, const QColor &lineColor
         draggable->setConnectorStyle(connectorStyle);
         if (m_treeConnectorLineColor.isValid()) {
             draggable->setConnectorLineColor(m_treeConnectorLineColor);
+        }
+    }
+}
+
+void CommandTreeWidget::setExplorerLook(bool on)
+{
+    forFollowers([&](CommandTreeWidget *f) { f->setExplorerLook(on); });
+    m_explorerLook = on;
+    for (QTreeWidget *tree : m_treesByRootId) {
+        if (auto *draggable = qobject_cast<DraggableTreeWidget *>(tree)) {
+            draggable->setExplorerLook(on);
         }
     }
 }

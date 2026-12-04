@@ -1,6 +1,9 @@
 
 
 #include "ui/main-window.h"
+#include "core/store-local.h"
+#include "ui/features/docs/document-panel.h"
+#include "ui/features/store/store-window.h"
 
 #include "ui/layout/dock-host.h"
 #include "ui/layout/layout-controller.h"
@@ -32,6 +35,9 @@
 
 #include "utils/translation-manager.h"
 #include "utils/autostart-manager.h"
+#include "utils/scoped-timer.h"
+
+#include <optional>
 
 namespace kai::ui {
 
@@ -130,15 +136,21 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
     }
     m_inlineActions = newSettings.inlineActions;
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
+    if (m_documentPanel) {
+        m_documentPanel->setAutoLoadRemoteImages(newSettings.autoLoadRemoteImages);
+    }
     core::setKipSettings(newSettings.kip);
+    if (!(newSettings.identification == old.identification)) {
+        core::setIdentificationSettings(newSettings.identification);
+        m_restoredSelectionId = m_commandTree->currentSelectionId();
+        m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
+        m_restoredSelectionId.clear();
+    }
     if (newSettings.activeTheme != old.activeTheme && !m_themeManager->loadTheme(newSettings.activeTheme)) {
         utils::Logger::warning(kLogTag, QStringLiteral("Tema '%1' não pôde ser carregado (pedido da IA).").arg(newSettings.activeTheme));
     }
     if (newSettings.uiDensity != old.uiDensity || newSettings.uiCornerStyle != old.uiCornerStyle
-        || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.fxShadows != old.fxShadows
-        || newSettings.fxTranslucency != old.fxTranslucency || newSettings.fxBlur != old.fxBlur
-        || newSettings.fxAnimations != old.fxAnimations || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss
-        || newSettings.gradientsEnabled != old.gradientsEnabled) {
+        || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.treeLook != old.treeLook || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }
     if (newSettings.commandsBackgroundImage != old.commandsBackgroundImage
@@ -162,6 +174,9 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
     if (newSettings.shortcuts != old.shortcuts) {
         setupActionShortcuts();
     }
+    if (newSettings.globalHotkey != old.globalHotkey || newSettings.paletteHotkey != old.paletteHotkey) {
+        setupGlobalHotkey();
+    }
     if (newSettings.executionActionsPlacement != old.executionActionsPlacement
         || newSettings.displayActionsPlacement != old.displayActionsPlacement
         || newSettings.itemActionsPlacement != old.itemActionsPlacement
@@ -175,6 +190,7 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
 void MainWindow::handleSettingsRequested()
 {
     const core::SettingsData currentSettings = m_configManager.loadSettings();
+    std::optional<utils::ScopedTimer> buildTimer(std::in_place, kLogTag, QStringLiteral("Configurações (construção)"));
     SettingsDialog dialog(currentSettings, availableThemeNames(), m_themeManager->themesDirPath(),
         m_commandsData, m_collections,
         [this]() { persistCommands(); }, [this]() { persistCollections(); },
@@ -190,6 +206,7 @@ void MainWindow::handleSettingsRequested()
                 [this](int row, int col, int colSpan, int rowSpan) { m_dock->setZoneSpan(layout::Zone{row, col}, colSpan, rowSpan); });
     }
 
+    buildTimer.reset();
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -206,6 +223,9 @@ void MainWindow::handleSettingsRequested()
     m_commandTree->setOutputMarksEnabled(!m_smartFocus);
     m_inlineActions = newSettings.inlineActions;
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
+    if (m_documentPanel) {
+        m_documentPanel->setAutoLoadRemoteImages(newSettings.autoLoadRemoteImages);
+    }
     m_commandTree->refreshRowMarks();
     // Perfis de IA ficam no ai.json (chaves de API), nunca no settings.json.
     if (dialog.aiSettingsChanged()) {
@@ -215,10 +235,24 @@ void MainWindow::handleSettingsRequested()
         }
         refreshAiAvailability();
     }
+    if (dialog.storeProvidersChanged()) {
+        if (!core::StoreLocalState(m_configManager.configDirPath()).saveProviders(dialog.buildStoreProviders())) {
+            QMessageBox::warning(this, utils::tr(QStringLiteral("mainwindow.settings.title")),
+                utils::tr(QStringLiteral("mainwindow.settings.save_failed")));
+        }
+        refreshStoreAvailability();
+    }
     core::setKipSettings(newSettings.kip);
+    const bool identificationChanged = !(newSettings.identification == currentSettings.identification);
+    core::setIdentificationSettings(newSettings.identification);
     m_globalActions = newSettings.globalActions;
     rebuildActionCommands();
     m_commandTree->setGlobalActions(m_globalActions);
+    if (identificationChanged) {
+        m_restoredSelectionId = m_commandTree->currentSelectionId();
+        m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
+        m_restoredSelectionId.clear();
+    }
 
     if (newSettings.activeTheme != currentSettings.activeTheme) {
         if (!m_themeManager->loadTheme(newSettings.activeTheme)) {
@@ -231,12 +265,8 @@ void MainWindow::handleSettingsRequested()
     if (newSettings.uiDensity != currentSettings.uiDensity
         || newSettings.uiCornerStyle != currentSettings.uiCornerStyle
         || newSettings.treeConnectorStyle != currentSettings.treeConnectorStyle
-        || newSettings.fxShadows != currentSettings.fxShadows
-        || newSettings.fxTranslucency != currentSettings.fxTranslucency
-        || newSettings.fxBlur != currentSettings.fxBlur
-        || newSettings.fxAnimations != currentSettings.fxAnimations
-        || newSettings.autoHideOnFocusLoss != currentSettings.autoHideOnFocusLoss
-        || newSettings.gradientsEnabled != currentSettings.gradientsEnabled) {
+        || newSettings.treeLook != currentSettings.treeLook
+        || newSettings.autoHideOnFocusLoss != currentSettings.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }
 
@@ -246,6 +276,11 @@ void MainWindow::handleSettingsRequested()
             m_commandTree->setBackground(newSettings.commandsBackgroundImage,
                                          newSettings.commandsBackgroundOpacity);
         }
+    }
+
+    if (newSettings.globalHotkey != currentSettings.globalHotkey
+        || newSettings.paletteHotkey != currentSettings.paletteHotkey) {
+        setupGlobalHotkey();
     }
 
     if (newSettings.windowMode != currentSettings.windowMode
@@ -305,6 +340,36 @@ void MainWindow::applyActiveEnvironment()
     if (m_environmentsPanel && !m_savingEnvironmentsFromPanel) {
         m_environmentsPanel->setData(settings.environments, settings.activeEnvironmentId);
     }
+}
+
+bool MainWindow::anyStoreProviderEnabled() const
+{
+    for (const core::StoreProviderConfig &p : core::StoreLocalState(m_configManager.configDirPath()).loadProviders()) {
+        if (p.enabled) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainWindow::refreshStoreAvailability()
+{
+    m_storeAvailable = anyStoreProviderEnabled();
+    // Sem provedor o painel da Store deixa de existir.
+    if (m_dock) {
+        m_dock->revalidate();
+    }
+    if (m_storeWindow) {
+        m_storeWindow->setProviders(core::StoreLocalState(m_configManager.configDirPath()).loadProviders());
+    }
+}
+
+void MainWindow::showStore()
+{
+    if (!m_storeAvailable) {
+        return;
+    }
+    m_layoutController->focusView(layout::view_id::kStore);
 }
 
 void MainWindow::refreshAiAvailability()

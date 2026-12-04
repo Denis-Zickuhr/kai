@@ -24,11 +24,14 @@ public:
 
     // Habilita as ações que dependem do item selecionado (editar/excluir); as de criação ficam sempre habilitadas.
     void setRowContext(bool hasSelection);
+    // Árvore filtrada: só os botões "novo" que servem ao que ela mostra (a pasta sempre fica).
+    void setCreateKinds(bool command, bool pipeline, bool collection, bool note);
 
 signals:
     void editCurrentFolderRequested();
     void newFolderRequested();
     void newCommandRequested();
+    void newPipelineRequested();
     void newCollectionRequested();
     void newNoteRequested();
     void editSelectedRequested();
@@ -43,6 +46,7 @@ private:
     QPushButton *m_btnEditFolder{nullptr};
     QPushButton *m_btnNewFolder{nullptr};
     QPushButton *m_btnNewCommand{nullptr};
+    QPushButton *m_btnNewPipeline{nullptr};
     QPushButton *m_btnNewCollection{nullptr};
     QPushButton *m_btnNewNote{nullptr};
     QPushButton *m_btnEditSelected{nullptr};

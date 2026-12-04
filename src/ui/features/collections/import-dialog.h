@@ -4,10 +4,12 @@
 #include <QString>
 
 class QCheckBox;
+class QDragEnterEvent;
+class QDropEvent;
 
 namespace kai::ui {
 
-// Tela única de importação: só decide a FONTE (pasta de projeto ou arquivo). Pasta é sempre Projeto; para arquivo, o tipo
+// Tela única de importação: só decide a FONTE (pasta de projeto, arquivo ou coleção de requisições). Pasta é sempre Projeto; para arquivo, o tipo
 // (OpenAPI/Swagger vs Configuração do Kai) é detectado pelo conteúdo. As telas de opções (ProjectImportOptionsDialog,
 // ImportSelectionDialog) rodam como passo seguinte.
 class ImportDialog : public QDialog {
@@ -29,9 +31,16 @@ public:
     // false se não reconhecer. Estático e público para testar sem arquivo nem QDialog.
     static bool detectKindFromText(const QString &rawText, Kind *outKind);
 
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
 private:
+    // Onde o arquivo/pasta foi solto (ou escolhido): em um cartão específico ou fora deles (detecta sozinho).
+    enum class DropTarget { Any, Project, File, Collection };
+    void importPath(const QString &path, DropTarget target);
     void pickProjectFolder();
-    void pickFile();
+    void pickFile(bool collectionOnly);
 
     Kind m_kind = Kind::Project;
     QString m_path;

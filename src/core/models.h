@@ -5,6 +5,7 @@
 #include <QMap>
 #include <QSet>
 #include <QVector>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <optional>
 
@@ -247,6 +248,8 @@ struct HttpConfig {
     HttpOptions options;
     // Grava a resposta neste arquivo (caminho com {{VAR}}) conforme chega, em vez de em memória (downloads grandes).
     QString responseFile;
+    // Ao rodar pela interface, abre a edição rápida antes de enviar (o usuário confirma ou cancela).
+    bool askFirst = false;
     QVector<EnvExtractor> envExtractors;
     // Verificações sobre a resposta (formato das condições de execução). A resposta fica disponível como
     // RESPONSE_STATUS, RESPONSE_TIME_MS, RESPONSE_SIZE, RESPONSE_CONTENT_TYPE, RESPONSE_BODY e RESPONSE_HEADER_<NOME>.
@@ -268,6 +271,8 @@ struct Hooks {
     // cleanup que falha não impede os outros nem reinicia o pipeline.
     QStringList cleanup;
 
+    bool isEmpty() const { return pre.isEmpty() && post.isEmpty() && cleanup.isEmpty(); }
+
     QJsonObject toJson() const;
     static Hooks fromJson(const QJsonObject &obj);
 };
@@ -276,7 +281,9 @@ struct Hooks {
 // shell, Python ou Node. No JSON o tipo é "command"; "shell" segue aceito na leitura.
 enum class CommandType {
     Command,
-    Http
+    Http,
+    // Lista de passos que orquestra outros comandos (spec 13, core/pipeline-model.h). O `command` fica vazio.
+    Pipeline
 };
 
 QString commandTypeToString(CommandType type);
@@ -306,6 +313,11 @@ enum class CliWorkingDir {
 
 QString cliWorkingDirToString(CliWorkingDir mode);
 CliWorkingDir cliWorkingDirFromString(const QString &value);
+
+struct Command;
+// O comando se mostra como app KIP (view KIP em vez de texto de saída): um comando KIP de verdade ou uma Pipeline,
+// cuja execução também é uma tela KIP (engine::RunbookRunner).
+bool showsKipView(const Command &command);
 
 struct Command {
     QString id;
@@ -409,6 +421,13 @@ struct Command {
 
     QVector<Parameter> params;
     Hooks hooks;
+    // Os hooks das PASTAS acima valem para este comando (Folder::hooks, ver core/hook-resolve.h). false = só os próprios
+    // `hooks` valem; é como um comando diz que não quer o que a pasta define.
+    bool inheritFolderHooks = true;
+
+    // Só Pipeline: os passos, em ordem (core/pipeline-model.h). Guardados como JSON cru aqui para o models.h
+    // não depender do tipo dos passos; use pipelineStepsFromJson()/pipelineStepsToJson().
+    QJsonArray pipelineSteps;
 
     // Guarda avaliada por ExecutionPipeline na invocação (ver ExecutionCondition); vale igual como
     // principal ou como hook, pois a regra vive no comando.
@@ -458,6 +477,11 @@ struct Folder {
     QMap<QString, QString> envVars;
     // Headers, autenticação e opções que TODO comando HTTP desta pasta e subpastas herda (core/http-resolve.h).
     HttpDefaults httpDefaults;
+    // HOOKS que TODO comando desta pasta e das subpastas herda (ver core/hook-resolve.h): pre de fora para dentro; post e
+    // cleanup de dentro para fora. `inheritHooks` false = esta pasta não herda os hooks das pastas acima (os dela, e os das
+    // suas filhas, valem); um comando ou subpasta que não os quer precisa dizer.
+    Hooks hooks;
+    bool inheritHooks = true;
     // Nomes de `envVars` SECRETOS: o valor vale na execução mas NUNCA vai para arquivo (sync, exportação);
     // o arquivo guarda só o nome e cada instalação preenche o seu valor.
     QSet<QString> secretEnvKeys;

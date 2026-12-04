@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QWidget>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -11,6 +12,7 @@
 #include <QColor>
 #include <QPixmap>
 #include <functional>
+#include <optional>
 
 class QPaintEvent;
 class QEvent;
@@ -20,6 +22,7 @@ class QMovie;
 #include "core/models.h"
 #include "core/note-files.h"
 #include "core/sync-drift.h"
+#include "core/tree-view.h"
 #include "ui/shared/fuzzy-search.h"
 #include "ui/features/command-editor/folder-actions-view.h"
 
@@ -59,6 +62,15 @@ public:
     void setData(const QVector<core::Folder> &folders, const QVector<core::Command> &commands,
                  const QVector<core::Collection> &collections, const QVector<core::Note> &notes);
 
+    // ÁRVORES EXTRAS (Exibir → Commands ▸). A principal repassa a cada seguidora os dados e o estado que recebe (comandos
+    // rodando, falhas, marcas, ações...); cada seguidora aplica o PRÓPRIO filtro (setView) sobre o mesmo conjunto, então a
+    // ordem é a mesma e arrastar numa filtrada reordena de verdade. A seguidora recebe de imediato o estado atual.
+    void addFollower(CommandTreeWidget *follower);
+    // Faz desta instância uma árvore filtrada: só o que a definição deixa passar. Chamar antes de addFollower.
+    void setView(const core::TreeViewDef &view);
+    bool isFiltered() const { return m_view.has_value(); }
+    const core::TreeViewDef *viewDef() const { return m_view ? &*m_view : nullptr; }
+
     // Id da pasta padrão sintética ("Geral") que hospeda órfãos (folderId vazio ou inexistente);
     // não persistida. Exposta para o MainWindow tratar a exclusão dessa aba.
     static QString defaultFolderId();
@@ -91,14 +103,27 @@ public:
     void setFocusPredicates(std::function<bool(const QString &commandId)> hasOutput,
                             std::function<bool(const QString &itemId)> hasDocument)
     {
-        m_commandHasOutput = std::move(hasOutput);
-        m_itemHasDocument = std::move(hasDocument);
+        m_commandHasOutput = hasOutput;
+        m_itemHasDocument = hasDocument;
+        for (const QPointer<CommandTreeWidget> &follower : std::as_const(m_followers)) {
+            if (follower) {
+                follower->setFocusPredicates(hasOutput, hasDocument);
+            }
+        }
     }
     // O comando que está na Saída (marca em destaque na linha dele; os outros com saída ganham a marca discreta).
     void setShownCommand(const QString &commandId);
     QString shownCommand() const { return m_shownCommandId; }
     // Redesenha as marcas (o que elas dizem mudou fora da árvore, como o foco inteligente).
-    void refreshRowMarks() { refreshActionViews(); }
+    void refreshRowMarks()
+    {
+        refreshActionViews();
+        for (const QPointer<CommandTreeWidget> &follower : std::as_const(m_followers)) {
+            if (follower) {
+                follower->refreshRowMarks();
+            }
+        }
+    }
     // Com as marcas ligadas (sem o foco inteligente) a coluna de status ganha o espaço delas, ao lado do tempo.
     void setOutputMarksEnabled(bool enabled);
     // Ações inline: botões do item logo depois do nome, na linha sob o mouse e na selecionada.
@@ -152,6 +177,8 @@ public:
     void setTreeConnectorStyle(int style, const QColor &lineColor = QColor());
     // Só recolore (live reload do tema muda a cor do accent, não a preferência de estilo).
     void refreshTreeConnectorColor(const QColor &lineColor);
+    // Visual de explorador de pastas (Configurações → Layout); repassado às árvores extras.
+    void setExplorerLook(bool on);
 
     void selectNextTab();
     void selectPreviousTab();
@@ -168,11 +195,23 @@ public:
     // Ativa a aba que contém o comando `id` e o seleciona (a Saída acompanha a
     // seleção). false se o comando não existe ou está oculto. Usado pelo
     // histórico de notificações ("ir para o comando").
-    bool selectCommand(const QString &id) { return selectItemById(id); }
+    // A árvore ativa é a dona das marcas de foco: a que o usuário usou por último (a principal, por omissão).
+    bool isActiveTree() const { return ownsFocusMarks(); }
+    // `claim` falso: seleciona sem tornar esta a árvore ativa (a seleção encaminhada de uma árvore extra).
+    bool selectCommand(const QString &id, bool claim = true)
+    {
+        const bool selected = selectItemById(id, !claim);
+        if (selected && claim) {
+            claimFocusMarks(); // seleção programática (paleta, "ir para") também passa a ser a visível
+        }
+        return selected;
+    }
     // Pasta RAIZ não é um item da árvore, é uma aba: ativa essa aba e tira a seleção de dentro dela.
     bool showRootTab(const QString &rootFolderId);
 
 signals:
+    // Esta árvore passou a ser (ou deixou de ser) a ativa: as barras de ação só valem para a ativa.
+    void activeTreeChanged();
     void commandActivated(const QString &commandId);
     void editRequested(const QString &itemId, bool isFolder);
     void deleteRequested(const QString &itemId, bool isFolder);
@@ -208,7 +247,8 @@ signals:
     void noteDeleteRequested(const QString &noteId);
     // Salvar como / abrir cópia / copiar o conteúdo da nota; e importar um arquivo de texto como nota nova.
     void noteFileActionRequested(const QString &noteId, core::NoteFileAction action);
-    void newNoteRequested();
+    // Criação pelo menu de contexto: `targetFolderId` é a pasta onde o clique caiu (vazio = clique fora de um item).
+    void newNoteRequested(const QString &targetFolderId = QString());
     void quickEditBodyRequested(const QString &commandId);
     void quickEditFolderRequested(const QString &folderId);
     void selectionChanged(const QString &itemId, bool isFolder);
@@ -227,9 +267,10 @@ signals:
     void resetRequested(const QString &commandId);
 
     // Criação (menu de contexto ou Insert); o MainWindow resolve a pasta destino pela seleção/aba atual.
-    void newFolderRequested();
-    void newCommandRequested();
-    void newCollectionRequested();
+    void newFolderRequested(const QString &targetFolderId = QString());
+    void newCommandRequested(const QString &targetFolderId = QString());
+    void newPipelineRequested(const QString &targetFolderId = QString());
+    void newCollectionRequested(const QString &targetFolderId = QString());
 
     // Force-stop pelo menu de contexto; mesmo caminho de kill do MainWindow (terminate->timeout->kill).
     void forceStopRequested(const QString &commandId);
@@ -251,6 +292,18 @@ private slots:
 
 private:
     void setupUi();
+    // Guarda os dados (já filtrados, se esta é uma árvore extra) e os repassa às seguidoras.
+    void storeData(const QVector<core::Folder> &folders, const QVector<core::Command> &commands,
+                   const QVector<core::Collection> &collections, const QVector<core::Note> &notes);
+    template <typename Fn>
+    void forFollowers(Fn &&fn)
+    {
+        for (const QPointer<CommandTreeWidget> &follower : std::as_const(m_followers)) {
+            if (follower) {
+                fn(follower.data());
+            }
+        }
+    }
     void rebuildTabs();
     // Menu de contexto de `item` (nullptr = área vazia: só criação).
     void showContextMenu(QTreeWidgetItem *item, const QPoint &globalPos);
@@ -273,15 +326,32 @@ private:
     // Estado de UI preservado entre reconstruções (rebuildTabs): ids de pastas expandidas e seleção por id.
     QSet<QString> collectExpandedIds() const;
     void restoreExpandedIds(const QSet<QString> &expandedIds);
-    bool selectItemById(const QString &id);
+    // `mirror`: seleção espelhada de uma árvore extra. Não troca a aba visível desta árvore (o usuário não mexeu nela): o item
+    // fica atual na árvore onde ele está, e as consultas de seleção passam a olhar para ela (selectionTree).
+    bool selectItemById(const QString &id, bool mirror = false);
+    QTreeWidget *selectionTree() const;
+    QPointer<QTreeWidget> m_mirrorTree;
     static QString formatCommandLabel(const core::Command &command);
     static QString rootIdForFolder(const core::Folder &folder,
                                    const QMap<QString, core::Folder> &foldersById);
 
     QTabWidget *m_tabWidget = nullptr;
     QMap<QString, QTreeWidget *> m_treesByRootId;
+    QVector<QPointer<CommandTreeWidget>> m_followers;
+    // Com mais de uma árvore mostrando o mesmo comando, as marcas de foco (saída mostrada, ação em foco) valem só na árvore
+    // em que o usuário agiu por último (ou na principal, se nenhuma foi tocada), não nas duas ao mesmo tempo.
+    static inline QPointer<CommandTreeWidget> s_markOwner;
+    bool ownsFocusMarks() const;
+    // Os botões na linha desta árvore: a escolha dela (ligar/desligar) ou, em "herdar", a configuração global.
+    bool effectiveInlineActions() const;
+    void claimFocusMarks();
+    QString m_creationTargetId; // pasta onde o menu de contexto foi aberto; vai com os sinais de criação
+    std::optional<core::TreeViewDef> m_view; // árvore extra: o que ela mostra
+    core::TreeData m_raw;                    // árvore extra: o conjunto completo (m_folders... guardam o filtrado)
+    int m_tabBarHeight = 0;
     // Guardados para aplicar também às árvores criadas depois (createTreeForRoot).
     int m_treeConnectorStyle = 0;
+    bool m_explorerLook = false;
     QColor m_treeConnectorLineColor;
     QVector<core::Folder> m_folders;
     QVector<core::Command> m_commands;

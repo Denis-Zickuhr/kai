@@ -71,6 +71,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     const core::SettingsData initialSettings = m_configManager.loadSettings();
     core::setKipSettings(initialSettings.kip);
+    core::setIdentificationSettings(initialSettings.identification);
     // O idioma tem de estar carregado antes de construir a UI.
     utils::TranslationManager::instance().loadLanguage(initialSettings.language);
     m_outputMaxLogSizeChars = qMax(1, initialSettings.outputMaxLogSizeKb) * 1024;
@@ -316,10 +317,21 @@ void MainWindow::setupUi()
     connect(m_commandTree, &CommandTreeWidget::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested);
     connect(m_commandTree, &CommandTreeWidget::collectionDuplicateRequested, this, &MainWindow::handleCollectionDuplicateRequested);
     connect(m_commandTree, &CommandTreeWidget::collectionDeleteRequested, this, &MainWindow::handleCollectionDeleteRequested);
-    connect(m_commandTree, &CommandTreeWidget::newFolderRequested, this, &MainWindow::handleNewFolderRequested);
-    connect(m_commandTree, &CommandTreeWidget::newCommandRequested, this, &MainWindow::handleNewCommandRequested);
-    connect(m_commandTree, &CommandTreeWidget::newCollectionRequested, this, &MainWindow::handleNewCollectionRequested);
-    connect(m_commandTree, &CommandTreeWidget::newNoteRequested, this, &MainWindow::handleNewNoteRequested);
+    connect(m_commandTree, &CommandTreeWidget::newFolderRequested, this, [this](const QString &folderId) {
+        withCreationTarget(folderId, [this]() { handleNewFolderRequested(); });
+    });
+    connect(m_commandTree, &CommandTreeWidget::newCommandRequested, this, [this](const QString &folderId) {
+        withCreationTarget(folderId, [this]() { handleNewCommandRequested(); });
+    });
+    connect(m_commandTree, &CommandTreeWidget::newPipelineRequested, this, [this](const QString &folderId) {
+        withCreationTarget(folderId, [this]() { handleNewPipelineRequested(); });
+    });
+    connect(m_commandTree, &CommandTreeWidget::newCollectionRequested, this, [this](const QString &folderId) {
+        withCreationTarget(folderId, [this]() { handleNewCollectionRequested(); });
+    });
+    connect(m_commandTree, &CommandTreeWidget::newNoteRequested, this, [this](const QString &folderId) {
+        withCreationTarget(folderId, [this]() { handleNewNoteRequested(); });
+    });
     connect(m_commandTree, &CommandTreeWidget::noteActivated, this, &MainWindow::handleNoteActivated);
     connect(m_commandTree, &CommandTreeWidget::noteEditRequested, this, &MainWindow::handleNoteEditRequested);
     connect(m_commandTree, &CommandTreeWidget::noteDuplicateRequested, this, &MainWindow::handleNoteDuplicateRequested);
@@ -338,6 +350,7 @@ void MainWindow::setupUi()
     connect(m_itemActionsBar, &ItemActionsBar::editCurrentFolderRequested, this, &MainWindow::triggerEditCurrentFolder);
     connect(m_itemActionsBar, &ItemActionsBar::newFolderRequested, this, &MainWindow::handleNewFolderRequested);
     connect(m_itemActionsBar, &ItemActionsBar::newCommandRequested, this, &MainWindow::handleNewCommandRequested);
+    connect(m_itemActionsBar, &ItemActionsBar::newPipelineRequested, this, &MainWindow::handleNewPipelineRequested);
     connect(m_itemActionsBar, &ItemActionsBar::newCollectionRequested, this, &MainWindow::handleNewCollectionRequested);
     connect(m_itemActionsBar, &ItemActionsBar::newNoteRequested, this, &MainWindow::handleNewNoteRequested);
     connect(m_itemActionsBar, &ItemActionsBar::editSelectedRequested, this, &MainWindow::triggerEditSelected);
@@ -368,6 +381,7 @@ void MainWindow::setupUi()
             m_configManager.saveCommands(m_commandsData); // sem reloadCommandTree
         }
     });
+    connect(m_commandTree, &CommandTreeWidget::activeTreeChanged, this, &MainWindow::syncActionContexts);
     connect(m_commandTree, &CommandTreeWidget::selectionChanged, this,
         [this](const QString &itemId, bool isFolder) {
             if (isNoteId(itemId)) {
@@ -433,7 +447,10 @@ void MainWindow::setupUi()
     m_terminalDrawer = new TerminalDrawer(central);
     connect(m_terminalDrawer, &TerminalDrawer::detachedPanelCreated, this, [this](OutputPanel *panel, const QString &commandId) {
         panel->addHeaderWidget(makeCommandActionStrip(commandId));
+        connect(panel, &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     });
+    connect(m_terminalDrawer->embeddedPanel(), &OutputPanel::discardRequested, this,
+            [this]() { discardStoredOutput(m_connectedTerminalCommandId); });
     connect(m_terminalDrawer, &TerminalDrawer::commandEntered, this, &MainWindow::handleTerminalInputEntered);
     connect(m_terminalDrawer->embeddedPanel(), &OutputPanel::saveAsNoteRequested, this,
             [this]() { saveOutputAsNote(m_connectedTerminalCommandId); });

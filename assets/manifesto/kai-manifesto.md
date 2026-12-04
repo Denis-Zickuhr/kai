@@ -87,6 +87,11 @@ http_defaults:
   headers:
     - name: "Accept"
       value: "application/json"
+# Hooks that wrap EVERY command of the project, by command name (§9.1): the same shape as a command's `hooks`.
+hooks:
+  pre: ["Login"]
+# false = the project does not inherit the hooks of the folders above it. Default: true.
+inherit_hooks: false
 # The commands (§3).
 commands:
   - name: "Dev server"
@@ -106,6 +111,11 @@ folders:
       headers:
         - name: "X-Service"
           value: "backend"
+    # Same shape as the top-level `hooks` (§9.1): wrap every command of this subfolder and below.
+    hooks:
+      pre: ["Login"]
+    # false = this subfolder does not inherit the hooks of the folders above it. Default: true.
+    inherit_hooks: false
 ```
 
 Smallest useful file:
@@ -141,9 +151,14 @@ only gives an **already used** path an icon and/or CLI metadata:
   cli_path: "api"
   # Description shown by `--help` (default: none).
   cli_description: "API tools"
+  # Hooks that wrap every command of that subfolder and below, by command name (§9.1). Default: none.
+  hooks:
+    pre: ["Login"]
+  # false = do not inherit the hooks of the folders above. Default: true.
+  inherit_hooks: false
 ```
 
-Nothing else can be set on a subfolder from this file (no `env_vars`, `hidden`, `order`, …) besides `http_defaults`. Do
+Nothing else can be set on a subfolder from this file (no `env_vars`, `hidden`, `order`, …) besides `http_defaults`, `hooks` and `inherit_hooks`. Do
 not write `is_project` or `name` there.
 
 ---
@@ -161,7 +176,7 @@ the comment above it. Many combinations are exclusive (a KIP command cannot also
 - name: "Deploy staging"
   # Hint shown at the top of the parameter form. Default: none.
   description: "Builds the app and ships it to staging."
-  # REQUIRED in the file: "command" or "http". ("shell" is accepted as an old alias of "command".)
+  # REQUIRED in the file: "command", "http" or "pipeline" (§9.5). ("shell" is accepted as an old alias of "command".)
   type: "command"
   # Icon name from the icon list. Default: generic icon.
   icon: "rocket"
@@ -232,6 +247,8 @@ the comment above it. Many combinations are exclusive (a KIP command cannot also
     pre: ["Login"]
     post: ["Notify"]
     cleanup: ["Teardown"]
+  # false = the command ignores the hooks defined on its folders (§9.1). Default: true.
+  inherit_folder_hooks: false
   # Guards that decide whether the command runs at all (§9.2).
   execution_conditions:
     - left: "{{TOKEN}}"
@@ -249,6 +266,10 @@ the comment above it. Many combinations are exclusive (a KIP command cannot also
   cli_path: "deploy"
   # CLI runs: "default" = the command's own working_dir; "invocation" = where you typed `kai`.
   cli_working_dir: "invocation"
+  # type "pipeline" only: the steps, in order (§9.5). Each one runs another command, referenced by name.
+  steps:
+    - id: "build"
+      run: "Build"
 ```
 
 Keys Kai writes for its own bookkeeping — **never write them**: `id`, `folder_id`,
@@ -431,6 +452,9 @@ http_config:
     use_cookies: true
   # Write a successful (2xx) response to this file as it arrives, instead of keeping it in memory. Default: none.
   response_file: "{{HOME}}/Downloads/report.pdf"
+  # Running it from the interface opens the Quick edit first (Send / Cancel). Scheduled and background runs are not
+  # interrupted. Default: false.
+  ask_first: true
   # Pull fields of the JSON response into dynamic variables for the next commands/hooks.
   env_extractors:
     - json_path: "token"
@@ -717,6 +741,13 @@ hooks:
 
 A name that matches no command in the file is ignored (never breaks the import). A KIP command cannot be a hook.
 
+**Hooks on folders.** The same `hooks:` block can sit at the top of the file (the whole project) and on a `folders:` entry
+(one subfolder): every command below it inherits them. `pre` runs from the outermost folder to the command; `post` and
+`cleanup` unwind from the command back out. To opt out, a subfolder (or the project) sets `inherit_hooks: false` — it
+then ignores the hooks of the folders above it but keeps its own — and a command sets `inherit_folder_hooks: false` to
+ignore all folder hooks. A command is never a hook of itself, so a folder hook that lives in that same folder does not run
+before itself.
+
 ### 9.2 Execution conditions
 
 A guard that decides whether a command (main or hook) runs. Typical: "log in only if the token is empty
@@ -782,6 +813,108 @@ Auto-answers for interactive scripts that ask `[y/N]`-style questions.
 ```
 
 With `capture_env: true` and no `declared_env_vars`, nothing is captured.
+
+### 9.5 Pipelines (`type: pipeline`)
+
+A pipeline is a command whose body is a list of `steps`; each step runs ANOTHER command of the file, referenced by
+name (or `Folder/Name`, never an id). Kai shows it as a checklist with a live log per step. Use it for long, guided
+routines: setup, deploy, release. The step commands are ordinary commands (put them in a subfolder, `hidden: true`).
+
+```yaml model pipeline_step
+# One entry of `steps`. Only `id` and `run` are required.
+# Unique inside the pipeline: a-z, 0-9 and _.
+- id: "deploy"
+  # Shown in the checklist. Default: the name of the command in `run`.
+  label: "Deploy"
+  # The command to run. Not a pipeline, not background, not interactive_terminal. A KIP command is allowed:
+  # its screen takes over the pipeline view while it runs.
+  run: "steps/deploy"
+  # exit 0 = the step is already done (run is skipped). After `run`, it is executed once more to verify.
+  check: "steps/is-deployed"
+  # Asks before running; answering No skips the step.
+  confirm: "Deploy to production?"
+  # KIP prompt fields asked before `run`; answers are {{ask.<name>}} (a `secret` field is masked in logs).
+  ask:
+    - name: "token"
+      type: "secret"
+      label: "Token"
+  # Values for the step command's parameters; {{variables}} accepted.
+  params:
+    TOKEN: "{{ask.token}}"
+  # Run only if these conditions pass (same format as §9.2); otherwise the step is skipped.
+  when:
+    - left: "{{TARGET}}"
+      op: "eq"
+      right: "prod"
+  # "and" (default) or "or".
+  when_combinator: "and"
+  # What a failure does: "abort" (default) | "continue" | "ask" (Retry / Skip / Abort) | "goto:<later step id>".
+  on_fail: "goto:rollback"
+  # More attempts before on_fail applies; `reask` shows `ask` again each time (a wrong key can be retyped).
+  retry:
+    times: 2
+    delay: 1
+    reask: true
+  # After `run`, poll this command until exit 0 (or fail after `timeout` seconds).
+  wait_until:
+    check: "steps/health"
+    timeout: 60
+    interval: 3
+  # Variables read from the step: from = stdout (last `regex` match, group 1; default the last line) | json (dotted
+  # `path` over stdout / HTTP body) | exit | status. Available as {{NAME}} and {{steps.<id>.NAME}}.
+  capture:
+    RELEASE_ID:
+      from: "json"
+      path: "data.id"
+      secret: false
+```
+
+Every step also leaves `{{steps.<id>.ok}}` (`true`/`false`) and `{{steps.<id>.exit}}`, so a later step can be
+guarded by an earlier one (`when: {{steps.health.ok}} eq false` makes a rollback step). `goto` only moves FORWARD,
+and a pipeline never repeats steps except through `retry`. A pipeline that asks questions cannot be scheduled
+(`cron_expression`, `auto_run`).
+
+```yaml file
+commands:
+  - name: Ship
+    type: pipeline
+    steps:
+      - id: build
+        run: Build
+        check: Is built
+      - id: health
+        run: Deploy
+        wait_until:
+          check: Health
+          timeout: 60
+        on_fail: goto:rollback
+      - id: rollback
+        run: Rollback
+        when:
+          - left: "{{steps.health.ok}}"
+            op: eq
+            right: "false"
+  - name: Build
+    type: command
+    command: make build
+    hidden: true
+  - name: Is built
+    type: command
+    command: test -f build/app
+    hidden: true
+  - name: Deploy
+    type: command
+    command: ./deploy.sh
+    hidden: true
+  - name: Health
+    type: command
+    command: curl -fsS http://localhost:8080/health
+    hidden: true
+  - name: Rollback
+    type: command
+    command: ./rollback.sh
+    hidden: true
+```
 
 ---
 

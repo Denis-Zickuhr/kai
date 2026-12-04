@@ -169,6 +169,11 @@ private slots:
         QAction *commands = actionTitled(menu, commandsTitle);
         QVERIFY(output != nullptr);
         QVERIFY(commands != nullptr);
+        // A linha de Commands é um submenu (setinha das árvores extras): o primeiro item dele abre/fecha o painel.
+        if (commands->menu()) {
+            QVERIFY(!commands->menu()->actions().isEmpty());
+            commands = commands->menu()->actions().first();
+        }
         QVERIFY(output->isCheckable() && output->isChecked());
         QVERIFY(commands->isChecked());
 
@@ -1319,6 +1324,23 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QVERIFY(!window.dockHost()->isVisible());
     }
+    void theTopBarGetsExtraPaddingWhenMaximized()
+    {
+        TopUtilityBar bar;
+        bar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        const int normalTop = bar.layout()->contentsMargins().top();
+        const int normalHeight = bar.sizeHint().height();
+
+        bar.setMaximized(true);
+        QVERIFY(bar.layout()->contentsMargins().top() > normalTop);
+        QVERIFY(bar.sizeHint().height() > normalHeight);
+
+        bar.setMaximized(false);
+        QCOMPARE(bar.layout()->contentsMargins().top(), normalTop);
+        QCOMPARE(bar.sizeHint().height(), normalHeight);
+    }
+
 };
 
 QTEST_MAIN(TestMainWindowLayout)

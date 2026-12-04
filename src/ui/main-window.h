@@ -65,6 +65,7 @@ class ViewRegistry;
 class ExternalRunSession;
 class AiChatWindow;
 class MainWindowAgentHost;
+class UpdateAutoCheck;
 class McpBridge;
 class RunMirrorPanel;
 class DocSessionStore;
@@ -298,6 +299,8 @@ private:
     void setupUi();
     void setupToolbar();
     void setupTrayIcon();
+    void setupUpdateAutoCheck();
+    void showAvailableUpdate(const QString &version); // ponto na bandeja e item no menu; vazio apaga
     enum class NotificationEvent { CommandFailure, BackgroundProcessCrash, BackgroundProcessSuccess, ConfigRecovered, FirstErrorInFormattedOutput, KipNotify };
     // Toast nativo da bandeja se habilitado nas Configurações E o toggle do evento estiver ligado (ver
     // notification-gate.h); sem bandeja é no-op. `commandId` (opcional) fica no histórico para "ir para o comando".
@@ -765,6 +768,9 @@ private:
     ProjectSelector *m_projectSelector = nullptr;
 
     QSystemTrayIcon *m_trayIcon = nullptr;
+    UpdateAutoCheck *m_updateAutoCheck = nullptr;
+    QString m_availableUpdate;
+    QString m_notifiedUpdate;
     std::unique_ptr<QHotkey> m_globalHotkey;
     // Segundo atalho global, opcional (settings.paletteHotkey): abre a paleta Ctrl+K de fora do Kai.
     std::unique_ptr<QHotkey> m_paletteHotkey;

@@ -351,6 +351,7 @@ SettingsData ConfigManager::loadSettings()
     }
     {
         const QJsonObject updates = root.value("updates").toObject();
+        data.updates.autoCheck = updates.value("auto_check").toBool(false);
         if (updates.contains("include_betas")) {
             data.updates.includeBetas = updates.value("include_betas").toBool();
         }
@@ -562,8 +563,12 @@ bool ConfigManager::saveSettings(const SettingsData &data)
         root["interpreters"] = i;
     }
 
-    if (data.updates.includeBetas) {
-        root["updates"] = QJsonObject{{"include_betas", *data.updates.includeBetas}};
+    {
+        QJsonObject updates{{"auto_check", data.updates.autoCheck}};
+        if (data.updates.includeBetas) {
+            updates["include_betas"] = *data.updates.includeBetas;
+        }
+        root["updates"] = updates;
     }
 
     return writeJsonAtomic(settingsFilePath(), QJsonDocument(root));

@@ -765,6 +765,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-project-import.cpp
     src/ui/main-window-store.cpp
     src/ui/main-window-updates.cpp
+    src/ui/features/updates/update-auto-check.h
+    src/ui/features/updates/update-auto-check.cpp
     src/ui/features/updates/update-dialog.h
     src/ui/features/updates/update-dialog.cpp
     src/ui/features/store/store-provider-dialog.h

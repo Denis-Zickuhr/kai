@@ -226,6 +226,10 @@ bool ConfigManager::mergeImportResult(const ImportResult &result)
             currentSettings.globalEnvVars[it.key()] = it.value();
         }
         currentSettings.terminalProfiles.append(result.settings.terminalProfiles);
+        // Importar nunca LIGA a busca automática: rede por conta própria só por escolha nesta máquina.
+        if (!result.settings.updates.autoCheck) {
+            currentSettings.updates.autoCheck = false;
+        }
         if (result.settings.updates.includeBetas) {
             currentSettings.updates.includeBetas = result.settings.updates.includeBetas;
         }

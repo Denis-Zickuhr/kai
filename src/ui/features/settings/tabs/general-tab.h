@@ -34,6 +34,7 @@ public:
 
     core::InterpreterSettings interpreters() const;
     QCheckBox *includeBetasField() const { return m_includeBetas; }
+    QCheckBox *autoCheckField() const { return m_autoCheck; }
     void setUpdateStatus(const QString &text);
 
 signals:
@@ -51,6 +52,7 @@ private:
     QLineEdit *m_node = nullptr;
     QLineEdit *m_php = nullptr;
     QCheckBox *m_includeBetas = nullptr;
+    QCheckBox *m_autoCheck = nullptr;
     QLabel *m_updateStatus = nullptr;
 };
 

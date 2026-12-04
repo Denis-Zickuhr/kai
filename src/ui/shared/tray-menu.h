@@ -14,6 +14,7 @@ class TrayMenu : public QMenu {
 public:
     struct State {
         int runningCount = 0;
+        QString updateVersion; // versão nova conhecida pela busca automática; vazio = sem item
         bool notificationsEnabled = false;
         QStringList environmentIds;
         QStringList environmentNames;
@@ -34,6 +35,7 @@ public:
 
 signals:
     void toggleRequested();
+    void updateRequested();
     void quickRunRequested();
     void stopAllRequested();
     void recentCommandChosen(const QString &commandId);

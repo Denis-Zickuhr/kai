@@ -9,6 +9,8 @@ namespace kai::core {
 
 // Preferências (settings.json, objeto "updates").
 struct UpdateSettings {
+    // Busca diária por conta própria: só se o usuário ligar (docs/philosophy.md).
+    bool autoCheck = false;
     // Vazio = segue a versão que está rodando (beta vê betas).
     std::optional<bool> includeBetas;
 };

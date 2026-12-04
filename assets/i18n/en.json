@@ -2853,5 +2853,7 @@
   "updates.install.error.disk": "Could not write the file",
   "updates.install.error.start": "Could not start it, open it by hand",
   "updates.install.error.no_signature": "This release is not signed, use the release page if you trust it",
-  "updates.install.error.bad_signature": "Invalid signature, use the release page if you trust it"
+  "updates.install.error.bad_signature": "Invalid signature, use the release page if you trust it",
+  "updates.settings.auto_check": "Check automatically",
+  "tray.update_available": "Update available: %1"
 }

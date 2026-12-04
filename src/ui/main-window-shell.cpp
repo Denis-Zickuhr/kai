@@ -98,9 +98,11 @@ void MainWindow::setupTrayIcon()
         state.activeEnvironmentId = settings.activeEnvironmentId;
         state.themes = availableThemeNames();
         state.activeTheme = settings.activeTheme;
+        state.updateVersion = m_availableUpdate;
         menu->rebuild(state);
     });
     connect(menu, &TrayMenu::toggleRequested, this, &MainWindow::toggleVisibility);
+    connect(menu, &TrayMenu::updateRequested, this, [this]() { showUpdateDialog(); });
     connect(menu, &TrayMenu::importRequested, this, &MainWindow::handleImportRequested);
     connect(menu, &TrayMenu::quitRequested, qApp, &QCoreApplication::quit);
     // Configurações, importar e a busca rápida abrem sozinhos: a janela principal só aparece por "Mostrar/Ocultar".

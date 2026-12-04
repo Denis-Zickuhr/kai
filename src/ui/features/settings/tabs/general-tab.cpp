@@ -98,6 +98,9 @@ GeneralTab::GeneralTab(const core::SettingsData &currentSettings, QWidget *paren
     layout->addWidget(languagesGroup);
 
     auto *updatesGroup = sf::makeGroup(this, utils::tr(QStringLiteral("settings.group.updates")), &grid);
+    m_autoCheck = sf::addSwitch(grid, updatesGroup, utils::tr(QStringLiteral("updates.settings.auto_check")),
+        currentSettings.updates.autoCheck);
+    m_autoCheck->setObjectName(QStringLiteral("updatesAutoCheckField"));
     m_includeBetas = sf::addSwitch(grid, updatesGroup, utils::tr(QStringLiteral("updates.settings.include_betas")),
         currentSettings.updates.includeBetas.value_or(core::defaultIncludeBetas(QStringLiteral(KAI_VERSION_STRING))));
     m_includeBetas->setObjectName(QStringLiteral("updatesIncludeBetasField"));

@@ -1,6 +1,7 @@
 
 
 #include "ui/main-window.h"
+#include "ui/features/updates/update-auto-check.h"
 #include "ui/features/updates/update-dialog.h"
 #include "core/store-local.h"
 #include "ui/features/docs/document-panel.h"
@@ -130,6 +131,9 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
         return false;
     }
     m_outputMaxLogSizeChars = qMax(1, newSettings.outputMaxLogSizeKb) * 1024;
+    if (m_updateAutoCheck) {
+        m_updateAutoCheck->refresh();
+    }
     if (newSettings.smartFocus != old.smartFocus) {
         m_smartFocus = newSettings.smartFocus;
         m_commandTree->setOutputMarksEnabled(!m_smartFocus);
@@ -225,6 +229,9 @@ void MainWindow::handleSettingsRequested()
         return;
     }
     m_outputMaxLogSizeChars = qMax(1, newSettings.outputMaxLogSizeKb) * 1024;
+    if (m_updateAutoCheck) {
+        m_updateAutoCheck->refresh();
+    }
     m_smartFocus = newSettings.smartFocus;
     refreshDocSources();
     m_commandTree->setOutputMarksEnabled(!m_smartFocus);

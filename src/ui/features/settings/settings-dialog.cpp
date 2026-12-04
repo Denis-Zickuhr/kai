@@ -458,6 +458,7 @@ core::SettingsData SettingsDialog::buildSettings() const
     settings.interpreters = m_generalTab->interpreters();
     // Só grava o canal quando o usuário diverge do padrão da versão (ou já tinha escolhido): quem nunca mexeu continua
     // seguindo a versão que roda.
+    settings.updates.autoCheck = m_generalTab->autoCheckField()->isChecked();
     const bool includeBetas = m_generalTab->includeBetasField()->isChecked();
     if (m_originalSettings.updates.includeBetas
         || includeBetas != core::defaultIncludeBetas(QStringLiteral(KAI_VERSION_STRING))) {

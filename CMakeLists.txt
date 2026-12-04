@@ -163,6 +163,8 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/screenshot-filename.cpp
     src/core/screenshot-history.h
     src/core/screenshot-history.cpp
+    src/core/capture-selection.h
+    src/core/capture-selection.cpp
     src/core/virtual-desktop-layout.h
     src/core/virtual-desktop-layout.cpp
     src/core/store-preview.h
@@ -809,6 +811,10 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-screenshot.cpp
     src/ui/shared/global-hotkey-registry.h
     src/ui/shared/global-hotkey-registry.cpp
+    src/ui/features/screenshot/capture-session.h
+    src/ui/features/screenshot/capture-session.cpp
+    src/ui/features/screenshot/capture-overlay.h
+    src/ui/features/screenshot/capture-overlay.cpp
     src/ui/features/screenshot/screenshot-controller.h
     src/ui/features/screenshot/screenshot-controller.cpp
     src/ui/features/settings/tabs/screenshot-tab.h

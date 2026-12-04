@@ -111,6 +111,9 @@ void TrayMenu::rebuild(const State &s)
             action->setData(kind);
             connect(action, &QAction::triggered, this, [this, kind, delay]() { emit screenshotRequested(kind, delay); });
         };
+        add(shot, "tray.screenshot.region", QStringLiteral("gui_current"), -1);
+        add(shot, "tray.screenshot.region_all", QStringLiteral("gui_all"), -1);
+        shot->addSeparator();
         add(shot, "tray.screenshot.screen", QStringLiteral("screen"), -1);
         add(shot, "tray.screenshot.full", QStringLiteral("full"), -1);
         auto *delayed = shot->addMenu(utils::tr(QStringLiteral("tray.screenshot.delayed")));
@@ -120,6 +123,14 @@ void TrayMenu::rebuild(const State &s)
                     [this, seconds]() { emit screenshotRequested(QStringLiteral("screen"), seconds); });
         }
         shot->addSeparator();
+        if (!s.recentCaptures.isEmpty()) {
+            auto *recent = shot->addMenu(utils::tr(QStringLiteral("tray.recent")));
+            for (const QString &path : s.recentCaptures) {
+                auto *action = recent->addAction(path.section(QLatin1Char('/'), -1));
+                action->setToolTip(path);
+                connect(action, &QAction::triggered, this, [this, path]() { emit screenshotOpenRequested(path); });
+            }
+        }
         auto *folder = shot->addAction(utils::tr(QStringLiteral("tray.screenshot.folder")));
         connect(folder, &QAction::triggered, this, &TrayMenu::screenshotFolderRequested);
     }

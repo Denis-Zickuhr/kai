@@ -48,6 +48,7 @@ jobs:
 
   package:
     needs: [verify, test]
+    environment: release # secret UPDATE_SIGNING_KEY (assina o SHA256SUMS)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -72,6 +73,10 @@ jobs:
           (cd dist/kai-windows && zip -qr "../../out/kai-$VERSION-windows-x86_64.zip" .)
           cp dist/Kai-x86_64.AppImage "out/kai-$VERSION-linux-x86_64.AppImage"
           (cd out && sha256sum * > SHA256SUMS)
+      - name: Sign SHA256SUMS
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: bash packaging/sign-checksums.sh out/SHA256SUMS
       - name: Publish pre-release
         run: |
           gh release create "$GITHUB_REF_NAME" out/* --prerelease --verify-tag \

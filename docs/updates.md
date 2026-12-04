@@ -39,5 +39,23 @@ removed on the next successful check.
 it is a stable release. A beta is also offered the final release of the same
 version.
 
+## Integrity
+
+The releases are not code-signed. What Kai checks before offering **Install**:
+
+1. `SHA256SUMS.sig`, an **ed25519** signature of the release's `SHA256SUMS`,
+   against the public key built into Kai (`src/engine/update-signing-key.h`);
+2. the SHA-256 of the downloaded file against that list.
+
+A release without a valid signature gets no button, only the release page.
+
+### The signing key (maintainer)
+
+The private key is the `UPDATE_SIGNING_KEY` secret of the `release`
+environment on GitHub, signed with `packaging/sign-checksums.sh`, which also
+refuses to sign with a key that does not match the one in the source. Keep a
+copy outside GitHub. If it is lost or replaced, the versions already installed
+cannot verify the next release: users download once by hand.
+
 The skipped version and the last check are kept in `update-state.json` in your
 config folder. They are not exported.

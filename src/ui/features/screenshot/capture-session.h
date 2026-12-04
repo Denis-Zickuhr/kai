@@ -37,6 +37,12 @@ public:
     // Ponto global (lógico) -> canvas, pela tela que o contém (ou a mais próxima).
     QPointF canvasFromGlobal(const QPointF &global) const;
 
+    // Modo "tela atual" sem posição do ponteiro: o primeiro overlay que vê o mouse fica com a captura.
+    void waitForScreen() { m_waitingScreen = true; }
+    void pointerEntered(int screenIndex);
+    int pickedScreen() const { return m_picked; }
+    bool hasPickedScreen() const { return m_hasPicked; }
+
     // --- anotação ---
     engine::AnnotationDocument &document() { return m_document; }
     engine::AnnotationTool tool() const { return m_tool; }
@@ -62,6 +68,7 @@ public:
 signals:
     void changed();
     void actionRequested(kai::ui::CaptureAction action);
+    void screenPicked(int screenIndex);
     void cancelled();
 
 private:
@@ -70,6 +77,9 @@ private:
     core::ScreenshotSettings m_settings;
     core::CaptureSelection m_selection;
     QPoint m_cursor{-1, -1};
+    bool m_waitingScreen = false;
+    int m_picked = 0;
+    bool m_hasPicked = false;
     engine::AnnotationDocument m_document;
     engine::AnnotationTool m_tool = engine::AnnotationTool::Select;
     QColor m_color;

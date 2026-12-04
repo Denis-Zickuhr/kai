@@ -172,7 +172,8 @@ void ScreenshotController::capture()
     if (m_request.kind == ScreenshotRequest::Kind::Interactive) {
         const QString mode = m_request.mode.isEmpty() ? m_host.settings().defaultMode : m_request.mode;
         m_request.mode = mode;
-        allScreens = mode == QLatin1String("all");
+        // Sem posição do ponteiro (portal), captura tudo e a tela é escolhida no overlay.
+        allScreens = mode == QLatin1String("all") || !m_backend->pointerKnown();
     }
     m_backend->capture(allScreens ? QStringList() : QStringList{targetScreenName()});
 }
@@ -199,6 +200,19 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
     }, Qt::QueuedConnection);
     connect(m_session.get(), &CaptureSession::actionRequested, this, &ScreenshotController::runAction,
             Qt::QueuedConnection);
+    if (!m_backend->pointerKnown() && m_request.mode == QLatin1String("current") && result.screens.size() > 1) {
+        m_session->waitForScreen();
+        connect(m_session.get(), &CaptureSession::screenPicked, this, [this](int picked) {
+            for (size_t i = 0; i < m_overlays.size(); ++i) {
+                if (static_cast<int>(i) == picked) {
+                    m_overlays[i]->present(true);
+                } else {
+                    m_overlays[i]->releaseKeyboard();
+                    m_overlays[i]->hide();
+                }
+            }
+        });
+    }
     for (int i = 0; i < m_session->layout().count(); ++i) {
         m_overlays.push_back(std::make_unique<CaptureOverlay>(m_session.get(), i));
     }
@@ -215,9 +229,11 @@ void ScreenshotController::showOverlays(const QString &message)
     for (size_t i = 0; i < m_overlays.size(); ++i) {
         if (under && m_session->layout().screen(static_cast<int>(i)).name == under->name()) keyboard = static_cast<int>(i);
     }
+    const bool single = m_session->hasPickedScreen(); // escolhida no overlay: só ela volta
     for (size_t i = 0; i < m_overlays.size(); ++i) {
+        if (single && static_cast<int>(i) != m_session->pickedScreen()) continue;
         m_overlays[i]->setMessage(message);
-        m_overlays[i]->present(static_cast<int>(i) == keyboard);
+        m_overlays[i]->present(single || static_cast<int>(i) == keyboard);
     }
 }
 
@@ -274,7 +290,7 @@ QString ScreenshotController::baseName(const QRect &selection) const
     core::ScreenshotFilenameContext context;
     const bool all = m_request.kind == ScreenshotRequest::Kind::Full || m_request.mode == QLatin1String("all");
     context.mode = all ? QStringLiteral("all") : QStringLiteral("current");
-    context.screen = all || !m_session ? QStringLiteral("all") : m_session->capture().screens.first().info.name;
+    context.screen = all || !m_session ? QStringLiteral("all") : m_session->capture().screens.at(m_session->pickedScreen()).info.name;
     context.width = selection.width();
     context.height = selection.height();
     return core::expandScreenshotFilename(m_host.settings().filenamePattern, QDateTime::currentDateTime(), context);
@@ -318,7 +334,9 @@ void ScreenshotController::runAction(CaptureAction action)
     const auto &layout = m_session->layout();
     // Sem seleção: a tela inteira (a que tem o ponteiro), ou tudo no modo "todas".
     job.selection = m_session->selection().rect();
-    if (job.selection.isEmpty() && m_request.mode != QLatin1String("all")) job.selection = layout.physicalRect(0);
+    if (job.selection.isEmpty() && m_request.mode != QLatin1String("all")) {
+        job.selection = layout.physicalRect(m_session->pickedScreen());
+    }
     job.format = m_request.format.isEmpty() ? settings.format : m_request.format;
     job.jpgQuality = settings.jpgQuality;
     const QString name = baseName(job.selection.isEmpty() ? layout.canvas() : job.selection);

@@ -38,6 +38,15 @@ Without a selection the action takes the whole screen. In **All screens** one
 window covers each monitor and a selection can cross them. If saving fails the
 image stays on screen so you can choose another place.
 
+## Wayland
+
+Kai asks the desktop portal (`xdg-desktop-portal`) for the image, so GNOME may
+show a permission dialog. Apps cannot register global shortcuts there: create a
+custom shortcut in your desktop that runs `kai screenshot gui` (Settings shows
+the command with a copy button). In **Current screen** mode the screen is the
+one you move the mouse over first. Without the portal, Kai says capture is
+unavailable. Under WSLg capture is not supported.
+
 ## Terminal
 
 ```
@@ -73,5 +82,5 @@ A shortcut already taken by the system shows **In use by the system**.
 |---|---|---|
 | Windows | yes | yes |
 | Linux, X11 | yes | yes |
-| Linux, Wayland | not yet | use a desktop shortcut |
+| Linux, Wayland | yes, through the portal | use a desktop shortcut |
 | WSLg | no | no |

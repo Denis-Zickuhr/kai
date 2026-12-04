@@ -20,6 +20,16 @@ CaptureSession::CaptureSession(const engine::CaptureResult &capture, const core:
     connect(&m_document, &engine::AnnotationDocument::changed, this, &CaptureSession::changed);
 }
 
+void CaptureSession::pointerEntered(int screenIndex)
+{
+    if (!m_waitingScreen) return;
+    m_waitingScreen = false;
+    m_picked = screenIndex;
+    m_hasPicked = true;
+    m_selection.setCanvas(m_layout.physicalRect(screenIndex));
+    emit screenPicked(screenIndex);
+}
+
 void CaptureSession::setTool(engine::AnnotationTool tool)
 {
     commitDraft();

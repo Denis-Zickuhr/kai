@@ -3010,5 +3010,12 @@
   "screenshot.tool.copy": "Copy (Ctrl+C)",
   "screenshot.tool.save": "Save (Ctrl+S)",
   "screenshot.tool.close": "Close (Esc)",
-  "screenshot.tool.opacity": "Opacity"
+  "screenshot.tool.opacity": "Opacity",
+  "screenshot.tool.stamp": "Stamp (S)",
+  "screenshot.tool.pin": "Pin to screen (Ctrl+P)",
+  "screenshot.tool.open": "Open in default app",
+  "screenshot.stamp.search": "Search",
+  "screenshot.pin.copy": "Copy",
+  "screenshot.pin.save": "Save as…",
+  "screenshot.pin.close": "Close"
 }

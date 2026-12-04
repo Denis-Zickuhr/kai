@@ -13,12 +13,13 @@ class QPainter;
 #include "core/screenshot-settings.h"
 #include "core/virtual-desktop-layout.h"
 #include "engine/screenshot/annotation-document.h"
+#include "engine/screenshot/annotation-renderer.h"
 #include "engine/screenshot/capture-backend.h"
 
 namespace kai::ui {
 
 // O que o usuário pediu para fazer com a seleção.
-enum class CaptureAction { Primary, Copy, Save, SaveAs };
+enum class CaptureAction { Primary, Copy, Save, SaveAs, Pin, Open };
 
 // Estado compartilhado pelos overlays de uma captura (um por tela): imagem congelada e seleção, no canvas.
 class CaptureSession : public QObject {
@@ -55,6 +56,8 @@ public:
     void setOpacity(double opacity);
     QStringList recentColors() const { return m_recent; }
     void setRecentColors(const QStringList &colors) { m_recent = colors.mid(0, 8); }
+    QString stamp() const { return m_stamp; }
+    void setStamp(const QString &name);
     // O item em construção (arrasto ou texto sendo digitado).
     std::optional<engine::Annotation> &draft() { return m_draft; }
     void commitDraft();
@@ -86,6 +89,8 @@ private:
     int m_thickness;
     double m_opacity = 1.0;
     QStringList m_recent;
+    QString m_stamp = QStringLiteral("check");
+    engine::StampPainter m_stampPainter;
     std::optional<engine::Annotation> m_draft;
 };
 

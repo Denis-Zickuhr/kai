@@ -1,5 +1,8 @@
 #include "ui/features/screenshot/screenshot-controller.h"
 
+#include <QUrl>
+#include <QDesktopServices>
+#include <QBuffer>
 #include <QThread>
 #include <QSaveFile>
 #include <QPainter>
@@ -20,6 +23,8 @@
 #include "engine/screenshot/image-export-job.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
+#include "ui/features/screenshot/pin-window.h"
+#include "ui/features/screenshot/stamps.h"
 #include "utils/logger.h"
 #include "utils/translation-manager.h"
 
@@ -75,8 +80,50 @@ ScreenshotController::ScreenshotController(const Host &host, QObject *parent) : 
     m_factory = [](QString *key) { return engine::createCaptureBackend(engine::detectCurrentSession(), key); };
 }
 
+QList<PinWindow *> ScreenshotController::pins() const
+{
+    QList<PinWindow *> out;
+    for (const auto &window : m_pins) {
+        if (window) out << window.data();
+    }
+    return out;
+}
+
+QString ScreenshotController::captureMode() const
+{
+    const bool all = m_request.kind == ScreenshotRequest::Kind::Full || m_request.mode == QLatin1String("all");
+    return all ? QStringLiteral("all") : QStringLiteral("current");
+}
+
+void ScreenshotController::pin(const QImage &image, double scale, const QPoint &position)
+{
+    auto *window = new PinWindow(image, scale, position);
+    connect(window, &PinWindow::copyRequested, this, [this](const QImage &shown) {
+        QByteArray png;
+        QBuffer buffer(&png);
+        if (buffer.open(QIODevice::WriteOnly) && shown.save(&buffer, "PNG") && m_host.copyToClipboard) {
+            m_host.copyToClipboard(png, QString());
+        }
+    });
+    connect(window, &PinWindow::saveRequested, this, [this](const QImage &shown) {
+        const core::ScreenshotSettings settings = m_host.settings();
+        const QString suggested = (settings.saveDir.isEmpty() ? QDir::homePath() : settings.saveDir)
+            + QStringLiteral("/kai-pin.png");
+        const QString chosen = m_host.pickSaveFile ? m_host.pickSaveFile(suggested) : QString();
+        if (chosen.isEmpty()) return;
+        QThread *worker = QThread::create([shown, chosen]() { shown.save(chosen); });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->setParent(this);
+        worker->start();
+    });
+    m_pins.removeAll(nullptr);
+    m_pins << window;
+    window->show();
+}
+
 ScreenshotController::~ScreenshotController()
 {
+    for (const auto &window : std::as_const(m_pins)) delete window.data();
     for (QThread *worker : findChildren<QThread *>(QString(), Qt::FindDirectChildrenOnly)) worker->wait();
 }
 
@@ -254,14 +301,26 @@ void ScreenshotController::loadState()
     QStringList recent;
     for (const QJsonValue &v : state.value(QStringLiteral("recent_colors")).toArray()) recent << v.toString();
     m_session->setRecentColors(recent);
+    m_session->setStamp(state.value(QStringLiteral("stamp")).toString());
+    const QJsonArray last = state.value(QStringLiteral("selection")).toArray();
+    if (m_session->settings().rememberSelection && last.size() == 4) {
+        const QRect rect(last.at(0).toInt(), last.at(1).toInt(), last.at(2).toInt(), last.at(3).toInt());
+        // Só se ainda couber (monitores mudam).
+        if (!rect.isEmpty() && m_session->layout().canvas().contains(rect)) m_session->selection().setRect(rect);
+    }
 }
 
 void ScreenshotController::saveState()
 {
     if (m_host.configDir.isEmpty() || !m_session) return;
     const QString path = m_host.configDir + QStringLiteral("/screenshot-state.json");
-    const QByteArray data = QJsonDocument(QJsonObject{
-        {QStringLiteral("recent_colors"), QJsonArray::fromStringList(m_session->recentColors())}}).toJson();
+    const QRect rect = m_session->selection().rect();
+    QJsonObject state{{QStringLiteral("recent_colors"), QJsonArray::fromStringList(m_session->recentColors())},
+                      {QStringLiteral("stamp"), m_session->stamp()}};
+    if (m_session->settings().rememberSelection && !rect.isEmpty()) {
+        state.insert(QStringLiteral("selection"), QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()});
+    }
+    const QByteArray data = QJsonDocument(state).toJson();
     QThread *worker = QThread::create([path, data]() {
         QDir().mkpath(QFileInfo(path).absolutePath());
         QSaveFile file(path);
@@ -327,6 +386,8 @@ void ScreenshotController::runAction(CaptureAction action)
     case CaptureAction::Copy: copy = true; break;
     case CaptureAction::Save: save = true; break;
     case CaptureAction::SaveAs: saveAs = true; break;
+    case CaptureAction::Pin: copy = m_request.clipboard; break;
+    case CaptureAction::Open: break;
     }
 
     engine::ImageExportRequest job;
@@ -340,6 +401,12 @@ void ScreenshotController::runAction(CaptureAction action)
     job.format = m_request.format.isEmpty() ? settings.format : m_request.format;
     job.jpgQuality = settings.jpgQuality;
     const QString name = baseName(job.selection.isEmpty() ? layout.canvas() : job.selection);
+
+    // "Abrir no app": precisa de um arquivo, na pasta padrão ou num temporário.
+    if (action == CaptureAction::Open) {
+        job.directory = settings.saveDir.isEmpty() ? QDir::tempPath() : settings.saveDir;
+        job.baseName = name;
+    }
 
     // Os seletores ficariam atrás dos overlays: some com eles e volta se o usuário desistir.
     if (saveAs) {
@@ -379,7 +446,7 @@ void ScreenshotController::runAction(CaptureAction action)
         job.annotate = [items, capture](QPainter &painter, const QImage &) {
             const core::VirtualDesktopLayout layout = capture.layout();
             engine::renderAnnotations(painter, items,
-                                      [&](const QRect &r) { return capture.region(layout, r); });
+                                      [&](const QRect &r) { return capture.region(layout, r); }, makeStampPainter());
         };
     }
     saveState();
@@ -387,7 +454,13 @@ void ScreenshotController::runAction(CaptureAction action)
     hideOverlays();
     m_exporting = true;
     const bool raw = m_request.raw;
-    engine::exportImageAsync(job, this, [this, copy, raw](const engine::ImageExportResult &exported) {
+    // Onde a imagem fixada aparece: sobre a própria seleção.
+    const QRect area = job.selection.isEmpty() ? layout.canvas() : job.selection;
+    const int screen = qMax(0, layout.screenAt(area.topLeft()));
+    const double scale = layout.scale(screen);
+    const QPoint position = layout.screen(screen).logicalGeometry.topLeft()
+        + layout.canvasToLocal(screen, area.topLeft()).toPoint();
+    engine::exportImageAsync(job, this, [this, copy, raw, action, scale, position](const engine::ImageExportResult &exported) {
         m_exporting = false;
         if (!exported.error.isEmpty()) {
             // A imagem não se perde: o overlay volta com "salvar como".
@@ -396,7 +469,15 @@ void ScreenshotController::runAction(CaptureAction action)
         }
         ScreenshotOutcome outcome;
         outcome.path = exported.path;
+        outcome.size = exported.image.size();
+        outcome.mode = captureMode();
         if (copy && m_host.copyToClipboard) m_host.copyToClipboard(exported.png, QString());
+        if (action == CaptureAction::Pin) {
+            pin(exported.image, scale, position);
+            finish(outcome);
+            return;
+        }
+        if (action == CaptureAction::Open) QDesktopServices::openUrl(QUrl::fromLocalFile(exported.path));
         if (raw) outcome.rawPath = writeRaw(exported.png);
         outcome.message = !exported.path.isEmpty()
             ? utils::tr(QStringLiteral("screenshot.done.saved")).arg(QDir::toNativeSeparators(exported.path))
@@ -463,6 +544,8 @@ void ScreenshotController::exportAndFinish(const engine::CaptureResult &result, 
         }
         ScreenshotOutcome outcome;
         outcome.path = exported.path;
+        outcome.size = exported.image.size();
+        outcome.mode = captureMode();
         if (m_request.raw) {
             outcome.rawPath = writeRaw(exported.png);
             if (outcome.rawPath.isEmpty()) {

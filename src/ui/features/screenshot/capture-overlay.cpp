@@ -94,6 +94,22 @@ void CaptureOverlay::present(bool takeKeyboard)
     }
 }
 
+void CaptureOverlay::releaseForPopup(QWidget *popup)
+{
+    releaseKeyboard();
+    connect(popup, &QObject::destroyed, this, [this]() {
+        if (!isVisible()) return;
+        activateWindow();
+        setFocus();
+        grabKeyboard();
+    });
+}
+
+void CaptureOverlay::openStampPicker()
+{
+    m_toolbar->showStampPicker();
+}
+
 void CaptureOverlay::setMessage(const QString &message)
 {
     m_message = message;
@@ -263,6 +279,7 @@ void CaptureOverlay::pressTool(const QPoint &point)
         return;
     }
     if (tool == Tool::Text) item.points = {QPointF(point)};
+    if (tool == Tool::Stamp) item.text = m_session->stamp();
     m_session->draft() = item;
     m_drawing = tool != Tool::Text;
     m_session->notifyChanged();
@@ -344,6 +361,13 @@ void CaptureOverlay::mouseReleaseEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton) return;
     if (m_drawing) {
         m_drawing = false;
+        auto &draft = m_session->draft();
+        // Um clique sem arrastar põe o carimbo num tamanho padrão, centrado.
+        if (draft && draft->tool == Tool::Stamp && draft->bounds().width() < 8 && draft->bounds().height() < 8) {
+            const QPointF center = draft->points.first();
+            const double half = 16 + draft->thickness * 3;
+            draft->points = {center - QPointF(half, half), center + QPointF(half, half)};
+        }
         m_session->commitDraft();
     }
     m_session->selection().release();
@@ -394,6 +418,10 @@ bool CaptureOverlay::handleToolKey(QKeyEvent *event)
             else m_session->document().undo();
             return true;
         }
+        if (event->key() == Qt::Key_P) {
+            m_session->request(CaptureAction::Pin);
+            return true;
+        }
         if (event->key() == Qt::Key_Y) {
             m_session->document().redo();
             return true;
@@ -402,6 +430,11 @@ bool CaptureOverlay::handleToolKey(QKeyEvent *event)
     }
     if (event->key() == Qt::Key_Space) {
         m_toolbar->toggleSidePanel();
+        return true;
+    }
+    if (event->key() == Qt::Key_S) {
+        m_session->setTool(Tool::Stamp);
+        openStampPicker();
         return true;
     }
     static const QHash<int, Tool> keys = {

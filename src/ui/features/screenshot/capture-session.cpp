@@ -1,6 +1,6 @@
 #include "ui/features/screenshot/capture-session.h"
 
-#include "engine/screenshot/annotation-renderer.h"
+#include "ui/features/screenshot/stamps.h"
 #include "utils/design-tokens.h"
 
 #include <QLineF>
@@ -15,6 +15,7 @@ CaptureSession::CaptureSession(const engine::CaptureResult &capture, const core:
     : QObject(parent), m_capture(capture), m_layout(capture.layout()), m_settings(settings),
       m_selection(m_layout.canvas()), m_thickness(settings.thickness)
 {
+    m_stampPainter = makeStampPainter();
     // A cor do tema é lida no início de cada captura.
     m_color = settings.useThemeColor ? QColor(utils::tokens::accent()) : QColor(settings.color);
     connect(&m_document, &engine::AnnotationDocument::changed, this, &CaptureSession::changed);
@@ -55,6 +56,12 @@ void CaptureSession::setThickness(int thickness)
     emit changed();
 }
 
+void CaptureSession::setStamp(const QString &name)
+{
+    if (!name.isEmpty()) m_stamp = name;
+    emit changed();
+}
+
 void CaptureSession::setOpacity(double opacity)
 {
     m_opacity = qBound(0.1, opacity, 1.0);
@@ -76,7 +83,8 @@ void CaptureSession::paintAnnotations(QPainter &painter) const
 {
     QVector<engine::Annotation> items = m_document.items();
     if (m_draft) items << *m_draft;
-    engine::renderAnnotations(painter, items, [this](const QRect &r) { return m_capture.region(m_layout, r); });
+    engine::renderAnnotations(painter, items, [this](const QRect &r) { return m_capture.region(m_layout, r); },
+                              m_stampPainter);
 }
 
 void CaptureSession::setCursor(const QPoint &canvasPoint)

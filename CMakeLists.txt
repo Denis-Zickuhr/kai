@@ -828,6 +828,12 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-screenshot.cpp
     src/ui/shared/global-hotkey-registry.h
     src/ui/shared/global-hotkey-registry.cpp
+    src/ui/features/screenshot/stamps.h
+    src/ui/features/screenshot/stamps.cpp
+    src/ui/features/screenshot/stamp-picker-popup.h
+    src/ui/features/screenshot/stamp-picker-popup.cpp
+    src/ui/features/screenshot/pin-window.h
+    src/ui/features/screenshot/pin-window.cpp
     src/ui/features/screenshot/capture-session.h
     src/ui/features/screenshot/capture-session.cpp
     src/ui/features/screenshot/capture-toolbar.h

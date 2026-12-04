@@ -59,7 +59,8 @@ void paintEffect(QPainter &painter, const Annotation &item, const CanvasSampler 
 
 } // namespace
 
-void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, const CanvasSampler &sample)
+void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, const CanvasSampler &sample,
+                       const StampPainter &stamp)
 {
     int counter = 0;
     for (const Annotation &item : items) {
@@ -122,6 +123,9 @@ void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, cons
         case AnnotationTool::Blur:
         case AnnotationTool::Invert:
             paintEffect(painter, item, sample);
+            break;
+        case AnnotationTool::Stamp:
+            if (stamp) stamp(painter, item.text, item.color, item.bounds());
             break;
         case AnnotationTool::Select:
         case AnnotationTool::Picker:

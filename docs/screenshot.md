@@ -26,6 +26,12 @@ The screen is frozen first, then Kai covers it with the frozen image.
 | filled rectangle | F | invert | I |
 | ellipse | E | pick a color | K |
 | highlighter | M | color/thickness panel | Space |
+| stamp (icons, Kai logo) | S | pin to screen | Ctrl+P |
+
+A stamp is placed with a click (default size) or drawn with a drag. A **pinned**
+capture stays on top: drag to move, wheel to zoom, Ctrl+wheel for opacity, Esc
+or double click to close; it is not restored next time. **Open in default app**
+saves the file (in your folder, or a temporary one) and opens it.
 
 Press a tool key again to go back to selecting. The mouse wheel changes the
 thickness; Shift keeps squares, circles and 15° lines. Undo with Ctrl+Z, redo

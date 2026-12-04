@@ -982,6 +982,10 @@ if(KAI_PCH)
     target_precompile_headers(kai-cli REUSE_FROM kai-ui)
 endif()
 
+# O cabeçalho pré-compilado é reaproveitado entre bibliotecas: sem o macro <lib>_EXPORTS (que nada usa), que é
+# diferente em cada uma e faz o compilador descartá-lo.
+set_target_properties(kai-core kai-engine kai-ui kai-ipc kai-cli PROPERTIES DEFINE_SYMBOL "")
+
 # --- Binário principal ---
 # WIN32: no Windows, marca o executável como GUI app (subsystem WINDOWS),
 # evitando que um console (terminal) seja aberto ao rodar o Kai — que é um

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -24,6 +25,9 @@ struct BundleReadResult {
     QVector<BundleIssue> issues;
     QStringList commandFiles; // arquivo de origem de cada item de root["commands"], na mesma ordem
     QStringList files;        // todos os lidos, relativos à pasta de projeto
+    // Arquivos irmãos (command_file / body_file), por "pasta\x1fnome" do comando: caminho relativo à pasta de projeto.
+    QHash<QString, QString> commandFileSiblings;
+    QHash<QString, QString> bodyFileSiblings;
 
     QString errorText() const; // "arquivo: mensagem", uma por linha
 };

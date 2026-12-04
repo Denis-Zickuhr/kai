@@ -1,3 +1,4 @@
+#include "core/asset-ref.h"
 #include "engine/execution-pipeline.h"
 #include "core/terminal-target.h"
 #include "engine/command-language.h"
@@ -144,8 +145,30 @@ void ExecutionPipeline::runSingleCommand(const core::Command &command, std::func
             onDone(result.success, result.success ? QString() : result.errorMessage);
         });
 
-        const core::HttpRequestSpec spec = core::resolveHttpRequest(command.httpConfig.value(),
-                                                                    core::folderChain(command.folderId, m_folders));
+        core::HttpRequestSpec spec = core::resolveHttpRequest(command.httpConfig.value(),
+                                                              core::folderChain(command.folderId, m_folders));
+        // "asset:..." só vira caminho aqui, no envio, e nunca sai de assets/.
+        const QString bundle = core::bundleDirForFolder(command.folderId, m_folders);
+        QStringList refused;
+        const auto resolve = [&bundle, &refused](QString &value) {
+            if (!core::isAssetRef(value)) return;
+            const core::AssetResolution asset = core::resolveAsset(bundle, value);
+            if (asset.status == core::AssetResolution::Status::Ok) {
+                value = asset.path;
+            } else {
+                refused << value;
+            }
+        };
+        resolve(spec.bodyFile);
+        for (core::HttpEntry &field : spec.formFields) {
+            if (field.isFile) resolve(field.value);
+        }
+        if (!refused.isEmpty()) {
+            const QString reason = utils::tr(QStringLiteral("asset.error.refused")).arg(refused.join(QStringLiteral(", ")));
+            emit logMessage(command.id, reason, true);
+            onDone(false, reason);
+            return;
+        }
         emit httpRequestStarted(command.id, spec.options.timeoutSec);
         rawRunner->execute(spec, *m_envManager);
         return;

@@ -7,6 +7,7 @@ class QListWidget;
 class QListWidgetItem;
 class QToolButton;
 class QLineEdit;
+class QTabBar;
 
 namespace kai::ui {
 
@@ -17,6 +18,9 @@ class IconPickerDialog : public QDialog {
 
 public:
     explicit IconPickerDialog(const QString &currentIconName, QWidget *parent = nullptr);
+
+    // Numa pasta de projeto: abas "Ícones" / "Assets do projeto", e oferece copiar uma imagem de fora para assets/.
+    void setBundleDir(const QString &bundleDir);
 
     // Ícone escolhido (válido só se exec() == Accepted), no formato de IconPickerWidget::selectedIconName().
     QString chosenIconName() const;
@@ -33,6 +37,10 @@ private:
     QLineEdit *m_searchField = nullptr;
     QListWidget *m_listWidget = nullptr;
     QToolButton *m_chooseFileButton = nullptr;
+    void importIntoAssets(const QString &path);
+
+    QTabBar *m_tabs = nullptr;
+    QString m_bundleDir;
     QString m_chosenIconName;
 };
 

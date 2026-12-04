@@ -41,6 +41,44 @@ manifest's `folders:`, not both.
 
 Hidden files, symbolic links and files that are not `.yml` are ignored.
 
+## Code and bodies in their own files
+
+```yaml
+name: "Report"
+type: "command"
+language: "python"
+command_file: "report.py"      # relative to this .yml
+```
+
+```yaml
+http_config:
+  method: "POST"
+  body_type: "json"
+  body_file: "create-user.json"
+```
+
+The file is read on import and sync; editing it does not change Kai until you
+sync (the amber dot shows it). **Sync Kai → File** writes the code back to the
+same file; a new Python, Node or PHP command gets its own file (shell stays in
+the YAML; `layout: {scripts: "inline"}` keeps everything inline). With
+`body_type: "file"`, `body_file` keeps its usual meaning (bytes to upload).
+
+## Assets
+
+`assets/` holds any file. Refer to it with `asset:<path inside assets/>` in
+`icon` (command, folder, note, collection), in a multipart file field and in a
+`body_type: "file"` body; in command text use `{{KAI_ASSETS}}/x.png`. The
+manifest's `logo: "assets/logo.svg"` shows in the import dialog.
+
+A reference never leaves `assets/` (no `..`, no absolute path, no link out):
+`kai validate` reports it and the request is refused. A missing icon falls back
+to the default. Icons are limited to 512 KB. When you edit an item of a project
+folder, the icon picker has a **Project assets** tab and offers to copy an
+outside image there.
+
+If the folder has its own `README.md`, it is the documentation of the project
+folder; otherwise the repository's.
+
 ## Variables
 
 | Variable | Value |

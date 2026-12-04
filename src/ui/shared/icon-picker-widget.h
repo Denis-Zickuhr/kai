@@ -23,6 +23,9 @@ public:
     QString selectedIconName() const;
     void setSelectedIconName(const QString &iconName);
 
+    // Pasta de projeto (.kai) do item que está sendo editado: liga "Assets do projeto" no seletor.
+    void setBundleDir(const QString &bundleDir);
+
     // Resolve um nome do pool ou um path com prefixo "file:" para QIcon. Nulo se não reconhecido (vazio = "sem ícone").
     static QIcon iconForName(const QString &iconName);
 
@@ -43,6 +46,7 @@ private:
     QToolButton *m_iconButton = nullptr;
     QLabel *m_nameLabel = nullptr;
     QString m_selectedIconName;
+    QString m_bundleDir;
 };
 
 } // namespace kai::ui

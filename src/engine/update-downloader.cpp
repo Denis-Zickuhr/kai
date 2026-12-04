@@ -7,6 +7,8 @@
 #include <QTimer>
 
 #include "engine/http-runner.h"
+#include "engine/store-signature.h"
+#include "engine/update-signing-key.h"
 #include "utils/logger.h"
 
 namespace kai::engine {
@@ -21,6 +23,9 @@ constexpr qint64 kMaxAssetBytes = 512LL * 1024 * 1024;
 UpdateDownloader::UpdateDownloader(const Options &options, QObject *parent)
     : QObject(parent), m_options(options), m_nam(new QNetworkAccessManager(this))
 {
+    if (m_options.publicKey.isEmpty()) {
+        m_options.publicKey = store_signature::fromBase64(QLatin1String(kUpdateSigningPublicKey));
+    }
 }
 
 UpdateDownloader::~UpdateDownloader()
@@ -108,19 +113,36 @@ void UpdateDownloader::prepare(const core::ReleaseInfo &release, const core::Upd
         fail(QStringLiteral("no_checksums"));
         return;
     }
+    const auto signature = core::findAsset(release, QStringLiteral("SHA256SUMS.sig"));
+    if (!signature) {
+        fail(QStringLiteral("no_signature"));
+        return;
+    }
+    const QUrl signatureUrl = signature->url;
+    getSmall(sums->url, [this, signatureUrl](const QByteArray &list) {
+        getSmall(signatureUrl, [this, list](const QByteArray &sig) {
+            if (!store_signature::verify(list, sig, m_options.publicKey)) {
+                fail(QStringLiteral("bad_signature"));
+                return;
+            }
+            m_expected = core::parseSha256Sums(list).value(m_asset.name);
+            if (m_expected.isEmpty()) {
+                fail(QStringLiteral("no_checksums"));
+                return;
+            }
+            emit ready();
+        });
+    });
+}
+
+void UpdateDownloader::getSmall(const QUrl &url, const std::function<void(const QByteArray &)> &done)
+{
     const auto limit = [this](QNetworkReply *reply) {
         connect(reply, &QNetworkReply::downloadProgress, this, [reply](qint64 received, qint64) {
             if (received > kMaxChecksumBytes) reply->abort();
         });
     };
-    get(sums->url, 5, limit, [this](QNetworkReply *reply) {
-        m_expected = core::parseSha256Sums(reply->readAll()).value(m_asset.name);
-        if (m_expected.isEmpty()) {
-            fail(QStringLiteral("no_checksums"));
-            return;
-        }
-        emit ready();
-    });
+    get(url, 5, limit, [done](QNetworkReply *reply) { done(reply->readAll()); });
 }
 
 void UpdateDownloader::download(const QString &directory)

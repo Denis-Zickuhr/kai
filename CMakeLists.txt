@@ -301,6 +301,7 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/store-signature.cpp
     src/engine/update-checker.h
     src/engine/update-checker.cpp
+    src/engine/update-signing-key.h
     src/engine/update-downloader.h
     src/engine/update-downloader.cpp
     src/engine/update-applier.h

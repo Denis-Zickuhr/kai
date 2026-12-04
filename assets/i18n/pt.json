@@ -2851,5 +2851,7 @@
   "updates.install.error.checksum_mismatch": "O arquivo não confere com a soma",
   "updates.install.error.too_large": "O arquivo é maior que o anunciado",
   "updates.install.error.disk": "Não foi possível gravar o arquivo",
-  "updates.install.error.start": "Não foi possível abrir, abra manualmente"
+  "updates.install.error.start": "Não foi possível abrir, abra manualmente",
+  "updates.install.error.no_signature": "Esta release não está assinada; use a página da release se confiar",
+  "updates.install.error.bad_signature": "Assinatura inválida; use a página da release se confiar"
 }

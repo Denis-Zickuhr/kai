@@ -193,9 +193,14 @@ jobs:
         with:
           name: signed-installer
           path: out
+      - name: Checksums
+        run: (cd out && sha256sum * > SHA256SUMS)
+      - name: Sign SHA256SUMS
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: bash packaging/sign-checksums.sh out/SHA256SUMS
       - name: Publish
         run: |
-          (cd out && sha256sum * > SHA256SUMS)
           NOTE="Stable release."
           [[ "${{ vars.SIGNPATH_ENABLED }}" == "true" ]] || NOTE="Stable release (not yet code-signed)."
           gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "Kai $VERSION" --notes "$NOTE"

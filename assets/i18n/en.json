@@ -2851,5 +2851,7 @@
   "updates.install.error.checksum_mismatch": "The file does not match its checksum",
   "updates.install.error.too_large": "The file is larger than announced",
   "updates.install.error.disk": "Could not write the file",
-  "updates.install.error.start": "Could not start it, open it by hand"
+  "updates.install.error.start": "Could not start it, open it by hand",
+  "updates.install.error.no_signature": "This release is not signed, use the release page if you trust it",
+  "updates.install.error.bad_signature": "Invalid signature, use the release page if you trust it"
 }

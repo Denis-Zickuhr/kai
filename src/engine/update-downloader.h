@@ -16,8 +16,9 @@ class QNetworkReply;
 
 namespace kai::engine {
 
-// Baixa o arquivo de uma release e só o entrega se conferir com o SHA256SUMS dela. Assíncrono: prepare() traz a lista
-// de somas, download() grava o arquivo em pedaços (nada inteiro na memória).
+// Baixa o arquivo de uma release e só o entrega se o SHA256SUMS dela estiver ASSINADO com a chave do dono
+// (SHA256SUMS.sig, ed25519) e o arquivo conferir com a soma. Assíncrono: prepare() traz e verifica a lista, download()
+// grava o arquivo em pedaços (nada inteiro na memória).
 class UpdateDownloader : public QObject {
     Q_OBJECT
 
@@ -25,6 +26,7 @@ public:
     struct Options {
         std::function<bool(const QUrl &)> allowUrl;
         QString userAgent;
+        QByteArray publicKey; // 32 bytes; vazio = a chave embutida no Kai
         int timeoutMs = 30000; // sem receber nada por este tempo
     };
 
@@ -41,7 +43,7 @@ signals:
     void ready();
     void progress(qint64 received, qint64 total);
     void finished(const QString &path);
-    // "insecure", "network", "no_checksums", "checksum_mismatch", "too_large" ou "disk"
+    // "insecure", "network", "no_checksums", "no_signature", "bad_signature", "checksum_mismatch", "too_large" ou "disk"
     void failed(const QString &code);
 
 private:
@@ -50,6 +52,8 @@ private:
     void get(const QUrl &url, int redirectsLeft, const ReplyHandler &started, const ReplyHandler &done);
     void fail(const QString &code);
     void abortReply();
+    // GET de um arquivo pequeno (limitado), entregue inteiro.
+    void getSmall(const QUrl &url, const std::function<void(const QByteArray &)> &done);
 
     Options m_options;
     QNetworkAccessManager *m_nam = nullptr;

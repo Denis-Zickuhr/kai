@@ -34,6 +34,7 @@ public:
         QString appImagePath; // $APPIMAGE, só com InstallKind::AppImage
         QString downloadRoot; // <AppData>/updates
         QString fallbackDir;  // Downloads
+        QByteArray publicKey; // vazio = a chave embutida
         // Efeitos fora do diálogo (os testes trocam). Vazios = os reais.
         std::function<bool(const QString &)> startInstaller;
         std::function<bool(const QString &)> restart;

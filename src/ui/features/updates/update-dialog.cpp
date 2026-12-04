@@ -120,6 +120,7 @@ UpdateDialog::UpdateDialog(const Context &context, QWidget *parent) : QDialog(pa
     engine::UpdateDownloader::Options download;
     download.allowUrl = m_context.checker.allowUrl;
     download.userAgent = m_context.checker.userAgent;
+    download.publicKey = m_context.publicKey;
     m_downloader = new engine::UpdateDownloader(download, this);
     connect(m_downloader, &engine::UpdateDownloader::ready, this, [this]() {
         m_installButton->show();
@@ -282,7 +283,8 @@ void UpdateDialog::showInstallError(const QString &code)
     m_installButton->hide();
     m_continueButton->hide();
     m_skipButton->show();
-    // Chaves: updates.install.error.insecure|network|no_checksums|checksum_mismatch|too_large|disk|start
+    // Chaves: updates.install.error.insecure|network|no_checksums|no_signature|bad_signature|checksum_mismatch|too_large|
+    // disk|start
     setDetail(utils::tr(QStringLiteral("updates.install.error.") + code));
 }
 

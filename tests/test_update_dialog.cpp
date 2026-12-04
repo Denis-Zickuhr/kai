@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QTextBrowser>
 
+#include "engine/store-signature.h"
 #include "fake-update-server.h"
 #include "ui/features/updates/update-dialog.h"
 #include "utils/translation-manager.h"
@@ -41,18 +42,23 @@ private slots:
     void installerFlowNeedsTwoClicks()
     {
         const QByteArray payload(4096, 'x');
-        FakeUpdateServer sums, file, server;
-        sums.response = FakeUpdateServer::reply("200 OK",
-            QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex() + "  kai-2.0.0-setup.exe\n");
+        FakeUpdateServer sums, file, server, signature;
+        const QByteArray list =
+            QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex() + "  kai-2.0.0-setup.exe\n";
+        const auto key = engine::store_signature::generateKeyPair();
+        sums.response = FakeUpdateServer::reply("200 OK", list);
+        signature.response = FakeUpdateServer::reply("200 OK", engine::store_signature::sign(list, key.secretKey));
         file.response = FakeUpdateServer::reply("200 OK", payload);
         server.response = FakeUpdateServer::reply("200 OK",
             "[{\"tag_name\":\"v2.0.0\",\"assets\":["
             "{\"name\":\"SHA256SUMS\",\"browser_download_url\":\"" + sums.url().toEncoded() + "\"},"
+            "{\"name\":\"SHA256SUMS.sig\",\"browser_download_url\":\"" + signature.url().toEncoded() + "\"},"
             "{\"name\":\"kai-2.0.0-setup.exe\",\"size\":4096,\"browser_download_url\":\"" + file.url().toEncoded()
             + "\"}]}]");
         auto c = context(server, QStringLiteral("1.0.0"));
         c.installKind = core::InstallKind::WindowsInstaller;
         c.downloadRoot = m_dir.filePath(QStringLiteral("updates"));
+        c.publicKey = key.publicKey;
         QString started;
         c.startInstaller = [&started](const QString &path) {
             started = path;

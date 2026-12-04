@@ -583,6 +583,10 @@ struct Collection {
 
     bool hidden = false;
 
+    // true (padrão): dado pessoal, só neste Kai. false ("Faz parte do projeto"): vai para `collections/` de uma pasta
+    // de projeto (.kai); campos secretos saem vazios.
+    bool local = true;
+
     // Schema default (Key, Value) para coleções criadas sem schema explícito.
     static QVector<CollectionField> defaultSchema();
 

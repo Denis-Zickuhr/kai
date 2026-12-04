@@ -115,12 +115,18 @@ public:
     // plan.folderId pelo conteúdo do arquivo (a pasta em si fica). Em memória,
     // rápido: quem chama persiste e recarrega a árvore. Registra o sync.
     // `unresolvedActions` (opcional): quantas ações por nome não acharam um comando único aqui.
+    // `projectCollections` (pasta de projeto): recebe as coleções do projeto lidas do disco; quem chama persiste.
     bool applyFileToKai(const SyncPlan &plan, core::CommandsData &data, const QVector<core::Collection> &collections = {},
-                        int *unresolvedActions = nullptr);
+                        int *unresolvedActions = nullptr, QVector<core::Collection> *projectCollections = nullptr);
 
     // A parte pura de applyFileToKai (sem registrar o sync): o que `data` vira ao carregar o arquivo do plano.
     static bool mergeFileIntoData(const SyncPlan &plan, core::CommandsData &data,
                                   const QVector<core::Collection> &collections = {}, int *unresolvedActions = nullptr);
+
+    // Só pasta de projeto: troca, em `collections`, as coleções do projeto sob a pasta pelas do arquivo, mantendo ids,
+    // favoritos e valores secretos locais, e acerta as referências dos parâmetros em `after`.
+    static void mergeFileCollections(const SyncPlan &plan, const core::CommandsData &before, core::CommandsData &after,
+                                     QVector<core::Collection> &collections);
 
     // Cálculo síncrono, sem estado do manager — o que roda no worker; público
     // pra teste.

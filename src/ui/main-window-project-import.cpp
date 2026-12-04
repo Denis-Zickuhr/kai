@@ -414,7 +414,10 @@ void MainWindow::handleProjectSyncPlan(const engine::SyncPlan &plan)
         [&plan](const core::Folder &f) { return f.id == plan.folderId; });
     int unresolvedActions = 0;
     m_commandsData.notes = m_notes;
-    if (!folderStillExists || !m_projectSync->applyFileToKai(plan, m_commandsData, m_collections, &unresolvedActions)) {
+    const bool bundle = !plan.bundleDir.isEmpty();
+    if (!folderStillExists
+        || !m_projectSync->applyFileToKai(plan, m_commandsData, m_collections, &unresolvedActions,
+                                          bundle ? &m_collections : nullptr)) {
         QMessageBox::warning(this, title, utils::tr(QStringLiteral("project_sync.error.folder_not_found")));
         finishProjectSync(plan.folderId);
         return;
@@ -423,6 +426,9 @@ void MainWindow::handleProjectSyncPlan(const engine::SyncPlan &plan)
     // As notas sincronizáveis vieram do arquivo; as locais ficam como estavam.
     m_notes = m_commandsData.notes;
     m_configManager.saveNotes(m_notes);
+    if (bundle) {
+        persistCollections();
+    }
     reloadCommandTree();
     refreshDocNotes();
     if (saved) {

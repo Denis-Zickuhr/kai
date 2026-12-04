@@ -6,6 +6,7 @@
 
 #include "core/models.h"
 
+class QCheckBox;
 class QLineEdit;
 class QTableWidget;
 class QToolButton;
@@ -95,6 +96,7 @@ private:
     QVector<core::Folder> m_folders;
 
     QLineEdit *m_nameField = nullptr;
+    QCheckBox *m_projectField = nullptr;
     FolderPickerWidget *m_folderCombo = nullptr;
     QSpinBox *m_orderField = nullptr;
     IconPickerWidget *m_iconPicker = nullptr;

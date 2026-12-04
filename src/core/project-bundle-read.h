@@ -28,6 +28,10 @@ struct BundleReadResult {
     // Arquivos irmãos (command_file / body_file), por "pasta\x1fnome" do comando: caminho relativo à pasta de projeto.
     QHash<QString, QString> commandFileSiblings;
     QHash<QString, QString> bodyFileSiblings;
+    // collections/ e notes/, por "pasta\x1fnome": o arquivo do item (.yml/.csv da coleção, arquivo da nota) e o CSV.
+    QHash<QString, QString> collectionFiles;
+    QHash<QString, QString> collectionCsvFiles;
+    QHash<QString, QString> noteFiles;
 
     QString errorText() const; // "arquivo: mensagem", uma por linha
 };

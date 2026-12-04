@@ -1,3 +1,4 @@
+#include "core/collection-csv.h"
 #include "ui/features/collections/collection-editor-dialog.h"
 #include "ui/shared/table-utils.h"
 #include "ui/shared/row-edit-dialog.h"
@@ -223,6 +224,14 @@ void CollectionEditorDialog::buildGeneralTab()
     m_orderField->setToolTip(utils::tr(QStringLiteral("collection.field.order.tip")));
     m_orderField->setValue(m_collection.order);
     grid->addWidget(wrapWithLabel(identityCard, fieldLabelText(QStringLiteral("collection.field.order")), m_orderField), 1, 1);
+    // Pasta de projeto (.kai): só as coleções marcadas vão para o projeto; o padrão é pessoal.
+    m_projectField = new QCheckBox(utils::tr(QStringLiteral("collection.field.part_of_project")), identityCard);
+    m_projectField->setObjectName(QStringLiteral("collectionPartOfProject"));
+    m_projectField->setProperty("kaiRole", QStringLiteral("switch"));
+    m_projectField->setChecked(!m_collection.local);
+    m_projectField->setToolTip(utils::tr(QStringLiteral("collection.field.part_of_project.tip")));
+    m_projectField->setStyleSheet(QStringLiteral("QCheckBox { background: transparent; }"));
+    grid->addWidget(m_projectField, 2, 0, 1, 2);
     layout->addWidget(identityCard);
 
     auto *fieldsCard = makeSurfaceCard(this);
@@ -496,6 +505,7 @@ void CollectionEditorDialog::syncModelFromUi()
     }
     m_collection.folderId = m_folderCombo->selectedFolderId();
     m_collection.order = m_orderField->value();
+    m_collection.local = !m_projectField->isChecked();
     const QString icon = m_iconPicker->selectedIconName();
     if (icon != m_initialIcon) {
         m_collection.icon = icon;
@@ -508,6 +518,7 @@ void CollectionEditorDialog::applyModelToUi()
         m_collection.schema = core::Collection::defaultSchema();
     }
     m_nameField->setText(m_collection.name);
+    m_projectField->setChecked(!m_collection.local);
     m_folderCombo->setSelectedFolderId(m_collection.folderId);
     m_orderField->setValue(m_collection.order);
     m_initialIcon = m_collection.icon.isEmpty() ? QStringLiteral("database") : m_collection.icon;
@@ -1249,9 +1260,8 @@ QVector<core::CollectionEntry> CollectionEditorDialog::parseImportText(
 
     // Linhas delimitadas por tab (colar de planilha) ou vírgula. A primeira linha é cabeçalho se alguma célula casa com o
     // nome ou o rótulo de um campo do schema; senão mapeia as colunas aos campos do schema, na ordem.
-    const QStringList lines = text.split(QRegularExpression(QStringLiteral("\r?\n")));
     QChar delimiter = QLatin1Char(',');
-    for (const QString &line : lines) {
+    for (const QString &line : text.split(QLatin1Char('\n'))) {
         if (!line.trimmed().isEmpty()) {
             if (line.contains(QLatin1Char('\t'))) {
                 delimiter = QLatin1Char('\t');
@@ -1270,11 +1280,7 @@ QVector<core::CollectionEntry> CollectionEditorDialog::parseImportText(
     };
     QStringList headerCols;
     bool firstLine = true;
-    for (const QString &line : lines) {
-        if (line.trimmed().isEmpty()) {
-            continue;
-        }
-        const QStringList cols = line.split(delimiter);
+    for (const QStringList &cols : core::parseDelimited(text, delimiter)) {
         if (firstLine) {
             firstLine = false;
             bool looksLikeHeader = false;

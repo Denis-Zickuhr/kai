@@ -1,3 +1,5 @@
+#include "core/models.h"
+#include "core/collection-csv.h"
 #include "core/project-bundle-read.h"
 
 #include <QDir>
@@ -37,11 +39,19 @@ private:
     // Lê o arquivo irmão de `command_file`/`body_file`, relativo ao .yml; só dentro da pasta de projeto.
     bool readSibling(const QString &yml, const QString &declared, QString &relative, QString &content);
     void scan(const QString &relativeDir, const QString &folderPath, int depth);
+    void scanCollections(const QString &relativeDir, const QString &folderPath, int depth);
+    void scanNotes(const QString &relativeDir, const QString &folderPath, int depth);
+    bool readText(const QString &relative, QString &content);
+    // Lê o CSV das entries de uma coleção; `schema` vazio é inferido do cabeçalho (key, value, text...).
+    bool readCsv(const QString &relative, QJsonObject &collection);
+    QStringList subDirectories(const QString &relativeDir) const;
 
     QDir m_bundle;
     BundleReadResult m_result;
     QJsonArray m_commands;
     QJsonArray m_folders;
+    QJsonArray m_collections;
+    QJsonArray m_notes;
     QHash<QString, QString> m_commandFileByKey; // "pasta\x1fnome" -> arquivo
     QSet<QString> m_manifestFolders;
 };
@@ -195,6 +205,162 @@ void BundleReader::scan(const QString &relativeDir, const QString &folderPath, i
     }
 }
 
+QStringList BundleReader::subDirectories(const QString &relativeDir) const
+{
+    QStringList out;
+    const QFileInfoList dirs = QDir(m_bundle.absoluteFilePath(relativeDir))
+                                   .entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                                                  QDir::Name | QDir::IgnoreCase);
+    for (const QFileInfo &child : dirs) {
+        if (!child.fileName().startsWith(QLatin1Char('.'))) out << child.fileName();
+    }
+    return out;
+}
+
+bool BundleReader::readText(const QString &relative, QString &content)
+{
+    QFile file(m_bundle.absoluteFilePath(relative));
+    if (file.size() > kMaxYamlBytes || !file.open(QIODevice::ReadOnly)) {
+        problem(relative, QStringLiteral("project_bundle.error.unreadable"));
+        return false;
+    }
+    content = QString::fromUtf8(file.readAll());
+    content.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    if (!m_result.files.contains(relative)) m_result.files << relative;
+    return true;
+}
+
+bool BundleReader::readCsv(const QString &relative, QJsonObject &collection)
+{
+    QString text;
+    if (!readText(relative, text)) return false;
+    if (text.startsWith(QChar(0xFEFF))) text.remove(0, 1);
+    QVector<QStringList> rows = parseDelimited(text, QLatin1Char(','));
+    const QStringList header = rows.isEmpty() ? QStringList() : rows.takeFirst();
+    QJsonArray schema = collection.value(QStringLiteral("schema")).toArray();
+    if (schema.isEmpty()) {
+        for (int i = 0; i < header.size(); ++i) {
+            const QString type = i == 0 ? QStringLiteral("key") : i == 1 ? QStringLiteral("value") : QStringLiteral("text");
+            schema.append(QJsonObject{{QStringLiteral("name"), header.at(i).trimmed()}, {QStringLiteral("type"), type}});
+        }
+        collection.insert(QStringLiteral("schema"), schema);
+    }
+    QStringList names;
+    for (const QString &column : header) {
+        QString name = column.trimmed();
+        for (const QJsonValue &field : std::as_const(schema)) {
+            const QJsonObject f = field.toObject();
+            if (name.compare(f.value(QStringLiteral("label")).toString(), Qt::CaseInsensitive) == 0) {
+                name = f.value(QStringLiteral("name")).toString();
+            }
+        }
+        names << name;
+    }
+    QJsonArray entries;
+    for (const QStringList &row : std::as_const(rows)) {
+        QJsonObject values;
+        for (int i = 0; i < row.size() && i < names.size(); ++i) {
+            if (!row.at(i).isEmpty()) values.insert(names.at(i), row.at(i));
+        }
+        entries.append(QJsonObject{{QStringLiteral("values"), values}});
+    }
+    collection.insert(QStringLiteral("entries"), entries);
+    return true;
+}
+
+void BundleReader::scanCollections(const QString &relativeDir, const QString &folderPath, int depth)
+{
+    const QDir dir(m_bundle.absoluteFilePath(relativeDir));
+    const QFileInfoList files = dir.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name | QDir::IgnoreCase);
+    QSet<QString> usedCsv;
+    const auto add = [this, &folderPath](QJsonObject collection, const QString &file, const QString &csv) {
+        collection.insert(QStringLiteral("local"), false);
+        if (!folderPath.isEmpty()) collection.insert(QStringLiteral("folder"), folderPath);
+        const QString key = folderPath + QChar(0x1f) + collection.value(QStringLiteral("name")).toString();
+        if (m_result.collectionFiles.contains(key)) {
+            problem(file, QStringLiteral("project_bundle.error.duplicate_command"),
+                    collection.value(QStringLiteral("name")).toString());
+            return;
+        }
+        m_result.collectionFiles.insert(key, file);
+        if (!csv.isEmpty()) m_result.collectionCsvFiles.insert(key, csv);
+        m_collections.append(collection);
+    };
+    for (const QFileInfo &info : files) {
+        if (!info.fileName().endsWith(QLatin1String(".yml"), Qt::CaseInsensitive)) continue;
+        const QString relative = relativeDir + QLatin1Char('/') + info.fileName();
+        QJsonObject collection;
+        if (!readYaml(relative, collection)) continue;
+        if (!collection.contains(QStringLiteral("name"))) {
+            collection.insert(QStringLiteral("name"), info.completeBaseName());
+        }
+        QString csv = collection.take(QStringLiteral("entries_file")).toString();
+        if (!csv.isEmpty()) {
+            const QString sibling = QDir::cleanPath(relativeDir + QLatin1Char('/') + csv);
+            if (!sibling.startsWith(QStringLiteral("collections/")) || QFileInfo(m_bundle.absoluteFilePath(sibling)).isSymLink()) {
+                problem(relative, QStringLiteral("project_bundle.error.sibling_outside"), csv);
+                continue;
+            }
+            if (!readCsv(sibling, collection)) continue;
+            usedCsv.insert(sibling);
+            csv = sibling;
+        }
+        add(collection, relative, csv);
+    }
+    for (const QFileInfo &info : files) {
+        const QString relative = relativeDir + QLatin1Char('/') + info.fileName();
+        if (!info.fileName().endsWith(QLatin1String(".csv"), Qt::CaseInsensitive) || usedCsv.contains(relative)) continue;
+        QJsonObject collection{{QStringLiteral("name"), info.completeBaseName()}};
+        if (readCsv(relative, collection)) add(collection, relative, relative);
+    }
+    if (depth >= kMaxDepth) return;
+    for (const QString &child : subDirectories(relativeDir)) {
+        scanCollections(relativeDir + QLatin1Char('/') + child,
+                        folderPath.isEmpty() ? child : folderPath + QLatin1Char('/') + child, depth + 1);
+    }
+}
+
+void BundleReader::scanNotes(const QString &relativeDir, const QString &folderPath, int depth)
+{
+    const QDir dir(m_bundle.absoluteFilePath(relativeDir));
+    QJsonObject meta; // _notes.yml: {"nome.md": {icon, order, hidden}}
+    const QString metaFile = relativeDir + QStringLiteral("/_notes.yml");
+    if (QFileInfo::exists(m_bundle.absoluteFilePath(metaFile))) readYaml(metaFile, meta);
+    static const QStringList extensions{QStringLiteral("md"), QStringLiteral("txt"), QStringLiteral("json"),
+                                        QStringLiteral("yml"), QStringLiteral("xml")};
+    const QFileInfoList files = dir.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name | QDir::IgnoreCase);
+    for (const QFileInfo &info : files) {
+        if (info.fileName() == QLatin1String("_notes.yml") || info.fileName().startsWith(QLatin1Char('.'))
+            || !extensions.contains(info.suffix().toLower())) {
+            continue;
+        }
+        const QString relative = relativeDir + QLatin1Char('/') + info.fileName();
+        QString content;
+        if (!readText(relative, content)) continue;
+        QJsonObject note{{QStringLiteral("name"), info.completeBaseName()},
+                         {QStringLiteral("type"), Note::typeForExtension(info.suffix().toLower())},
+                         {QStringLiteral("content"), content},
+                         {QStringLiteral("local"), false}};
+        const QJsonObject extra = meta.value(info.fileName()).toObject();
+        for (const char *key : {"icon", "order", "hidden"}) {
+            if (extra.contains(QLatin1String(key))) note.insert(QLatin1String(key), extra.value(QLatin1String(key)));
+        }
+        if (!folderPath.isEmpty()) note.insert(QStringLiteral("folder"), folderPath);
+        const QString key = folderPath + QChar(0x1f) + info.completeBaseName();
+        if (m_result.noteFiles.contains(key)) {
+            problem(relative, QStringLiteral("project_bundle.error.duplicate_command"), info.completeBaseName());
+            continue;
+        }
+        m_result.noteFiles.insert(key, relative);
+        m_notes.append(note);
+    }
+    if (depth >= kMaxDepth) return;
+    for (const QString &child : subDirectories(relativeDir)) {
+        scanNotes(relativeDir + QLatin1Char('/') + child,
+                  folderPath.isEmpty() ? child : folderPath + QLatin1Char('/') + child, depth + 1);
+    }
+}
+
 BundleReadResult BundleReader::read()
 {
     const QString manifest = QStringLiteral("kai.yml");
@@ -213,6 +379,27 @@ BundleReadResult BundleReader::read()
     if (QFileInfo(m_bundle.absoluteFilePath(QStringLiteral("commands"))).isDir()
         && !QFileInfo(m_bundle.absoluteFilePath(QStringLiteral("commands"))).isSymLink()) {
         scan(QStringLiteral("commands"), QString(), 0);
+    }
+    // Coleções do manifesto também são do projeto.
+    for (const QJsonValue &value : root.value(QStringLiteral("collections")).toArray()) {
+        QJsonObject collection = value.toObject();
+        collection.insert(QStringLiteral("local"), false);
+        m_collections.append(collection);
+    }
+    for (const QJsonValue &value : root.value(QStringLiteral("notes")).toArray()) {
+        m_notes.append(value);
+    }
+    const auto realDir = [this](const char *name) {
+        const QFileInfo info(m_bundle.absoluteFilePath(QLatin1String(name)));
+        return info.isDir() && !info.isSymLink();
+    };
+    if (realDir("collections")) scanCollections(QStringLiteral("collections"), QString(), 0);
+    if (realDir("notes")) scanNotes(QStringLiteral("notes"), QString(), 0);
+    if (!m_collections.isEmpty()) {
+        root.insert(QStringLiteral("collections"), m_collections);
+    }
+    if (!m_notes.isEmpty()) {
+        root.insert(QStringLiteral("notes"), m_notes);
     }
     if (!m_commands.isEmpty()) {
         root.insert(QStringLiteral("commands"), m_commands);

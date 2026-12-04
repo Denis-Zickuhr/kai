@@ -28,6 +28,9 @@ compatible version, and shipping separate files makes that possible.
 To swap the Qt version used by an existing install, replace the
 corresponding files in Kai's install directory.
 
+On Linux Kai also links `libQt6DBus` (same license), used only to ask the
+desktop portal for screenshots on Wayland.
+
 No modifications were made to Qt's code.
 
 ---

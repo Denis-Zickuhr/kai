@@ -3017,5 +3017,7 @@
   "screenshot.stamp.search": "Search",
   "screenshot.pin.copy": "Copy",
   "screenshot.pin.save": "Save as…",
-  "screenshot.pin.close": "Close"
+  "screenshot.pin.close": "Close",
+  "help.topic.screenshot.title": "Screenshot",
+  "help.topic.screenshot.keywords": "screenshot capture print screen annotate pin region wayland"
 }

@@ -3017,5 +3017,7 @@
   "screenshot.stamp.search": "Buscar",
   "screenshot.pin.copy": "Copiar",
   "screenshot.pin.save": "Salvar como…",
-  "screenshot.pin.close": "Fechar"
+  "screenshot.pin.close": "Fechar",
+  "help.topic.screenshot.title": "Captura de tela",
+  "help.topic.screenshot.keywords": "print captura tela anotar fixar região wayland screenshot"
 }

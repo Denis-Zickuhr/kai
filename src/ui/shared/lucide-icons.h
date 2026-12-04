@@ -2,7 +2,10 @@
 
 #include <QColor>
 #include <QIcon>
+#include <QRectF>
 #include <QString>
+
+class QPainter;
 
 namespace kai::ui {
 
@@ -16,6 +19,9 @@ public:
 
     // true se `name` corresponde a um SVG embarcado no resource.
     static bool has(const QString &name);
+
+    // Pinta o SVG vetorial na cor pedida dentro de `target` (qualquer escala). Sem cache: usável num worker.
+    static bool paint(QPainter &painter, const QString &name, const QColor &color, const QRectF &target);
 };
 
 } // namespace kai::ui

@@ -20,6 +20,9 @@ public:
     int screenIndex() const { return m_index; }
     // Mostra cobrindo a tela e pega o teclado.
     void present(bool takeKeyboard);
+    // Solta/retoma o teclado enquanto um popup ou diálogo precisa digitar.
+    void releaseForPopup(QWidget *popup);
+    void openStampPicker();
     // Mensagem curta no rodapé (ex.: erro ao salvar).
     void setMessage(const QString &message);
 

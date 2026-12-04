@@ -130,6 +130,8 @@ void MainWindow::recordScreenshot(const ScreenshotOutcome &outcome)
     core::ScreenshotRecord record;
     record.path = outcome.path;
     record.when = QDateTime::currentDateTimeUtc();
+    record.size = outcome.size;
+    record.mode = outcome.mode;
     const QString file = core::screenshotHistoryPath(m_configManager.configDirPath());
     const int limit = settings.historySize;
     QThread *worker = QThread::create([file, record, limit]() { core::addScreenshotRecord(file, record, limit); });

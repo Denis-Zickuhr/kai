@@ -3,6 +3,8 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
+#include <QPointer>
 #include <QString>
 
 #include <functional>
@@ -16,6 +18,7 @@ class QWidget;
 
 namespace kai::ui {
 
+class PinWindow;
 class CaptureOverlay;
 class CaptureSession;
 enum class CaptureAction;
@@ -43,6 +46,8 @@ struct ScreenshotOutcome {
     QString path;    // arquivo salvo
     QString rawPath; // com `raw`: temporário que o CLI lê e apaga
     QString message; // já traduzida, para o terminal ou a notificação
+    QSize size{};    // do que foi salvo (histórico)
+    QString mode{};  // "current" | "all"
 
     QJsonObject toJson() const;
 };
@@ -74,6 +79,8 @@ public:
     bool isBusy() const { return m_busy; }
     // Os overlays abertos (captura interativa), para os testes.
     QList<CaptureOverlay *> overlays() const;
+    // As capturas fixadas na tela (vivem até serem fechadas ou o Kai sair).
+    QList<PinWindow *> pins() const;
     CaptureSession *session() const;
     // Os testes injetam telas falsas.
     void setBackendFactory(const std::function<std::unique_ptr<engine::CaptureBackend>(QString *)> &factory);
@@ -91,6 +98,8 @@ private:
     bool ensureSaveDir(core::ScreenshotSettings &settings);
     void loadState();
     void saveState();
+    void pin(const QImage &image, double scale, const QPoint &position);
+    QString captureMode() const;
     QString targetScreenName() const;
     void finish(const ScreenshotOutcome &outcome);
     void fail(ScreenshotOutcome::Code code, const QString &messageKey);
@@ -104,6 +113,7 @@ private:
     std::unique_ptr<CaptureSession> m_session;
     std::vector<std::unique_ptr<CaptureOverlay>> m_overlays;
     bool m_exporting = false;
+    QList<QPointer<PinWindow>> m_pins;
 };
 
 } // namespace kai::ui

@@ -10,7 +10,7 @@
 namespace kai::engine {
 
 enum class AnnotationTool {
-    Select, Pencil, Line, Arrow, Rect, FilledRect, Ellipse, Marker, Text, Counter, Pixelate, Blur, Invert, Picker
+    Select, Pencil, Line, Arrow, Rect, FilledRect, Ellipse, Marker, Text, Counter, Pixelate, Blur, Invert, Stamp, Picker
 };
 
 // Um item desenhado sobre a captura, em coordenadas do canvas. Formas usam o primeiro e o último ponto.
@@ -20,7 +20,7 @@ struct Annotation {
     QColor color;
     int thickness = 3;
     double opacity = 1.0;
-    QString text;
+    QString text; // também o nome do carimbo
 
     QRectF bounds() const; // dos dois pontos extremos (formas e efeitos)
 };

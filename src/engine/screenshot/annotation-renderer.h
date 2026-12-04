@@ -15,6 +15,10 @@ using CanvasSampler = std::function<QImage(const QRect &canvasRect)>;
 
 // Pinta as anotações num painter em coordenadas do canvas: o mesmo código na tela e no arquivo. Os contadores são
 // numerados pela ordem (desfazer renumera).
-void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, const CanvasSampler &sample);
+// Pinta um carimbo (os ícones vivem na interface, por isso vêm de fora).
+using StampPainter = std::function<void(QPainter &, const QString &name, const QColor &, const QRectF &)>;
+
+void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, const CanvasSampler &sample,
+                       const StampPainter &stamp = {});
 
 } // namespace kai::engine

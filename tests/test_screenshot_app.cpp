@@ -16,6 +16,8 @@
 #include "engine/screenshot/fake-capture-backend.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
+#include "ui/features/screenshot/pin-window.h"
+#include "ui/features/screenshot/stamps.h"
 #include "ui/features/screenshot/screenshot-controller.h"
 #include "ui/features/settings/tabs/screenshot-tab.h"
 #include "ui/main-window.h"
@@ -355,6 +357,76 @@ private slots:
         QTest::keyClick(second, Qt::Key_Return);
         QTRY_VERIFY(outcome.has_value());
         QCOMPARE(QImage(outcome->path).size(), QSize(200, 150)); // a tela escolhida, não a primeira
+    }
+
+    // Carimbo por clique, fixar na tela e última seleção lembrada.
+    void stampsPinsAndTheRememberedSelection()
+    {
+        QTemporaryDir dir;
+        core::ScreenshotSettings settings;
+        settings.saveDir = dir.path();
+        settings.rememberSelection = true;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        host.configDir = dir.filePath(QStringLiteral("config"));
+        auto controller = std::make_unique<ui::ScreenshotController>(host);
+        controller->setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,400x300@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        const auto done = [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; };
+        controller->start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}), done);
+        QTRY_COMPARE(controller->overlays().size(), 1);
+        ui::CaptureOverlay *overlay = controller->overlays().first();
+        const auto drag = [overlay](QPoint from, QPoint to) {
+            QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, from);
+            QTest::mouseMove(overlay, to);
+            QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, to);
+        };
+        drag({10, 10}, {210, 160});
+        controller->session()->setTool(engine::AnnotationTool::Stamp);
+        drag({100, 80}, {100, 80});
+        QCOMPARE(controller->session()->document().items().size(), 1);
+        const engine::Annotation stamp = controller->session()->document().items().first();
+        QCOMPARE(stamp.text, QStringLiteral("check"));
+        QVERIFY(stamp.bounds().width() >= 32);
+        QCOMPARE(stamp.bounds().center(), QPointF(100, 80));
+        QTest::keyClick(overlay, Qt::Key_P, Qt::ControlModifier);
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(controller->pins().size(), 1);
+        QCOMPARE(controller->pins().first()->size(), QSize(200, 150));
+        QVERIFY(outcome->path.isEmpty()); // fixar não salva
+        QTest::keyClick(controller->pins().first(), Qt::Key_Escape);
+        QTRY_VERIFY(controller->pins().isEmpty());
+
+        outcome.reset();
+        controller = std::make_unique<ui::ScreenshotController>(host); // espera o estado ser gravado
+        controller->setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,400x300@1")));
+        });
+        controller->start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}), done);
+        QTRY_COMPARE(controller->overlays().size(), 1);
+        QCOMPARE(controller->session()->selection().rect(), QRect(10, 10, 200, 150));
+        QTest::keyClick(controller->overlays().first(), Qt::Key_Escape);
+        QTRY_VERIFY(outcome.has_value());
+    }
+
+    void theStampIsPaintedInTheChosenColor()
+    {
+        QImage image(64, 64, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        const engine::StampPainter paint = ui::makeStampPainter();
+        paint(painter, QStringLiteral("check"), Qt::green, QRectF(0, 0, 64, 64));
+        painter.end();
+        int painted = 0;
+        for (int y = 0; y < 64; ++y) {
+            for (int x = 0; x < 64; ++x) painted += image.pixelColor(x, y) == QColor(Qt::green);
+        }
+        QVERIFY(painted > 20);
+        QVERIFY(ui::stampNames().size() > 30);
     }
 
     void theTabReflectsItsDependencies()

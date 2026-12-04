@@ -105,6 +105,17 @@ QIcon LucideIcons::icon(const QString &name, const QColor &color, int size)
     return icon;
 }
 
+bool LucideIcons::paint(QPainter &painter, const QString &name, const QColor &color, const QRectF &target)
+{
+    ::ensureLucideResourcesInitialized();
+    const QByteArray svg = recoloredSvg(name, color);
+    if (svg.isEmpty()) return false;
+    QSvgRenderer renderer(svg);
+    if (!renderer.isValid()) return false;
+    renderer.render(&painter, target);
+    return true;
+}
+
 bool LucideIcons::has(const QString &name)
 {
     if (name.isEmpty()) {

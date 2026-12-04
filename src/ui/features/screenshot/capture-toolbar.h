@@ -23,6 +23,7 @@ public:
     void refresh(); // reflete ferramenta, cor e desfazer/refazer
     void toggleSidePanel();
     void showColorPopup();
+    void showStampPicker();
 
 private:
     QToolButton *button(const QString &icon, const QString &tipKey, const QString &objectName);
@@ -30,6 +31,7 @@ private:
     CaptureSession *m_session;
     QHash<int, QToolButton *> m_tools;
     QToolButton *m_color = nullptr;
+    QToolButton *m_stamp = nullptr;
     QToolButton *m_undo = nullptr;
     QToolButton *m_redo = nullptr;
     QWidget *m_panel = nullptr;

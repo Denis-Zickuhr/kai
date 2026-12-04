@@ -1,6 +1,7 @@
 #include "ui/features/screenshot/capture-toolbar.h"
 
 #include <QColorDialog>
+#include <QCursor>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -12,7 +13,9 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
+#include "ui/features/screenshot/stamp-picker-popup.h"
 #include "ui/shared/lucide-icons.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
@@ -101,6 +104,13 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
         });
         m_tools.insert(static_cast<int>(tool), b);
     }
+    m_stamp = button(QStringLiteral("stamp"), QStringLiteral("screenshot.tool.stamp"), QStringLiteral("captureTool_stamp"));
+    m_stamp->setCheckable(true);
+    connect(m_stamp, &QToolButton::clicked, this, [this]() {
+        m_session->setTool(Tool::Stamp);
+        showStampPicker();
+    });
+    m_tools.insert(static_cast<int>(Tool::Stamp), m_stamp);
     m_color = button(QString(), QStringLiteral("screenshot.tool.color"), QStringLiteral("captureColor"));
     connect(m_color, &QToolButton::clicked, this, &CaptureToolbar::showColorPopup);
     m_undo = button(QStringLiteral("undo-2"), QStringLiteral("screenshot.tool.undo"), QStringLiteral("captureUndo"));
@@ -111,6 +121,10 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
     connect(copy, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Copy); });
     auto *save = button(QStringLiteral("save"), QStringLiteral("screenshot.tool.save"), QStringLiteral("captureSave"));
     connect(save, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Save); });
+    auto *pin = button(QStringLiteral("pin"), QStringLiteral("screenshot.tool.pin"), QStringLiteral("capturePin"));
+    connect(pin, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Pin); });
+    auto *open = button(QStringLiteral("external-link"), QStringLiteral("screenshot.tool.open"), QStringLiteral("captureOpen"));
+    connect(open, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Open); });
     auto *close = button(QStringLiteral("x"), QStringLiteral("screenshot.tool.close"), QStringLiteral("captureClose"));
     connect(close, &QToolButton::clicked, this, [this]() { m_session->cancel(); });
     refresh();
@@ -172,6 +186,17 @@ void CaptureToolbar::toggleSidePanel()
     m_panel->raise();
 }
 
+void CaptureToolbar::showStampPicker()
+{
+    auto *popup = new StampPickerPopup(this);
+    connect(popup, &StampPickerPopup::picked, m_session, &CaptureSession::setStamp);
+    if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) overlay->releaseForPopup(popup);
+    const QPoint anchor = m_stamp->isVisible() ? mapToGlobal(QPoint(m_stamp->x(), -popup->height() - 4))
+                                               : QCursor::pos();
+    popup->move(anchor);
+    popup->show();
+}
+
 // Cores do tema, básicas e recentes; "Personalizada…" abre o seletor do sistema.
 void CaptureToolbar::showColorPopup()
 {
@@ -207,10 +232,15 @@ void CaptureToolbar::showColorPopup()
     custom->setText(utils::tr(QStringLiteral("screenshot.tool.custom_color")));
     connect(custom, &QToolButton::clicked, popup, [this, popup]() {
         popup->close();
-        const QColor chosen = QColorDialog::getColor(m_session->color(), window());
-        if (chosen.isValid()) m_session->setColor(chosen);
-        window()->activateWindow();
-        window()->setFocus();
+        // Sem bloquear, e acima do overlay (que no X11 passa por cima do gerenciador de janelas).
+        auto *dialog = new QColorDialog(m_session->color(), window());
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setOption(QColorDialog::DontUseNativeDialog);
+        dialog->setWindowFlags(dialog->windowFlags() | Qt::WindowStaysOnTopHint
+                               | (window()->windowFlags() & Qt::BypassWindowManagerHint));
+        connect(dialog, &QColorDialog::colorSelected, m_session, &CaptureSession::setColor);
+        if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) overlay->releaseForPopup(dialog);
+        dialog->open();
     });
     grid->addWidget(custom, 3, 0, 1, 8);
     popup->adjustSize();

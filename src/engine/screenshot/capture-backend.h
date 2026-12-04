@@ -22,6 +22,8 @@ struct CaptureResult {
     QVector<ScreenGrab> screens;
 
     core::VirtualDesktopLayout layout() const;
+    // Os pixels originais de uma região do canvas (buracos transparentes).
+    QImage region(const core::VirtualDesktopLayout &layout, const QRect &canvasRect) const;
 };
 
 // Congela telas. Assíncrono por contrato: o resultado sempre chega por sinal, depois do retorno de capture().

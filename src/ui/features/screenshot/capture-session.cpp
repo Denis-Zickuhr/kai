@@ -1,6 +1,10 @@
 #include "ui/features/screenshot/capture-session.h"
 
+#include "engine/screenshot/annotation-renderer.h"
+#include "utils/design-tokens.h"
+
 #include <QLineF>
+#include <QPainter>
 
 #include <limits>
 
@@ -9,8 +13,60 @@ namespace kai::ui {
 CaptureSession::CaptureSession(const engine::CaptureResult &capture, const core::ScreenshotSettings &settings,
                                QObject *parent)
     : QObject(parent), m_capture(capture), m_layout(capture.layout()), m_settings(settings),
-      m_selection(m_layout.canvas())
+      m_selection(m_layout.canvas()), m_thickness(settings.thickness)
 {
+    // A cor do tema é lida no início de cada captura.
+    m_color = settings.useThemeColor ? QColor(utils::tokens::accent()) : QColor(settings.color);
+    connect(&m_document, &engine::AnnotationDocument::changed, this, &CaptureSession::changed);
+}
+
+void CaptureSession::setTool(engine::AnnotationTool tool)
+{
+    commitDraft();
+    m_tool = tool;
+    emit changed();
+}
+
+void CaptureSession::setColor(const QColor &color)
+{
+    if (!color.isValid()) return;
+    m_color = color;
+    m_recent.removeAll(color.name());
+    m_recent.prepend(color.name());
+    while (m_recent.size() > 8) m_recent.removeLast();
+    if (m_draft) m_draft->color = color;
+    emit changed();
+}
+
+void CaptureSession::setThickness(int thickness)
+{
+    m_thickness = qBound(1, thickness, core::ScreenshotSettings::kMaxThickness);
+    if (m_draft) m_draft->thickness = m_thickness;
+    emit changed();
+}
+
+void CaptureSession::setOpacity(double opacity)
+{
+    m_opacity = qBound(0.1, opacity, 1.0);
+    if (m_draft) m_draft->opacity = m_opacity;
+    emit changed();
+}
+
+void CaptureSession::commitDraft()
+{
+    if (!m_draft) return;
+    const engine::Annotation item = *m_draft;
+    m_draft.reset();
+    const bool emptyText = item.tool == engine::AnnotationTool::Text && item.text.trimmed().isEmpty();
+    if (!emptyText) m_document.add(item);
+    emit changed();
+}
+
+void CaptureSession::paintAnnotations(QPainter &painter) const
+{
+    QVector<engine::Annotation> items = m_document.items();
+    if (m_draft) items << *m_draft;
+    engine::renderAnnotations(painter, items, [this](const QRect &r) { return m_capture.region(m_layout, r); });
 }
 
 void CaptureSession::setCursor(const QPoint &canvasPoint)

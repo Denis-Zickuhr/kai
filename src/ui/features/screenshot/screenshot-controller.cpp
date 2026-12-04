@@ -1,5 +1,10 @@
 #include "ui/features/screenshot/screenshot-controller.h"
 
+#include <QThread>
+#include <QSaveFile>
+#include <QPainter>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QCursor>
 #include <QDateTime>
 #include <QDir>
@@ -11,6 +16,7 @@
 #include <QTimer>
 
 #include "core/screenshot-filename.h"
+#include "engine/screenshot/annotation-renderer.h"
 #include "engine/screenshot/image-export-job.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
@@ -69,7 +75,10 @@ ScreenshotController::ScreenshotController(const Host &host, QObject *parent) : 
     m_factory = [](QString *key) { return engine::createCaptureBackend(engine::detectCurrentSession(), key); };
 }
 
-ScreenshotController::~ScreenshotController() = default;
+ScreenshotController::~ScreenshotController()
+{
+    for (QThread *worker : findChildren<QThread *>(QString(), Qt::FindDirectChildrenOnly)) worker->wait();
+}
 
 QList<CaptureOverlay *> ScreenshotController::overlays() const
 {
@@ -193,6 +202,7 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
     for (int i = 0; i < m_session->layout().count(); ++i) {
         m_overlays.push_back(std::make_unique<CaptureOverlay>(m_session.get(), i));
     }
+    loadState();
     // Um monitor desligado no meio da captura: cancela.
     connect(qApp, &QGuiApplication::screenRemoved, m_session.get(), &CaptureSession::cancel);
     showOverlays(QString());
@@ -217,6 +227,36 @@ void ScreenshotController::hideOverlays()
         overlay->releaseKeyboard();
         overlay->hide();
     }
+}
+
+// Estado lembrado entre capturas (<config>/screenshot-state.json): cores recentes, ferramenta, painel.
+void ScreenshotController::loadState()
+{
+    QFile file(m_host.configDir + QStringLiteral("/screenshot-state.json"));
+    if (m_host.configDir.isEmpty() || !file.open(QIODevice::ReadOnly)) return;
+    const QJsonObject state = QJsonDocument::fromJson(file.read(64 * 1024)).object();
+    QStringList recent;
+    for (const QJsonValue &v : state.value(QStringLiteral("recent_colors")).toArray()) recent << v.toString();
+    m_session->setRecentColors(recent);
+}
+
+void ScreenshotController::saveState()
+{
+    if (m_host.configDir.isEmpty() || !m_session) return;
+    const QString path = m_host.configDir + QStringLiteral("/screenshot-state.json");
+    const QByteArray data = QJsonDocument(QJsonObject{
+        {QStringLiteral("recent_colors"), QJsonArray::fromStringList(m_session->recentColors())}}).toJson();
+    QThread *worker = QThread::create([path, data]() {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QSaveFile file(path);
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(data);
+            file.commit();
+        }
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->setParent(this);
+    worker->start();
 }
 
 void ScreenshotController::closeOverlays()
@@ -256,6 +296,7 @@ bool ScreenshotController::ensureSaveDir(core::ScreenshotSettings &settings)
 void ScreenshotController::runAction(CaptureAction action)
 {
     if (!m_session || m_exporting) return;
+    m_session->commitDraft();
     core::ScreenshotSettings settings = m_host.settings();
     QString primary = settings.primaryAction;
     bool copy = m_request.clipboard;
@@ -312,6 +353,18 @@ void ScreenshotController::runAction(CaptureAction action)
             job.baseName = name;
         }
     }
+
+    // As anotações vão por cima, no worker (cópia dos dados: o painter só os lê).
+    const QVector<engine::Annotation> items = m_session->document().items();
+    if (!items.isEmpty()) {
+        const engine::CaptureResult capture = m_session->capture();
+        job.annotate = [items, capture](QPainter &painter, const QImage &) {
+            const core::VirtualDesktopLayout layout = capture.layout();
+            engine::renderAnnotations(painter, items,
+                                      [&](const QRect &r) { return capture.region(layout, r); });
+        };
+    }
+    saveState();
 
     hideOverlays();
     m_exporting = true;

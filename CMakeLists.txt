@@ -330,6 +330,10 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/store-installer.cpp
     src/engine/store-signature.h
     src/engine/store-signature.cpp
+    src/engine/screenshot/annotation-document.h
+    src/engine/screenshot/annotation-document.cpp
+    src/engine/screenshot/annotation-renderer.h
+    src/engine/screenshot/annotation-renderer.cpp
     src/engine/screenshot/session-detect.h
     src/engine/screenshot/session-detect.cpp
     src/engine/screenshot/capture-backend.h
@@ -813,6 +817,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/shared/global-hotkey-registry.cpp
     src/ui/features/screenshot/capture-session.h
     src/ui/features/screenshot/capture-session.cpp
+    src/ui/features/screenshot/capture-toolbar.h
+    src/ui/features/screenshot/capture-toolbar.cpp
     src/ui/features/screenshot/capture-overlay.h
     src/ui/features/screenshot/capture-overlay.cpp
     src/ui/features/screenshot/screenshot-controller.h

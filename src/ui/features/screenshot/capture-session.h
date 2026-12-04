@@ -1,11 +1,18 @@
 #pragma once
 
+#include <QColor>
 #include <QObject>
 #include <QPointF>
+#include <QStringList>
+
+#include <optional>
+
+class QPainter;
 
 #include "core/capture-selection.h"
 #include "core/screenshot-settings.h"
 #include "core/virtual-desktop-layout.h"
+#include "engine/screenshot/annotation-document.h"
 #include "engine/screenshot/capture-backend.h"
 
 namespace kai::ui {
@@ -30,6 +37,24 @@ public:
     // Ponto global (lógico) -> canvas, pela tela que o contém (ou a mais próxima).
     QPointF canvasFromGlobal(const QPointF &global) const;
 
+    // --- anotação ---
+    engine::AnnotationDocument &document() { return m_document; }
+    engine::AnnotationTool tool() const { return m_tool; }
+    void setTool(engine::AnnotationTool tool);
+    QColor color() const { return m_color; }
+    void setColor(const QColor &color); // entra nas recentes
+    int thickness() const { return m_thickness; }
+    void setThickness(int thickness);
+    double opacity() const { return m_opacity; }
+    void setOpacity(double opacity);
+    QStringList recentColors() const { return m_recent; }
+    void setRecentColors(const QStringList &colors) { m_recent = colors.mid(0, 8); }
+    // O item em construção (arrasto ou texto sendo digitado).
+    std::optional<engine::Annotation> &draft() { return m_draft; }
+    void commitDraft();
+    // Pinta as anotações (e o rascunho) num painter em coordenadas do canvas.
+    void paintAnnotations(QPainter &painter) const;
+
     void notifyChanged() { emit changed(); }
     void request(CaptureAction action) { emit actionRequested(action); }
     void cancel() { emit cancelled(); }
@@ -45,6 +70,13 @@ private:
     core::ScreenshotSettings m_settings;
     core::CaptureSelection m_selection;
     QPoint m_cursor{-1, -1};
+    engine::AnnotationDocument m_document;
+    engine::AnnotationTool m_tool = engine::AnnotationTool::Select;
+    QColor m_color;
+    int m_thickness;
+    double m_opacity = 1.0;
+    QStringList m_recent;
+    std::optional<engine::Annotation> m_draft;
 };
 
 } // namespace kai::ui

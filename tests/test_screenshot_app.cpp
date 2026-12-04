@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 
 #include "core/config-manager.h"
+#include "engine/screenshot/annotation-renderer.h"
 #include "engine/screenshot/fake-capture-backend.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
@@ -247,6 +248,83 @@ private slots:
         QVERIFY(controller.overlays().first()->isVisible());
         QTest::keyClick(controller.overlays().first(), Qt::Key_Escape);
         QTRY_VERIFY(outcome.has_value());
+    }
+
+    // Anotação: a ferramenta desenha, desfazer/refazer funciona e o arquivo sai com o desenho.
+    void annotationsAreDrawnUndoneAndExported()
+    {
+        QTemporaryDir pictures;
+        core::ScreenshotSettings settings;
+        settings.saveDir = pictures.path();
+        settings.useThemeColor = false;
+        settings.color = QStringLiteral("#ff0000");
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        host.configDir = pictures.filePath(QStringLiteral("config"));
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            QImage white(400, 300, QImage::Format_ARGB32_Premultiplied);
+            white.fill(Qt::white);
+            engine::CaptureResult capture = engine::FakeCaptureBackend::fromEnvironment(QString(), QString());
+            capture.screens.first().image = white.scaled(capture.screens.first().image.size());
+            return std::make_unique<engine::FakeCaptureBackend>(capture);
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        ui::CaptureOverlay *overlay = controller.overlays().first();
+        ui::CaptureSession *session = controller.session();
+        const auto drag = [overlay](QPoint from, QPoint to) {
+            QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, from);
+            QTest::mouseMove(overlay, to);
+            QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, to);
+        };
+        drag({10, 10}, {210, 160}); // seleção
+        QTest::keyClick(overlay, Qt::Key_F);
+        QCOMPARE(session->tool(), engine::AnnotationTool::FilledRect);
+        drag({50, 50}, {90, 80});
+        QCOMPARE(session->document().items().size(), 1);
+        QCOMPARE(session->selection().rect(), QRect(10, 10, 200, 150)); // desenhar não mexe na seleção
+        QTest::keyClick(overlay, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(session->document().items().isEmpty());
+        QTest::keyClick(overlay, Qt::Key_Y, Qt::ControlModifier);
+        QCOMPARE(session->document().items().size(), 1);
+        // Texto: as letras vão para o item, não para os atalhos; Esc só descarta o texto.
+        QTest::keyClick(overlay, Qt::Key_T);
+        drag({120, 100}, {120, 100});
+        QTest::keyClicks(overlay, QStringLiteral("pare"));
+        QVERIFY(session->draft().has_value());
+        QCOMPARE(session->draft()->text, QStringLiteral("pare"));
+        QTest::keyClick(overlay, Qt::Key_Escape);
+        QVERIFY(!session->draft().has_value());
+        QVERIFY(!outcome.has_value());
+        QTest::keyClick(overlay, Qt::Key_N);
+        drag({150, 120}, {150, 120});
+        QCOMPARE(session->document().items().size(), 2);
+        QTest::keyClick(overlay, Qt::Key_S, Qt::ControlModifier);
+        QTRY_VERIFY(outcome.has_value());
+        const QImage saved(outcome->path);
+        QCOMPARE(saved.size(), QSize(200, 150));
+        QCOMPARE(saved.pixelColor(60, 55), QColor(Qt::red)); // canvas (70,65) dentro do retângulo
+        QCOMPARE(saved.pixelColor(10, 140), QColor(Qt::white));
+    }
+
+    // Os efeitos usam os pixels originais da região.
+    void effectsSampleTheCapturedPixels()
+    {
+        QImage base(40, 40, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::black);
+        QImage out = base;
+        engine::Annotation invert;
+        invert.tool = engine::AnnotationTool::Invert;
+        invert.points = {QPointF(0, 0), QPointF(20, 20)};
+        invert.color = Qt::red;
+        QPainter painter(&out);
+        engine::renderAnnotations(painter, {invert}, [&base](const QRect &r) { return base.copy(r); });
+        painter.end();
+        QCOMPARE(out.pixelColor(5, 5), QColor(Qt::white));
+        QCOMPARE(out.pixelColor(30, 30), QColor(Qt::black));
     }
 
     void theTabReflectsItsDependencies()

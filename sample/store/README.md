@@ -9,7 +9,8 @@ A working Kai Store provider that needs no network.
 | Package | What it shows |
 |---|---|
 | `demo/hello-command` | the simplest install |
-| `demo/ship-to-staging` | pipeline payload, `needs`, a secret name (created empty) |
+| `demo/ship-to-staging` | a pipeline in a project folder with its `scripts/`, `needs`, a secret name (created empty) |
+| `demo/api-bundle` | a project folder: commands in files, `command_file`, `assets/` |
 | `demo/api-starter` | a folder of HTTP commands |
 | `demo/scheduled-ping` | cron + auto-run + a hook: the preview asks, hooks are skipped |
 | `demo/needs-the-future` | incompatible (greyed out, with the reason) |

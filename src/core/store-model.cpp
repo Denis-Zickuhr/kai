@@ -90,7 +90,8 @@ QStringList kaiCapabilities()
 {
     return {QStringLiteral("http"),         QStringLiteral("pipelines"),   QStringLiteral("kip"),
             QStringLiteral("folder_actions"), QStringLiteral("hooks"),     QStringLiteral("cron"),
-            QStringLiteral("collections"),  QStringLiteral("notes"),       QStringLiteral("responders")};
+            QStringLiteral("collections"),  QStringLiteral("notes"),       QStringLiteral("responders"),
+            QStringLiteral("project_bundle")};
 }
 
 // --- LocalizedText -----------------------------------------------------------------------------------------------
@@ -452,7 +453,11 @@ QVector<StoreManifestIssue> validateStoreManifest(const StoreManifest &m)
         if (seen.contains(f.path)) err(base + QStringLiteral(".path"), QStringLiteral("duplicate_path"));
         seen << f.path;
     }
-    if (!m.files.isEmpty() && !seen.contains(QStringLiteral("kai.yml"))) {
+    // O projeto do pacote: um kai.yml na raiz ou o manifesto de uma pasta .kai na raiz.
+    const bool hasBundle = std::any_of(m.files.cbegin(), m.files.cend(), [](const StoreFile &f) {
+        return f.path.count(QLatin1Char('/')) == 1 && f.path.endsWith(QLatin1String(".kai/kai.yml"));
+    });
+    if (!m.files.isEmpty() && !seen.contains(QStringLiteral("kai.yml")) && !hasBundle) {
         err(QStringLiteral("files"), QStringLiteral("missing_kai_yml"));
     }
     if (m.clone) {

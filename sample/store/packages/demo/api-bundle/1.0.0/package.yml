@@ -1,0 +1,31 @@
+author: "Kai samples"
+category: "demo"
+description:
+  en: "A project folder: commands in files, a script file and assets."
+  pt: "Uma pasta de projeto: comandos em arquivos, um script e assets."
+files:
+  - path: "api.kai/assets/icons/api.svg"
+    sha256: "a11c1146628c283dfd8852f71928cc62923d0c70d9c8ee78e2855b56ad52d9b1"
+  - path: "api.kai/commands/Upload/upload.yml"
+    sha256: "541dc6779b7c9a31992ef3afc4fe160b3dec920c62eee9733972f9c91b08eb94"
+  - path: "api.kai/commands/report.py"
+    sha256: "d296723e482c3140e0acd43e7b71bb1fe37059f41b55b88f1884d9a16d5930dc"
+  - path: "api.kai/commands/report.yml"
+    sha256: "daa0e07ef264634b6ba1dac2baa4e524145932f7741a7b7ddea45027af0681cd"
+  - path: "api.kai/kai.yml"
+    sha256: "c89399f4da76e239cc246f9ef937d66dd03e3bbf4a7daf9342055b9606c83137"
+id: "demo/api-bundle"
+kai:
+  min: "1.1.0-beta.1"
+  requires:
+    - "project_bundle"
+kind: "project"
+license: "MIT"
+name: "API bundle"
+needs:
+  - "python3"
+package_format: 1
+tags:
+  - "http"
+  - "bundle"
+version: "1.0.0"

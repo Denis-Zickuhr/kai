@@ -120,6 +120,9 @@ changelog: CHANGELOG.md
 - `kai.requires` is a list of **capabilities** (`pipelines`, `kip`, `http`,
   `folder_actions`, …) owned by Kai; a Kai that lacks one greys the package out
   with the reason. `kai.min` is a floor on top.
+- A payload may be a project folder (`name.kai/` or `.kai/` at the version directory) instead of `kai.yml`; it needs the
+  `project_bundle` capability and installs as a project in `<data>/store/installed/<publisher>/<slug>[-n]/`, with the
+  refusals of the preview written to those files. Any embedded package with files besides `kai.yml` is kept there too.
 - `kind: project` has two forms: **bundled** (`files` hold a `kai.yml`) and **by
   reference** (`source.clone`). Exactly one.
 - `ref` must be a tag or commit for reproducibility; a branch name is allowed

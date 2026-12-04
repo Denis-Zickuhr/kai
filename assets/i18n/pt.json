@@ -2877,5 +2877,8 @@
   "asset.warning.no_bundle": "asset: só funciona numa pasta de projeto .kai: %1",
   "icon_picker.copy_to_assets": "Copiar para os assets do projeto?",
   "icon_picker.tab.icons": "Ícones",
-  "icon_picker.tab.assets": "Assets do projeto"
+  "icon_picker.tab.assets": "Assets do projeto",
+  "store.install.keep_failed": "Não foi possível guardar os arquivos do pacote",
+  "store.preview.assets": "assets/: %1 arquivos, %2 KB",
+  "store.issue.bundle_needs_capability": "Uma pasta .kai exige kai.requires: project_bundle"
 }

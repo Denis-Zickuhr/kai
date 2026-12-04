@@ -96,6 +96,8 @@ public:
     bool installStorePackage(const core::StoreInstallRequest &request, QString &message);
     // Remove só o que a instalação criou (a pasta registrada e o clone que o Kai fez). false se nada foi removido.
     bool uninstallStorePackage(const QString &folderId, QString &message);
+    // Pacote-bundle: grava na pasta instalada o que foi aprovado na prévia.
+    bool writeApprovedBundle(const QString &folderId, const QStringList &installedFiles);
     // `kai import --recursive <pasta>`: importa cada projeto (kai.yml) abaixo da pasta, a própria inclusa.
     // `parentFolderId` vazio = raiz (ou a pasta do Kai que já contém o diretório).
     bool importProjectTreeFromCli(const QString &rootDirectory, QString &message, const QString &parentFolderId = QString());

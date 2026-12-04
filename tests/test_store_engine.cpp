@@ -373,7 +373,7 @@ private slots:
         StoreClient client(provider(StoreProviderKind::File, QStringLiteral("sample/store/catalog.yml")), {});
         const StoreCatalogResult r = load(client);
         QVERIFY2(r.ok, qPrintable(r.error));
-        QCOMPARE(r.catalog.packages.size(), 7);
+        QCOMPARE(r.catalog.packages.size(), 8);
         const StoreIndexEntry *future = sampleEntry(r, QStringLiteral("demo/needs-the-future"));
         QVERIFY(future);
         QVERIFY(!latestCompatible(*future));

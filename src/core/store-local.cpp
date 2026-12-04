@@ -99,6 +99,7 @@ QVector<StoreInstalledRecord> StoreLocalState::loadInstalled() const
         r.contentHash = o.value(QStringLiteral("sha256")).toString();
         r.folderId = o.value(QStringLiteral("folderId")).toString();
         r.cloneDir = o.value(QStringLiteral("cloneDir")).toString();
+        r.installDir = o.value(QStringLiteral("installDir")).toString();
         r.installedAt = QDateTime::fromString(o.value(QStringLiteral("installedAt")).toString(), Qt::ISODate);
         if (r.package.isEmpty()) continue;
         out << r;
@@ -118,6 +119,7 @@ bool StoreLocalState::saveInstalled(const QVector<StoreInstalledRecord> &records
         o.insert(QStringLiteral("sha256"), r.contentHash);
         if (!r.folderId.isEmpty()) o.insert(QStringLiteral("folderId"), r.folderId);
         if (!r.cloneDir.isEmpty()) o.insert(QStringLiteral("cloneDir"), r.cloneDir);
+        if (!r.installDir.isEmpty()) o.insert(QStringLiteral("installDir"), r.installDir);
         o.insert(QStringLiteral("installedAt"), r.installedAt.toUTC().toString(Qt::ISODate));
         array.append(o);
     }

@@ -84,6 +84,8 @@ ProjectImportResult ProjectSelector::importFromDirectory(const QString &director
             return result;
         }
         root = read.root;
+        result.bundleFiles = read.files;
+        result.bundleFiles.removeAll(QStringLiteral("kai.yml"));
     } else if (location) {
         if (!file.open(QIODevice::ReadOnly)) {
             result.errorMessage = utils::tr(QStringLiteral("project_selector.error.open_failed")).arg(kaiJsonPath);

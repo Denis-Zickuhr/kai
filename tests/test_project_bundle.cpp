@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 
 #include "cli/cli-local-executor.h"
@@ -41,6 +42,66 @@ void writeBundle(const QString &repo, const QString &name = QStringLiteral("api.
           "icon: \"hammer\"\ncli_path: \"dev\"\nenv_vars:\n  PORT: \"3000\"\n");
     write(repo, name + QStringLiteral("/commands/Dev/start.yml"), kStart);
     write(repo, name + QStringLiteral("/commands/Dev/report.py"), "print(1)\n");
+}
+
+// Um bundle importado, como o Kai o teria: dados em memória e o que a importação lembrou.
+struct Project {
+    QTemporaryDir repo;
+    core::CommandsData data;
+    QString rootId;
+    QStringList managed;
+
+    Project()
+    {
+        writeBundle(repo.path());
+        const ui::ProjectImportResult r = ui::ProjectSelector().importFromDirectory(repo.path());
+        rootId = r.folder.id;
+        data.folders = r.subFolders;
+        data.folders.prepend(r.folder);
+        data.commands = r.commands;
+        managed = r.bundleFiles;
+    }
+
+    core::Command &command(const QString &name)
+    {
+        for (core::Command &c : data.commands) {
+            if (c.name == name) return c;
+        }
+        qFatal("comando ausente");
+    }
+
+    engine::SyncPlan plan(engine::SyncDirection direction) const
+    {
+        engine::ProjectSyncManager::PlanInputs in;
+        in.direction = direction;
+        in.folderId = rootId;
+        in.data = data;
+        in.managedFiles = managed;
+        return engine::ProjectSyncManager::computePlan(in);
+    }
+
+    // Aplica pela interface assíncrona real.
+    bool apply(const engine::SyncPlan &plan)
+    {
+        engine::ProjectSyncManager manager(repo.filePath(QStringLiteral("state.json")));
+        QSignalSpy done(&manager, &engine::ProjectSyncManager::kaiToFileFinished);
+        manager.applyKaiToFile(plan);
+        if (!done.wait(5000)) return false;
+        managed = plan.bundleFiles;
+        return done.first().at(1).toBool();
+    }
+};
+
+QStringList actionsOf(const engine::SyncPlan &plan)
+{
+    QStringList out;
+    for (const core::BundleWriteAction &a : plan.bundleActions) {
+        const QString mark = a.kind == core::BundleWriteAction::Kind::Create ? QStringLiteral("+")
+            : a.kind == core::BundleWriteAction::Kind::Update ? QStringLiteral("~") : QStringLiteral("-");
+        out << mark + QLatin1Char(' ') + a.file;
+    }
+    out.sort();
+    return out;
 }
 
 } // namespace
@@ -175,19 +236,99 @@ private slots:
         QCOMPARE(commands.size(), 7);
     }
 
-    void syncRefusesABundleInsteadOfWritingALooseFile()
+    // Kai -> pasta de projeto sem mudar nada não toca em arquivo nenhum (comentários e formatação ficam).
+    void roundTripWritesNothing()
     {
-        QTemporaryDir repo;
-        writeBundle(repo.path());
-        const ui::ProjectImportResult r = ui::ProjectSelector().importFromDirectory(repo.path());
-        engine::ProjectSyncManager::PlanInputs in;
-        in.folderId = r.folder.id;
-        in.data.folders = r.subFolders;
-        in.data.folders.prepend(r.folder);
-        in.data.commands = r.commands;
-        in.direction = engine::SyncDirection::KaiToFile;
-        QCOMPARE(engine::ProjectSyncManager::computePlan(in).status, engine::SyncPlan::Status::Failed);
-        QVERIFY(!QFile::exists(repo.filePath(QStringLiteral("kai.yml"))));
+        Project p;
+        const engine::SyncPlan plan = p.plan(engine::SyncDirection::KaiToFile);
+        QVERIFY2(plan.status != engine::SyncPlan::Status::Failed, qPrintable(plan.errorDetail));
+        QCOMPARE(actionsOf(plan), QStringList{});
+    }
+
+    void oneEditChangesOneFileAndKeepsMultiCommandFiles()
+    {
+        Project p;
+        p.command(QStringLiteral("Get")).command = QStringLiteral("echo changed");
+        const engine::SyncPlan plan = p.plan(engine::SyncDirection::KaiToFile);
+        QCOMPARE(actionsOf(plan), QStringList{QStringLiteral("~ commands/API/users.yml")});
+        QVERIFY(p.apply(plan));
+        const core::BundleReadResult read = core::readBundle(*core::locateProject(p.repo.path()));
+        QVERIFY2(read.ok, qPrintable(read.errorText()));
+        QCOMPARE(read.commandFiles.count(QStringLiteral("commands/API/users.yml")), 2); // continua um arquivo só
+        QVERIFY(!QFile::exists(p.repo.filePath(QStringLiteral("kai.yml"))));            // nada solto ao lado
+        // E o outro sentido reconhece que os dois lados estão iguais.
+        QCOMPARE(p.plan(engine::SyncDirection::KaiToFile).bundleActions.size(), 0);
+    }
+
+    void newCommandsGetTheirOwnFileWithoutCaseCollisions()
+    {
+        Project p;
+        const QString dev = p.command(QStringLiteral("Start")).folderId;
+        for (const QString &name : {QStringLiteral("Build"), QStringLiteral("build")}) {
+            core::Command added = p.command(QStringLiteral("Start"));
+            added.id = QStringLiteral("new_") + name + QString::number(p.data.commands.size());
+            added.name = name;
+            added.cliPath.clear();
+            added.folderId = dev;
+            p.data.commands << added;
+        }
+        const engine::SyncPlan plan = p.plan(engine::SyncDirection::KaiToFile);
+        QCOMPARE(actionsOf(plan), (QStringList{QStringLiteral("+ commands/Dev/build-2.yml"),
+                                              QStringLiteral("+ commands/Dev/build.yml")}));
+    }
+
+    void deletesOnlyFilesItReadBefore()
+    {
+        Project p;
+        write(p.repo.path(), QStringLiteral("api.kai/assets/logo.txt"), "x");
+        write(p.repo.path(), QStringLiteral("api.kai/README.md"), "readme");
+        p.data.commands.removeIf([](const core::Command &c) { return c.name == QStringLiteral("Start"); });
+        // Um arquivo que apareceu depois da importação não é apagado, mesmo sem item no Kai.
+        write(p.repo.path(), QStringLiteral("api.kai/commands/Dev/later.yml"),
+              "name: \"Later\"\ntype: \"command\"\ncommand: \"x\"\n");
+        const engine::SyncPlan plan = p.plan(engine::SyncDirection::KaiToFile);
+        QVERIFY(actionsOf(plan).contains(QStringLiteral("- commands/Dev/start.yml")));
+        QVERIFY(!actionsOf(plan).contains(QStringLiteral("- commands/Dev/later.yml")));
+        QCOMPARE(plan.status, engine::SyncPlan::Status::NeedsConfirmation); // apagar sempre pergunta
+        QVERIFY(p.apply(plan));
+        QVERIFY(!QFile::exists(p.repo.filePath(QStringLiteral("api.kai/commands/Dev/start.yml"))));
+        QVERIFY(QFile::exists(p.repo.filePath(QStringLiteral("api.kai/commands/Dev/later.yml"))));
+        QVERIFY(QFile::exists(p.repo.filePath(QStringLiteral("api.kai/commands/Dev/report.py"))));
+        QVERIFY(QFile::exists(p.repo.filePath(QStringLiteral("api.kai/assets/logo.txt"))));
+        QVERIFY(QFile::exists(p.repo.filePath(QStringLiteral("api.kai/README.md"))));
+    }
+
+    void aBrokenFileBlocksTheSyncAndDriftSeesChanges()
+    {
+        Project p;
+        QVERIFY(p.apply(p.plan(engine::SyncDirection::KaiToFile))); // registra o sync
+        const engine::SyncPlan first = p.plan(engine::SyncDirection::KaiToFile);
+        engine::ProjectSyncManager::DriftInputs drift;
+        drift.folderId = p.rootId;
+        drift.data = p.data;
+        drift.lastFileHash = first.fileHash;
+        drift.lastKaiHash = first.kaiHash;
+        QCOMPARE(*engine::ProjectSyncManager::computeDrift(drift), core::SyncDrift::InSync);
+        write(p.repo.path(), QStringLiteral("api.kai/commands/Dev/start.yml"),
+              "name: \"Start\"\ntype: \"command\"\ncommand: \"echo edited outside\"\n");
+        QCOMPARE(*engine::ProjectSyncManager::computeDrift(drift), core::SyncDrift::FileChanged);
+        write(p.repo.path(), QStringLiteral("api.kai/commands/Dev/start.yml"), "- not\n- a command\n");
+        for (const auto direction : {engine::SyncDirection::KaiToFile, engine::SyncDirection::FileToKai}) {
+            QCOMPARE(p.plan(direction).status, engine::SyncPlan::Status::Failed);
+        }
+    }
+
+    void aFailedWriteReportsTheFile()
+    {
+        QTemporaryDir dir;
+        write(dir.path(), QStringLiteral("commands"), "a file where a directory is needed");
+        QString failed;
+        QVERIFY(!core::applyBundleWrite(dir.path(),
+            {{core::BundleWriteAction::Kind::Create, QStringLiteral("commands/x.yml"), QStringLiteral("a")}}, &failed));
+        QCOMPARE(failed, QStringLiteral("commands/x.yml"));
+        QVERIFY(!core::applyBundleWrite(dir.path(),
+            {{core::BundleWriteAction::Kind::Create, QStringLiteral("../out.yml"), QStringLiteral("a")}}, &failed));
+        QVERIFY(!QFile::exists(QFileInfo(dir.path()).absolutePath() + QStringLiteral("/out.yml")));
     }
 
     void theSampleBundleIsValid()

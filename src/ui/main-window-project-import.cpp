@@ -382,7 +382,22 @@ void MainWindow::handleProjectSyncPlan(const engine::SyncPlan &plan)
             : utils::tr(QStringLiteral("project_sync.confirm.file_to_kai"))
                   .arg(folderDisplayName(plan.folderId)).arg(plan.kaiCommands).arg(plan.kaiFolders)
                   .arg(plan.filePath).arg(plan.fileCommands).arg(plan.fileFolders);
-        if (QMessageBox::question(this, title, question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        QString files;
+        if (kaiToFile && !plan.bundleActions.isEmpty()) {
+            // Pasta de projeto: quais arquivos mudam ("+" novo, "~" alterado, "-" apagado).
+            constexpr int kShown = 20;
+            for (int i = 0; i < plan.bundleActions.size() && i < kShown; ++i) {
+                const core::BundleWriteAction &action = plan.bundleActions.at(i);
+                const QChar mark = action.kind == core::BundleWriteAction::Kind::Create ? QLatin1Char('+')
+                    : action.kind == core::BundleWriteAction::Kind::Update ? QLatin1Char('~') : QLatin1Char('-');
+                files += QStringLiteral("\n%1 %2").arg(mark).arg(action.file);
+            }
+            if (plan.bundleActions.size() > kShown) {
+                files += QStringLiteral("\n… +%1").arg(plan.bundleActions.size() - kShown);
+            }
+            files = QStringLiteral("\n") + files;
+        }
+        if (QMessageBox::question(this, title, question + files, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                 != QMessageBox::Yes) {
             finishProjectSync(plan.folderId);
             return;
@@ -464,6 +479,9 @@ bool MainWindow::mergeImportedProject(ProjectImportResult importResult, const QS
     }
 
     const bool saved = m_configManager.saveCommands(m_commandsData);
+    if (saved && !importResult.bundleFiles.isEmpty()) {
+        m_projectSync->rememberBundleFiles(uniqueRootId, importResult.bundleFiles);
+    }
 
     if (!importResult.collections.isEmpty()) {
         for (const core::Collection &collection : importResult.collections) {

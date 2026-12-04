@@ -192,6 +192,8 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/project-location.cpp
     src/core/project-bundle-read.h
     src/core/project-bundle-read.cpp
+    src/core/project-bundle-write.h
+    src/core/project-bundle-write.cpp
     src/core/folder-actions.h
     src/core/field-scopes.cpp
     src/core/http-types.h

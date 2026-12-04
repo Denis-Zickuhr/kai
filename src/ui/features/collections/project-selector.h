@@ -19,6 +19,8 @@ struct ProjectImportResult {
     QVector<core::Collection> collections;
     // Notas do kai.yml (chave "notes"): sincronizáveis (não locais), sob a pasta do projeto ou uma subpasta.
     QVector<core::Note> notes;
+    // Pasta de projeto (.kai): arquivos que viraram itens.
+    QStringList bundleFiles;
     // Ecossistemas cuja detecção genérica encontrou algo; só informativo.
     QStringList detectedEcosystems;
 };

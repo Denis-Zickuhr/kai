@@ -256,6 +256,15 @@ void WelcomeScreen::buildContent(QWidget *root)
         .arg(utils::tokens::accent()).arg(utils::tokens::radiusLg()).arg(utils::tokens::space(2))
         .arg(utils::tokens::fontSizeSmallPt()));
     titleRow->addWidget(versionPill, 0, Qt::AlignVCenter);
+    // Link (QLabel), não botão: os botões da tela são os passos.
+    auto *updateLink = new QLabel(QStringLiteral("<a href=\"update\" style=\"color: %1; text-decoration: none;\">%2</a>")
+        .arg(utils::tokens::accent(), utils::tr(QStringLiteral("updates.link")).toHtmlEscaped()), headerTextCol);
+    updateLink->setObjectName(QStringLiteral("welcomeCheckUpdates"));
+    updateLink->setStyleSheet(QStringLiteral("background: transparent; font-size: %1pt;")
+        .arg(utils::tokens::fontSizeSmallPt()));
+    updateLink->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(updateLink, &QLabel::linkActivated, this, &WelcomeScreen::checkUpdatesRequested);
+    titleRow->addWidget(updateLink, 0, Qt::AlignVCenter);
     titleRow->addStretch(1);
     headerTextLayout->addLayout(titleRow);
 

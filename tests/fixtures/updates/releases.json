@@ -1,0 +1,21 @@
+[
+  {"tag_name": "v1.2.0-beta.1", "draft": false, "prerelease": true, "body": "## Beta\n- <b>one</b>",
+   "html_url": "https://github.com/Denis-Zickuhr/kai/releases/tag/v1.2.0-beta.1",
+   "assets": [
+     {"name": "kai-1.2.0-beta.1-setup.exe", "size": 10, "browser_download_url": "https://github.com/Denis-Zickuhr/kai/releases/download/v1.2.0-beta.1/kai-1.2.0-beta.1-setup.exe"}
+   ]},
+  {"tag_name": "v1.1.1", "draft": true, "prerelease": false, "body": "", "html_url": "https://github.com/x",
+   "assets": [{"name": "a", "size": 1, "browser_download_url": "https://github.com/a"}]},
+  {"tag_name": "nightly", "draft": false, "prerelease": false,
+   "assets": [{"name": "a", "size": 1, "browser_download_url": "https://github.com/a"}]},
+  {"tag_name": "v9.9.9", "draft": false, "prerelease": false, "assets": []},
+  {"tag_name": "v1.1.0", "draft": false, "prerelease": false, "body": "Stable notes",
+   "html_url": "http://evil.example/page",
+   "assets": [
+     {"name": "kai-1.1.0-setup.exe", "size": 11, "browser_download_url": "https://github.com/Denis-Zickuhr/kai/releases/download/v1.1.0/kai-1.1.0-setup.exe"},
+     {"name": "kai-1.1.0-windows-x86_64.zip", "size": 12, "browser_download_url": "https://github.com/Denis-Zickuhr/kai/releases/download/v1.1.0/kai-1.1.0-windows-x86_64.zip"},
+     {"name": "kai-1.1.0-linux-x86_64.AppImage", "size": 13, "browser_download_url": "https://github.com/Denis-Zickuhr/kai/releases/download/v1.1.0/kai-1.1.0-linux-x86_64.AppImage"},
+     {"name": "SHA256SUMS", "size": 14, "browser_download_url": "https://github.com/Denis-Zickuhr/kai/releases/download/v1.1.0/SHA256SUMS"}
+   ]},
+  "not an object"
+]

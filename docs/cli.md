@@ -124,6 +124,9 @@ Kai a second time just brings the window back (**single instance**).
 
 - `kai validate <file>` — checks a `kai.yml` (structure,
   duplicate or reserved CLI paths); exit 1 on errors.
+- `kai version` — prints the version. `kai version --check [--json]` asks
+  GitHub for a newer one (the app does not need to be running): exit 0 = up to
+  date, 10 = a newer version exists, 1 = error. See [Updates](updates.md).
 - `kai help` — summary of everything above.
 
 Reserved names that can never be a `cli_path`: `run`, `list`, `env`,

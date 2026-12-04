@@ -7,6 +7,7 @@
 
 class QComboBox;
 class QCheckBox;
+class QLabel;
 class QLineEdit;
 class QSpinBox;
 
@@ -32,6 +33,11 @@ public:
     QLineEdit *phpField() const { return m_php; }
 
     core::InterpreterSettings interpreters() const;
+    QCheckBox *includeBetasField() const { return m_includeBetas; }
+    void setUpdateStatus(const QString &text);
+
+signals:
+    void checkUpdatesRequested();
 
 private:
     QComboBox *m_languageField = nullptr;
@@ -44,6 +50,8 @@ private:
     QLineEdit *m_python = nullptr;
     QLineEdit *m_node = nullptr;
     QLineEdit *m_php = nullptr;
+    QCheckBox *m_includeBetas = nullptr;
+    QLabel *m_updateStatus = nullptr;
 };
 
 } // namespace kai::ui

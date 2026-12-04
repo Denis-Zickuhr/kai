@@ -124,6 +124,13 @@ target_compile_features(vterm PRIVATE c_std_99)
 # pra corrigir) em vez de herdar o -Wall -Wextra global do projeto.
 target_compile_options(vterm PRIVATE -w)
 
+# Build de TESTE da busca de atualização: lê KAI_UPDATE_API_BASE para apontar a um servidor local. Nunca ligado nos
+# pacotes publicados.
+option(KAI_DEV_UPDATE_OVERRIDE "Permite redirecionar a busca de atualização (só desenvolvimento)" OFF)
+if(KAI_DEV_UPDATE_OVERRIDE)
+    add_compile_definitions(KAI_DEV_UPDATE_OVERRIDE)
+endif()
+
 # --- Biblioteca "kai-core": modelos, config e ambiente ---
 # Compartilhada entre o binário principal e os testes, para evitar
 # recompilar as mesmas fontes duas vezes.
@@ -134,6 +141,14 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/models.cpp
     src/core/pipeline-model.h
     src/core/pipeline-model.cpp
+    src/core/semver.h
+    src/core/semver.cpp
+    src/core/update-model.h
+    src/core/update-model.cpp
+    src/core/update-state.h
+    src/core/update-state.cpp
+    src/core/install-kind.h
+    src/core/install-kind.cpp
     src/core/store-model.h
     src/core/store-model.cpp
     src/core/store-preview.h
@@ -284,6 +299,8 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/store-installer.cpp
     src/engine/store-signature.h
     src/engine/store-signature.cpp
+    src/engine/update-checker.h
+    src/engine/update-checker.cpp
     src/engine/store-publisher.h
     src/engine/store-publisher.cpp
     src/engine/process-manager.h
@@ -742,6 +759,9 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-pipelines.cpp
     src/ui/main-window-project-import.cpp
     src/ui/main-window-store.cpp
+    src/ui/main-window-updates.cpp
+    src/ui/features/updates/update-dialog.h
+    src/ui/features/updates/update-dialog.cpp
     src/ui/features/store/store-provider-dialog.h
     src/ui/features/store/store-provider-dialog.cpp
     src/ui/features/store/store-preview-dialog.h
@@ -841,6 +861,8 @@ endif()
 add_library(kai-cli ${KAI_LIB_TYPE}
     src/cli/cli-store.h
     src/cli/cli-store.cpp
+    src/cli/cli-version-check.h
+    src/cli/cli-version-check.cpp
     src/cli/cli-local-executor.h
     src/cli/cli-local-executor.cpp
     src/cli/terminal-mode-filter.h

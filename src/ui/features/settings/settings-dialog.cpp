@@ -1,4 +1,5 @@
 #include "ui/features/settings/settings-dialog.h"
+#include "core/update-model.h"
 #include "ui/features/settings/tabs/general-tab.h"
 #include "ui/features/settings/tabs/appearance-tab.h"
 #include "ui/features/settings/tabs/layout-tab.h"
@@ -96,6 +97,9 @@ void SettingsDialog::setupUi(const core::SettingsData &currentSettings, const QS
     bodyLayout->addWidget(m_pages, 1);
 
     m_generalTab = new GeneralTab(currentSettings);
+    connect(m_generalTab, &GeneralTab::checkUpdatesRequested, this, [this]() {
+        emit checkUpdatesRequested(m_generalTab->includeBetasField()->isChecked());
+    });
     m_appearanceTab = new AppearanceTab(currentSettings, availableThemeNames, currentSettings.activeTheme);
     connect(m_appearanceTab, &AppearanceTab::importThemeClicked, this, &SettingsDialog::handleImportThemeClicked);
     m_layoutTab = new LayoutTab(currentSettings);
@@ -365,6 +369,11 @@ void SettingsDialog::setLayoutModel(const layout::LayoutModel &model)
     m_layoutTab->setLayoutModel(model);
 }
 
+void SettingsDialog::setUpdateStatus(const QString &text)
+{
+    m_generalTab->setUpdateStatus(text);
+}
+
 core::SettingsData SettingsDialog::buildSettings() const
 {
     core::SettingsData settings;
@@ -447,6 +456,13 @@ core::SettingsData SettingsDialog::buildSettings() const
     settings.kip = m_kipTab->settings();
     settings.identification = m_identificationTab->settings();
     settings.interpreters = m_generalTab->interpreters();
+    // Só grava o canal quando o usuário diverge do padrão da versão (ou já tinha escolhido): quem nunca mexeu continua
+    // seguindo a versão que roda.
+    const bool includeBetas = m_generalTab->includeBetasField()->isChecked();
+    if (m_originalSettings.updates.includeBetas
+        || includeBetas != core::defaultIncludeBetas(QStringLiteral(KAI_VERSION_STRING))) {
+        settings.updates.includeBetas = includeBetas;
+    }
     settings.globalActions = m_actionsTab->globalActions();
 
     return settings;

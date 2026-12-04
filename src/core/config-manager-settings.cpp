@@ -349,6 +349,12 @@ SettingsData ConfigManager::loadSettings()
     if (root.contains("notify_on_first_error_in_formatted_output")) {
         data.notifyOnFirstErrorInFormattedOutput = root.value("notify_on_first_error_in_formatted_output").toBool();
     }
+    {
+        const QJsonObject updates = root.value("updates").toObject();
+        if (updates.contains("include_betas")) {
+            data.updates.includeBetas = updates.value("include_betas").toBool();
+        }
+    }
     if (root.contains("notify_even_when_focused")) {
         data.notifyEvenWhenFocused = root.value("notify_even_when_focused").toBool();
     }
@@ -554,6 +560,10 @@ bool ConfigManager::saveSettings(const SettingsData &data)
         i["node"] = data.interpreters.node;
         i["php"] = data.interpreters.php;
         root["interpreters"] = i;
+    }
+
+    if (data.updates.includeBetas) {
+        root["updates"] = QJsonObject{{"include_betas", *data.updates.includeBetas}};
     }
 
     return writeJsonAtomic(settingsFilePath(), QJsonDocument(root));

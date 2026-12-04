@@ -44,6 +44,7 @@ signals:
     void settingsRequested();
     void helpRequested();
     void manifestoRequested();
+    void checkUpdatesRequested();
     // "Ajuda" -> "Tela de Boas-Vindas": reabre o tutorial a qualquer momento.
     void showWelcomeRequested();
     void runHistoryRequested();

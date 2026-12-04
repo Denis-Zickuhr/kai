@@ -239,6 +239,23 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
                 syncFromFileAction = addIconAction(&menu, QStringLiteral("download"), accent,
                                                    utils::tr(QStringLiteral("ctx.folder.sync_from_file")));
             }
+            QAction *convertAction = nullptr;
+            QAction *joinAction = nullptr;
+            QAction *bringAction = nullptr;
+            if (syncToFileAction) {
+                const bool bundle = std::any_of(m_folders.cbegin(), m_folders.cend(), [&itemId](const core::Folder &f) {
+                    return f.id == itemId && !f.projectBundle.isEmpty();
+                });
+                if (bundle) {
+                    bringAction = addIconAction(&menu, QStringLiteral("folder-input"), accent,
+                                                utils::tr(QStringLiteral("ctx.folder.bring_files")));
+                    joinAction = addIconAction(&menu, QStringLiteral("file-code"), accent,
+                                               utils::tr(QStringLiteral("ctx.folder.join_file")));
+                } else {
+                    convertAction = addIconAction(&menu, QStringLiteral("folder"), accent,
+                                                  utils::tr(QStringLiteral("ctx.folder.convert_bundle")));
+                }
+            }
             QAction *exportAction = addIconAction(&menu, QStringLiteral("share-2"), accent,
                 isCommand ? utils::tr(QStringLiteral("ctx.command.export"))
                           : utils::tr(QStringLiteral("ctx.folder.export")));
@@ -283,6 +300,9 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
             else if (chosen == deleteAction) emit deleteRequested(itemId, !isCommand);
             else if (syncToFileAction && chosen == syncToFileAction) emit projectSyncRequested(itemId, true);
             else if (syncFromFileAction && chosen == syncFromFileAction) emit projectSyncRequested(itemId, false);
+            else if (convertAction && chosen == convertAction) emit projectBundleRequested(itemId, QStringLiteral("convert"));
+            else if (joinAction && chosen == joinAction) emit projectBundleRequested(itemId, QStringLiteral("join"));
+            else if (bringAction && chosen == bringAction) emit projectBundleRequested(itemId, QStringLiteral("bring"));
             else handleCreationChoice(chosen); // roteia Nova Pasta/Comando/Coleção
             return;
         }

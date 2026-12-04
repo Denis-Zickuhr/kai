@@ -1,3 +1,5 @@
+#include "core/yaml-bridge.h"
+#include "core/bundle-export.h"
 #include "cli/cli-init.h"
 #include "utils/console-context.h"
 
@@ -156,6 +158,49 @@ InitManifest buildInitManifest(const QString &directory)
     return manifest;
 }
 
+int runConvertVerb(const QStringList &args)
+{
+    QTextStream &out = kai::utils::cliOut();
+    QTextStream &err = kai::utils::cliErr();
+    QStringList positional = args.mid(2);
+    const bool bundle = positional.removeAll(QStringLiteral("--bundle")) > 0;
+    const bool keep = positional.removeAll(QStringLiteral("--keep")) > 0;
+    if (!bundle || positional.size() > 1 || (!positional.isEmpty() && positional.first().startsWith(QLatin1Char('-')))) {
+        err << utils::tr(QStringLiteral("cli.usage.convert")).trimmed() << "\n";
+        err.flush();
+        return 2;
+    }
+    const QDir dir(QDir::current().absoluteFilePath(positional.isEmpty() ? QStringLiteral(".") : positional.first()));
+    const QString manifest = dir.absoluteFilePath(QStringLiteral("kai.yml"));
+    QFile file(manifest);
+    bool ok = false;
+    QJsonObject root;
+    if (file.open(QIODevice::ReadOnly)) {
+        const QString json = core::yamlTextToJsonText(QString::fromUtf8(file.readAll()), &ok, nullptr);
+        root = QJsonDocument::fromJson(json.toUtf8()).object();
+        file.close();
+    }
+    if (!ok || root.isEmpty()) {
+        err << utils::tr(QStringLiteral("bundle.convert.no_file")).arg(dir.absolutePath()) << "\n";
+        err.flush();
+        return 1;
+    }
+    const QString name = dir.dirName() + QStringLiteral(".kai");
+    QString error;
+    if (!core::createBundle(dir.absoluteFilePath(name), root, QStringLiteral(".."), true, &error)) {
+        err << utils::tr(QStringLiteral("bundle.failed")).arg(error) << "\n";
+        err.flush();
+        return 1;
+    }
+    if (!keep) {
+        QFile::remove(manifest + QStringLiteral(".bak"));
+        QFile::rename(manifest, manifest + QStringLiteral(".bak"));
+    }
+    out << utils::tr(QStringLiteral("bundle.done")).arg(name) << "\n";
+    out.flush();
+    return 0;
+}
+
 int runInitVerb(const QStringList &args)
 {
     QTextStream &out = kai::utils::cliOut();
@@ -175,13 +220,20 @@ int runInitVerb(const QStringList &args)
     }
 
     const InitManifest manifest = buildInitManifest(dir.absolutePath());
-    const QString fileName = QStringLiteral("kai.yml");
+    // --bundle: a mesma coisa dentro de uma pasta de projeto, com a raiz no diretório atual (root "..").
+    const bool bundle = args.contains(QStringLiteral("--bundle"));
+    const QString bundleName = dir.dirName() + QStringLiteral(".kai");
+    if (bundle && !dir.mkpath(bundleName)) {
+        err << utils::tr(QStringLiteral("cli.init.write_failed")).arg(bundleName, QString()) << "\n";
+        return 1;
+    }
+    const QString fileName = bundle ? bundleName + QStringLiteral("/kai.yml") : QStringLiteral("kai.yml");
     QFile file(dir.filePath(fileName));
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         err << utils::tr(QStringLiteral("cli.init.write_failed")).arg(fileName, file.errorString()) << "\n";
         return 1;
     }
-    file.write(manifest.text.toUtf8());
+    file.write((bundle ? QStringLiteral("format: 2\nroot: \"..\"\n") + manifest.text : manifest.text).toUtf8());
     file.close();
 
     if (manifest.ecosystems.isEmpty()) {

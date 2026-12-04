@@ -229,6 +229,8 @@ signals:
     // "Sincronizar com o arquivo" (kai.yml) de uma pasta-projeto.
     // `kaiToFile` true = Kai -> Arquivo; false = Arquivo -> Kai.
     void projectSyncRequested(const QString &folderId, bool kaiToFile);
+    // Pasta de projeto: "convert", "join" ou "bring".
+    void projectBundleRequested(const QString &folderId, const QString &action);
     void exportRequested(const QString &itemId, bool isFolder);
     // "Fixar como painel" (comando KIP): vira um mini-app permanente do quadro de painéis.
     void pinAsPanelRequested(const QString &commandId);

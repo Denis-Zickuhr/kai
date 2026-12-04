@@ -1,3 +1,4 @@
+#include "core/project-location.h"
 #include "engine/project-sync-manager.h"
 
 #include "core/project-bundle-read.h"
@@ -1273,6 +1274,63 @@ bool ProjectSyncManager::mergeFileIntoData(const SyncPlan &plan, core::CommandsD
     }
 
     return true;
+}
+
+QJsonObject ProjectSyncManager::projectDocument(const QString &folderId, const core::CommandsData &data,
+                                                const QVector<core::Collection> &allCollections,
+                                                const QVector<core::Collection> &include)
+{
+    // Como numa pasta de projeto: as escolhidas vão junto, marcadas como do projeto.
+    core::CommandsData copy = data;
+    for (core::Folder &f : copy.folders) {
+        if (f.id == folderId && f.projectBundle.isEmpty()) f.projectBundle = QStringLiteral(".");
+    }
+    QVector<core::Collection> collections = allCollections;
+    for (core::Collection &c : collections) {
+        c.local = std::none_of(include.cbegin(), include.cend(), [&c](const core::Collection &i) { return i.id == c.id; });
+    }
+    QSet<QString> subtree{folderId};
+    collectDescendantFolderIds(folderId, copy.folders, subtree);
+    for (core::Collection &c : collections) {
+        if (!c.local && !subtree.contains(c.folderId)) c.folderId = folderId; // ligada, mas guardada fora: vem para a raiz
+    }
+    QJsonObject root = QJsonDocument::fromJson(exportedSubtreeJson(folderId, copy, collections).toUtf8()).object();
+    root.remove(QStringLiteral("kai_export"));
+    for (const core::Folder &f : std::as_const(data.folders)) {
+        if (f.id == folderId) {
+            root.insert(QStringLiteral("project_name"), f.name);
+            if (!f.icon.isEmpty()) root.insert(QStringLiteral("icon"), f.icon);
+            if (!f.cliPath.isEmpty()) root.insert(QStringLiteral("cli_path"), f.cliPath);
+        }
+    }
+    return root;
+}
+
+void ProjectSyncManager::rebaseSync(const QString &folderId, const core::CommandsData &data,
+                                    const QVector<core::Collection> &collections, const QString &manifestPath,
+                                    const QStringList &bundleFiles)
+{
+    QString fileJson;
+    QString error;
+    const QFileInfo manifest(manifestPath);
+    if (core::isBundleDirName(manifest.dir().dirName()) && !bundleFiles.isEmpty()) {
+        fileJson = bundleJson(bundleLocation(manifest.absolutePath(), QString()), error);
+    } else {
+        QString raw;
+        if (readTextFile(manifestPath, raw) && toJsonText(raw, fileJson, error)) fileJson = normalizedFileJson(fileJson);
+    }
+    if (fileJson.isEmpty()) {
+        forgetSync(folderId);
+        return;
+    }
+    recordSynced(folderId, canonicalHash(fileJson), canonicalHash(exportedSubtreeJson(folderId, data, collections)),
+                 bundleFiles);
+}
+
+void ProjectSyncManager::forgetSync(const QString &folderId)
+{
+    m_synced.remove(folderId);
+    saveState();
 }
 
 void ProjectSyncManager::rememberBundleFiles(const QString &folderId, const QStringList &files)

@@ -185,6 +185,8 @@ protected:
     // Instalado no container central, que cobre a janela e receberia o mouse antes da MainWindow.
     bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private slots:
     // Pára tudo o que está rodando (pelo mesmo caminho do botão Parar de cada comando).
@@ -207,6 +209,16 @@ private slots:
     void trackScreenChanges();
     void handleThemeReloaded(const utils::ResolvedTheme &theme);
     void handleNewFolderRequested();
+    // Pastas de projeto (.kai): exportar, converter, juntar, trazer arquivos e abrir um .kai.zip.
+    void exportProjectFolder(bool command, const QString &targetId, const QVector<core::Collection> &include,
+                             bool zip, bool bringFiles);
+    void handleProjectBundleRequest(const QString &folderId, const QString &action);
+    void convertProjectToBundle(const QString &folderId);
+    void joinBundleIntoFile(const QString &folderId);
+    void bringProjectFiles(const QString &folderId);
+    void openProjectZip(const QString &zipPath);
+    // Roda `work` fora da thread da UI, com o indicador de carga; `done` volta nela.
+    void runBundleWork(const std::function<void()> &work, const std::function<void()> &done);
     // Editores de um item de pasta de projeto (.kai) oferecem os assets dela nos seletores de ícone.
     void applyBundleContext(QWidget *editor, const QString &folderId);
     void handleNewCommandRequested();

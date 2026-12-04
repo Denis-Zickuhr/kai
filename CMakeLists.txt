@@ -131,6 +131,12 @@ if(KAI_DEV_UPDATE_OVERRIDE)
     add_compile_definitions(KAI_DEV_UPDATE_OVERRIDE)
 endif()
 
+# --- miniz (MIT), vendorizado: o .kai.zip. Código de terceiro: sem os nossos avisos.
+add_library(miniz STATIC src/utils/third_party/miniz/miniz.c)
+target_include_directories(miniz PRIVATE ${CMAKE_SOURCE_DIR}/src/utils/third_party/miniz)
+set_target_properties(miniz PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(miniz PRIVATE -w)
+
 # --- Biblioteca "kai-core": modelos, config e ambiente ---
 # Compartilhada entre o binário principal e os testes, para evitar
 # recompilar as mesmas fontes duas vezes.
@@ -189,6 +195,10 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/project-format.h
     src/core/project-format.cpp
     src/core/asset-ref.h
+    src/core/bundle-export.h
+    src/core/bundle-export.cpp
+    src/utils/zip-archive.h
+    src/utils/zip-archive.cpp
     src/core/collection-csv.h
     src/core/collection-csv.cpp
     src/core/asset-ref.cpp
@@ -287,6 +297,7 @@ add_library(kai-core ${KAI_LIB_TYPE}
 
 target_include_directories(kai-core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kai-core PUBLIC Qt6::Core Qt6::Network)
+target_link_libraries(kai-core PRIVATE miniz)
 if(KAI_PCH)
     target_precompile_headers(kai-core PRIVATE
         <QtCore/QDateTime> <QtCore/QDir> <QtCore/QFile> <QtCore/QHash> <QtCore/QJsonArray> <QtCore/QJsonDocument>
@@ -774,6 +785,7 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-pipelines.cpp
     src/ui/main-window-project-import.cpp
     src/ui/main-window-store.cpp
+    src/ui/main-window-bundle.cpp
     src/ui/main-window-updates.cpp
     src/ui/features/updates/update-auto-check.h
     src/ui/features/updates/update-auto-check.cpp

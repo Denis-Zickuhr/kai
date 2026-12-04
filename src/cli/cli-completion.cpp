@@ -43,7 +43,7 @@ const QStringList &topLevelVerbs()
         QStringLiteral("show"), QStringLiteral("help"), QStringLiteral("import"),
         QStringLiteral("validate"), QStringLiteral("ps"), QStringLiteral("attach"),
         QStringLiteral("kill"), QStringLiteral("raise"), QStringLiteral("completion"),
-        QStringLiteral("history"), QStringLiteral("last"), QStringLiteral("init"),
+        QStringLiteral("history"), QStringLiteral("last"), QStringLiteral("init"), QStringLiteral("convert"),
         QStringLiteral("kip"),     QStringLiteral("version"),
         QStringLiteral("store"),
     };

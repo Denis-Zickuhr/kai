@@ -128,6 +128,18 @@ public:
     static void mergeFileCollections(const SyncPlan &plan, const core::CommandsData &before, core::CommandsData &after,
                                      QVector<core::Collection> &collections);
 
+    // O documento (formato do kai.yml) que representa a pasta, com `include` como coleções do projeto: base para
+    // exportar como pasta de projeto e para juntar num kai.yml.
+    static QJsonObject projectDocument(const QString &folderId, const core::CommandsData &data,
+                                       const QVector<core::Collection> &allCollections,
+                                       const QVector<core::Collection> &include);
+    // Depois de converter o projeto (arquivo <-> pasta): registra os dois lados como estão, sem drift falso.
+    // `bundleFiles` vazio = arquivo único.
+    void rebaseSync(const QString &folderId, const core::CommandsData &data,
+                    const QVector<core::Collection> &collections, const QString &manifestPath,
+                    const QStringList &bundleFiles);
+    void forgetSync(const QString &folderId);
+
     // Cálculo síncrono, sem estado do manager — o que roda no worker; público
     // pra teste.
     struct PlanInputs {

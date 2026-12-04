@@ -282,6 +282,8 @@ void MainWindow::setupUi()
             finishProjectSync(folderId);
         });
     connect(m_commandTree, &CommandTreeWidget::projectSyncRequested, this, &MainWindow::startProjectSync);
+    connect(m_commandTree, &CommandTreeWidget::projectBundleRequested, this, &MainWindow::handleProjectBundleRequest);
+    setAcceptDrops(true);
     connect(m_projectSync, &engine::ProjectSyncManager::driftChecked, m_commandTree, &CommandTreeWidget::setSyncDrift);
     m_syncDriftTimer = new QTimer(this);
     m_syncDriftTimer->setSingleShot(true);

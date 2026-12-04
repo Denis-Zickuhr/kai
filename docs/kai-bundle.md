@@ -98,6 +98,22 @@ the rest `text`). A note's icon, order and visibility live in `_notes.yml` of
 its directory. A single `kai.yml` keeps the old rule: its sync never writes
 collections.
 
+## Sending, receiving and converting
+
+- **File → Export…** with a folder or command: format **Project folder (.kai)**
+  or **Single file (.kai.zip)**. *Bring files into the project* copies
+  `file:` icons, upload files and binary bodies into `assets/` and rewrites
+  them as `asset:`; missing files are listed, not fatal. The exported folder is
+  self-contained (`root: "."`).
+- To receive one: **File → Import** (the folder, or the `.kai.zip`), or drag it
+  onto the Kai window. A zip is extracted to a folder you choose first; Kai
+  never runs anything from inside it, and refuses entries that would leave that
+  folder, links and oversized archives.
+- On a project folder (right click): **Convert to project folder (.kai)…**,
+  **Join into a kai.yml…** (the `.kai` folder is renamed to `.bak`, nothing is
+  deleted) and **Bring files into the project…**.
+- Terminal: `kai init --bundle`, `kai convert --bundle [dir]`.
+
 ## Variables
 
 | Variable | Value |

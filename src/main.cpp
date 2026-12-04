@@ -154,6 +154,7 @@ int main(int argc, char *argv[])
         {QStringLiteral("history"), &kai::cli::runHistoryVerb},
         {QStringLiteral("last"), &kai::cli::runLastVerb},
         {QStringLiteral("init"), &kai::cli::runInitVerb},
+        {QStringLiteral("convert"), &kai::cli::runConvertVerb},
         {QStringLiteral("store"), &kai::cli::runStoreVerb},
     };
     if (rawArgs.size() >= 2 && cliVerbs.contains(rawArgs.at(1))) {

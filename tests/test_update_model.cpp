@@ -111,6 +111,7 @@ private slots:
         ConfigManager manager;
         SettingsData settings;
         QVERIFY(!manager.exportGlobal(settings, CommandsData()).contains(QStringLiteral("include_betas")));
+        QVERIFY(manager.exportGlobal(settings, CommandsData()).contains(QStringLiteral("auto_check")));
         settings.updates.includeBetas = true;
         const QString exported = manager.exportGlobal(settings, CommandsData());
         QVERIFY(exported.contains(QStringLiteral("include_betas")));

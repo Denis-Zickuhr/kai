@@ -85,6 +85,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_agentHost = new MainWindowAgentHost(this);
     setupLayout();
     setupTrayIcon();
+    setupUpdateAutoCheck();
     trackScreenChanges();
     setupGlobalHotkey();
     setupTheme();

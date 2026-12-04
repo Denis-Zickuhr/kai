@@ -84,6 +84,14 @@ void TrayMenu::rebuild(const State &s)
     addAction(header);
     addSeparator();
 
+    if (!s.updateVersion.isEmpty()) {
+        auto *update = addAction(iconFor(QStringLiteral("refresh-cw"), t::accent()),
+            utils::tr(QStringLiteral("tray.update_available")).arg(s.updateVersion));
+        update->setObjectName(QStringLiteral("trayUpdateAction"));
+        connect(update, &QAction::triggered, this, &TrayMenu::updateRequested);
+        addSeparator();
+    }
+
     auto *toggle = addAction(iconFor(QStringLiteral("eye"), fg), utils::tr(QStringLiteral("tray.toggle")));
     connect(toggle, &QAction::triggered, this, &TrayMenu::toggleRequested);
 

@@ -53,7 +53,9 @@ QString updateStatusText(const core::UpdateState &state)
 UpdateDialog::UpdateDialog(const Context &context, QWidget *parent) : QDialog(parent), m_context(context)
 {
     setWindowTitle(utils::tr(QStringLiteral("updates.title")));
-    resize(520, 400);
+    // Quatro botões lado a lado em português precisam desta largura.
+    setMinimumWidth(680);
+    resize(680, 420);
 
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(utils::tokens::space(2));
@@ -277,10 +279,12 @@ void UpdateDialog::continueInstall()
 
 void UpdateDialog::showInstallError(const QString &code)
 {
+    // Rede e disco podem se resolver: deixa tentar de novo. Assinatura ou soma erradas, não.
+    const bool retry = m_downloading && (code == QLatin1String("network") || code == QLatin1String("disk"));
     m_downloading = false;
     m_progress->hide();
     m_cancelButton->hide();
-    m_installButton->hide();
+    m_installButton->setVisible(retry);
     m_continueButton->hide();
     m_skipButton->show();
     // Chaves: updates.install.error.insecure|network|no_checksums|no_signature|bad_signature|checksum_mismatch|too_large|

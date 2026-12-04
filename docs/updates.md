@@ -1,6 +1,6 @@
 # Updates
 
-Kai looks for a new version only when you ask:
+Kai looks for a new version when you ask:
 
 - **Help → Check for updates…** (also linked from the *Version* help topic and
   the welcome screen);
@@ -11,6 +11,14 @@ When a newer version exists, the dialog also fetches its checksum list. The
 check reads the list of releases of this repository on GitHub, over HTTPS,
 through your system proxy. GitHub sees your IP address and the Kai version;
 nothing else is sent. See [Privacy](privacy.md).
+
+## Automatic check (off by default)
+
+**Settings → General → Check automatically** makes Kai look once a day (the
+first time a minute after it starts). When there is a newer version, the tray
+icon gets a dot and its menu an **Update available** item; a notification shows
+only if notifications are on. It never opens a window, downloads or installs
+anything on its own. Importing a settings file never turns it on.
 
 ## What you see
 

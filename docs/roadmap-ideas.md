@@ -223,7 +223,7 @@ board scrolls instead of squeezing the panels. Own light implementation (no dock
 to a project (would be opt-in and off by default), per-monitor layouts, and cells that span several rows/columns (the
 alternative would be the Qt Advanced Docking System).
 
-### A13. Check for updates (high value / medium effort) — **planned for 1.1.0**
+### A13. Check for updates (high value / medium effort) — **done in 1.1.0**
 *Help → Check for updates…*, a button in Settings and `kai version --check` look up the GitHub releases (stable, or
 stable + betas), show the release notes and, on click, download the right file for how Kai is installed (installer,
 portable zip, AppImage), check its `sha256` and an ed25519 signature of `SHA256SUMS` (the releases are not

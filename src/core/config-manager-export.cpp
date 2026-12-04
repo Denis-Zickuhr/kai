@@ -363,8 +363,12 @@ QString ConfigManager::exportGlobal(const SettingsData &settings, const Commands
         settingsObj["global_actions"] = actionsArr;
     }
 
-    if (settings.updates.includeBetas) {
-        settingsObj["updates"] = QJsonObject{{QStringLiteral("include_betas"), *settings.updates.includeBetas}};
+    {
+        QJsonObject updates{{QStringLiteral("auto_check"), settings.updates.autoCheck}};
+        if (settings.updates.includeBetas) {
+            updates[QStringLiteral("include_betas")] = *settings.updates.includeBetas;
+        }
+        settingsObj["updates"] = updates;
     }
 
     // ENVIRONMENTS (pacotes selecionáveis + segredos); exportSelective lê esta

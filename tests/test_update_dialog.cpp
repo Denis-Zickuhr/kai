@@ -78,6 +78,37 @@ private slots:
         QCOMPARE(quit.size(), 1);
     }
 
+    // Falha de rede no meio do download deixa tentar de novo.
+    void aFailedDownloadOffersToTryAgain()
+    {
+        const QByteArray payload(4096, 'x');
+        FakeUpdateServer sums, file, server, signature;
+        const QByteArray list = QByteArray(64, 'a') + "  kai-2.0.0-setup.exe\n";
+        const auto key = engine::store_signature::generateKeyPair();
+        sums.response = FakeUpdateServer::reply("200 OK", list);
+        signature.response = FakeUpdateServer::reply("200 OK", engine::store_signature::sign(list, key.secretKey));
+        file.response = FakeUpdateServer::reply("500 Oops", "x");
+        server.response = FakeUpdateServer::reply("200 OK",
+            "[{\"tag_name\":\"v2.0.0\",\"assets\":["
+            "{\"name\":\"SHA256SUMS\",\"browser_download_url\":\"" + sums.url().toEncoded() + "\"},"
+            "{\"name\":\"SHA256SUMS.sig\",\"browser_download_url\":\"" + signature.url().toEncoded() + "\"},"
+            "{\"name\":\"kai-2.0.0-setup.exe\",\"size\":4096,\"browser_download_url\":\"" + file.url().toEncoded()
+            + "\"}]}]");
+        auto c = context(server, QStringLiteral("1.0.0"));
+        c.installKind = core::InstallKind::WindowsInstaller;
+        c.downloadRoot = m_dir.filePath(QStringLiteral("updates"));
+        c.publicKey = key.publicKey;
+        ui::UpdateDialog dialog(c);
+        dialog.show();
+        auto *install = dialog.findChild<QPushButton *>(QStringLiteral("updateInstallButton"));
+        QTRY_VERIFY(install->isVisible());
+        install->click();
+        auto *detail = dialog.findChild<QLabel *>(QStringLiteral("updateDetail"));
+        QTRY_COMPARE(detail->text(), utils::tr(QStringLiteral("updates.install.error.network")));
+        QVERIFY(install->isVisible());
+        QVERIFY(!dialog.findChild<QPushButton *>(QStringLiteral("updateContinueButton"))->isVisible());
+    }
+
     void sourceBuildsOnlyGetTheReleasePage()
     {
         FakeUpdateServer server;

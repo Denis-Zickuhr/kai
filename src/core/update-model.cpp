@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include "core/semver.h"
@@ -83,11 +84,27 @@ std::optional<UpdateAsset> pickAsset(const ReleaseInfo &release, InstallKind kin
     case InstallKind::AppImage: name = QStringLiteral("kai-%1-linux-x86_64.AppImage"); break;
     case InstallKind::Unmanaged: return std::nullopt;
     }
-    name = name.arg(release.version);
+    return findAsset(release, name.arg(release.version));
+}
+
+std::optional<UpdateAsset> findAsset(const ReleaseInfo &release, const QString &name)
+{
     for (const UpdateAsset &asset : release.assets) {
         if (asset.name == name) return asset;
     }
     return std::nullopt;
+}
+
+QHash<QString, QByteArray> parseSha256Sums(const QByteArray &text)
+{
+    static const QRegularExpression line(QStringLiteral(R"(^([0-9a-fA-F]{64}) [ *](.+)$)"));
+    QHash<QString, QByteArray> sums;
+    const QStringList lines = QString::fromUtf8(text).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &raw : lines) {
+        const QRegularExpressionMatch m = line.match(raw.trimmed());
+        if (m.hasMatch()) sums.insert(m.captured(2), m.captured(1).toLatin1().toLower());
+    }
+    return sums;
 }
 
 bool defaultIncludeBetas(const QString &currentVersion)

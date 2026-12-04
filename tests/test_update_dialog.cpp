@@ -1,6 +1,8 @@
 #include <QtTest>
 
+#include <QCryptographicHash>
 #include <QFile>
+#include <QSignalSpy>
 #include <QLabel>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -35,6 +37,52 @@ class TestUpdateDialog : public QObject {
     }
 
 private slots:
+    // "Instalar" baixa, confere e só então oferece fechar o Kai; nada é executado antes do segundo clique.
+    void installerFlowNeedsTwoClicks()
+    {
+        const QByteArray payload(4096, 'x');
+        FakeUpdateServer sums, file, server;
+        sums.response = FakeUpdateServer::reply("200 OK",
+            QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex() + "  kai-2.0.0-setup.exe\n");
+        file.response = FakeUpdateServer::reply("200 OK", payload);
+        server.response = FakeUpdateServer::reply("200 OK",
+            "[{\"tag_name\":\"v2.0.0\",\"assets\":["
+            "{\"name\":\"SHA256SUMS\",\"browser_download_url\":\"" + sums.url().toEncoded() + "\"},"
+            "{\"name\":\"kai-2.0.0-setup.exe\",\"size\":4096,\"browser_download_url\":\"" + file.url().toEncoded()
+            + "\"}]}]");
+        auto c = context(server, QStringLiteral("1.0.0"));
+        c.installKind = core::InstallKind::WindowsInstaller;
+        c.downloadRoot = m_dir.filePath(QStringLiteral("updates"));
+        QString started;
+        c.startInstaller = [&started](const QString &path) {
+            started = path;
+            return true;
+        };
+        ui::UpdateDialog dialog(c);
+        QSignalSpy quit(&dialog, &ui::UpdateDialog::quitRequested);
+        dialog.show();
+        auto *install = dialog.findChild<QPushButton *>(QStringLiteral("updateInstallButton"));
+        auto *proceed = dialog.findChild<QPushButton *>(QStringLiteral("updateContinueButton"));
+        QTRY_VERIFY(install->isVisible());
+        install->click();
+        QTRY_VERIFY(proceed->isVisible());
+        QVERIFY(started.isEmpty());
+        proceed->click();
+        QVERIFY(started.endsWith(QStringLiteral("2.0.0/kai-2.0.0-setup.exe")));
+        QCOMPARE(quit.size(), 1);
+    }
+
+    void sourceBuildsOnlyGetTheReleasePage()
+    {
+        FakeUpdateServer server;
+        server.response = FakeUpdateServer::reply("200 OK", releases());
+        ui::UpdateDialog dialog(context(server, QStringLiteral("1.0.0")));
+        dialog.show();
+        QTRY_VERIFY(dialog.findChild<QPushButton *>(QStringLiteral("updatePageButton"))->isVisible());
+        QTest::qWait(50);
+        QVERIFY(!dialog.findChild<QPushButton *>(QStringLiteral("updateInstallButton"))->isVisible());
+    }
+
     void initTestCase() { utils::TranslationManager::instance().loadLanguage(QStringLiteral("en")); }
     void init() { QFile::remove(m_dir.filePath(QStringLiteral("update-state.json"))); }
 

@@ -2834,5 +2834,22 @@
   "cli.version_check.available": "Kai %1 disponível (instalada: %2)\n%3",
   "cli.version_check.usage": "uso: kai version --check [--json]",
   "help.topic.updates.title": "Atualizações",
-  "help.topic.updates.keywords": "atualizar atualização versão release beta baixar"
+  "help.topic.updates.keywords": "atualizar atualização versão release beta baixar",
+  "updates.button.install": "Instalar",
+  "updates.button.download": "Baixar",
+  "updates.button.cancel": "Cancelar download",
+  "updates.button.restart": "Reiniciar agora",
+  "updates.button.install_now": "Fechar o Kai e instalar",
+  "updates.downloading": "Baixando…",
+  "updates.installing": "Trocando a AppImage…",
+  "updates.confirm.installer": "O Kai vai fechar e abrir o instalador",
+  "updates.done.saved": "Salvo em %1",
+  "updates.done.replaced": "Atualizado. A versão nova abre ao reiniciar",
+  "updates.install.error.insecure": "Endereço de download inseguro recusado",
+  "updates.install.error.network": "O download falhou, tente pela página da release",
+  "updates.install.error.no_checksums": "Esta release não tem a soma do arquivo",
+  "updates.install.error.checksum_mismatch": "O arquivo não confere com a soma",
+  "updates.install.error.too_large": "O arquivo é maior que o anunciado",
+  "updates.install.error.disk": "Não foi possível gravar o arquivo",
+  "updates.install.error.start": "Não foi possível abrir, abra manualmente"
 }

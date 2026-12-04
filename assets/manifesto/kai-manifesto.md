@@ -658,6 +658,9 @@ of a `select` parameter.
   order: 1
   # Keep it out of the tree until "Show hidden". Default: false.
   hidden: true
+  # false = "Part of the project". Default: true (personal). Not needed in files: a `.kai` folder's collections are
+  # always part of the project, and a single-file sync never writes collections.
+  local: false
   # Columns. Default: two fields, `key` and `value`.
   schema:
     - name: "key"

@@ -79,6 +79,25 @@ outside image there.
 If the folder has its own `README.md`, it is the documentation of the project
 folder; otherwise the repository's.
 
+## Collections and notes
+
+```
+collections/
+├── Servers.yml          schema + entries (or entries_file: "Servers.csv")
+├── Servers.csv          header = field names
+└── Dev/…                subdirectory = Kai folder
+notes/
+└── Dev/Release steps.md one file per note (md, txt, json, yml, xml)
+```
+
+Only collections marked **Part of the project** (collection editor) and notes
+that are not local travel; the others stay in your Kai. Secret fields are
+written empty, and your local values stay when you sync back. A CSV without a
+`.yml` gets its schema from the header (first column `key`, second `value`,
+the rest `text`). A note's icon, order and visibility live in `_notes.yml` of
+its directory. A single `kai.yml` keeps the old rule: its sync never writes
+collections.
+
 ## Variables
 
 | Variable | Value |

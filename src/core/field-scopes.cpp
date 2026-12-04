@@ -82,7 +82,7 @@ const Table &collectionTable()
 {
     static const Table table{
         F("id", S::Identity), F("folder_id", S::Identity),
-        F("name", S::Portable), F("icon", S::Portable), F("schema", S::Portable), F("order", S::Portable),
+        F("local", S::Portable), F("name", S::Portable), F("icon", S::Portable), F("schema", S::Portable), F("order", S::Portable),
         F("hidden", S::Portable),
         F("entries", S::Data),
         F("source_path", S::Local),

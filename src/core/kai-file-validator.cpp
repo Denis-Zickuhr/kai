@@ -730,7 +730,7 @@ const QSet<QString> &collectionKeys()
     static const QSet<QString> keys = {
         QStringLiteral("name"), QStringLiteral("icon"), QStringLiteral("folder"),
         QStringLiteral("hidden"), QStringLiteral("schema"), QStringLiteral("entries"),
-        QStringLiteral("id"), QStringLiteral("order"),
+        QStringLiteral("id"), QStringLiteral("order"), QStringLiteral("local"), QStringLiteral("entries_file"),
     };
     return keys;
 }

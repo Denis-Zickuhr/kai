@@ -2880,5 +2880,7 @@
   "icon_picker.tab.assets": "Project assets",
   "store.install.keep_failed": "Could not keep the package files",
   "store.preview.assets": "assets/: %1 files, %2 KB",
-  "store.issue.bundle_needs_capability": "A .kai folder needs kai.requires: project_bundle"
+  "store.issue.bundle_needs_capability": "A .kai folder needs kai.requires: project_bundle",
+  "collection.field.part_of_project": "Part of the project",
+  "collection.field.part_of_project.tip": "Goes into collections/ of a .kai project folder; secret fields stay empty"
 }

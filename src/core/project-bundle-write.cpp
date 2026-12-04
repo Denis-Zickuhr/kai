@@ -1,3 +1,4 @@
+#include "core/collection-csv.h"
 #include "core/project-bundle-write.h"
 
 #include <QCryptographicHash>
@@ -94,6 +95,11 @@ QString fileSlug(const QString &name)
 struct Disk {
     QJsonObject manifest;
     QHash<QString, QString> commandSibling; // chave do comando -> arquivo irmão do código
+    QSet<QString> manifestNotes;
+    QSet<QString> manifestCollections;
+    QHash<QString, QString> collectionFile;
+    QHash<QString, QString> collectionCsv;
+    QHash<QString, QString> noteFile;
     QHash<QString, QString> bodySibling;
     QHash<QString, QString> commandFile; // chave do comando -> arquivo
     QHash<QString, QStringList> fileKeys; // arquivo -> chaves, na ordem do arquivo
@@ -121,6 +127,8 @@ private:
     void put(const QString &relative, const QJsonObject &object, bool unchanged);
     QString folderDir(const QString &folderPath) const; // "" = não vira diretório (fica no manifesto)
     QString freeFile(const QString &dir, const QString &slug, const QString &extension = QStringLiteral("yml"));
+    void planNotes();
+    void planCollections();
     // Grava um arquivo irmão se o conteúdo mudou.
     void putText(const QString &relative, const QString &content);
     // Tira do comando o que vive num arquivo irmão (gravando-o) e deixa a referência, relativa ao .yml.
@@ -135,6 +143,8 @@ private:
     BundleWritePlan m_plan;
     QSet<QString> m_kept; // arquivos que continuam valendo
     QHash<QString, QString> m_dirs; // pasta do Kai (minúsculas) -> caminho que ficou com o diretório
+    QJsonArray m_manifestNotes;       // o que não vira arquivo (nome que não serve) ou já morava no manifesto
+    QJsonArray m_manifestCollections;
 };
 
 void Planner::put(const QString &relative, const QJsonObject &object, bool unchanged)
@@ -216,6 +226,130 @@ QJsonObject Planner::withSiblings(const QString &key, const QString &yml, QJsonO
     return command;
 }
 
+// "notes/<pasta>" ou "collections/<pasta>"; vazio se o nome da pasta não serve de diretório.
+QString itemDir(const char *top, const QString &folderPath)
+{
+    QString dir = QLatin1String(top);
+    if (folderPath.isEmpty()) return dir;
+    for (const QString &segment : folderPath.split(QLatin1Char('/'))) {
+        if (!usableDirName(segment)) return QString();
+    }
+    return dir + QLatin1Char('/') + folderPath;
+}
+
+QHash<QString, QJsonObject> itemsByKey(const QJsonObject &root, const char *key)
+{
+    QHash<QString, QJsonObject> out;
+    for (const QJsonValue &value : root.value(QLatin1String(key)).toArray()) {
+        out.insert(keyOf(value.toObject()), value.toObject());
+    }
+    return out;
+}
+
+void Planner::planNotes()
+{
+    const QHash<QString, QJsonObject> baseline = itemsByKey(m_baseline, "notes");
+    QMap<QString, QJsonObject> meta; // diretório -> _notes.yml
+    QSet<QString> metaChanged;
+    for (const QJsonValue &value : m_export.value(QStringLiteral("notes")).toArray()) {
+        const QJsonObject note = value.toObject();
+        const QString key = keyOf(note);
+        QString file = m_disk.noteFile.value(key);
+        Note probe = Note::fromJson(note);
+        if (file.isEmpty()) {
+            const QString dir = itemDir("notes", note.value(QStringLiteral("folder")).toString());
+            // Só vira arquivo se o nome do arquivo voltar a dar o mesmo nome de nota.
+            const QString fileName = noteFileName(probe);
+            if (dir.isEmpty() || QFileInfo(fileName).completeBaseName() != probe.name
+                || m_disk.manifestNotes.contains(key)
+                || m_disk.lowerPaths.contains((dir + QLatin1Char('/') + fileName).toLower())) {
+                m_manifestNotes.append(note);
+                continue;
+            }
+            file = dir + QLatin1Char('/') + fileName;
+            m_disk.lowerPaths.insert(file.toLower());
+        }
+        putText(file, probe.content);
+        const QString dir = QFileInfo(file).path();
+        QJsonObject entry;
+        for (const char *name : {"icon", "order", "hidden"}) {
+            if (note.contains(QLatin1String(name))) entry.insert(QLatin1String(name), note.value(QLatin1String(name)));
+        }
+        if (!entry.isEmpty()) meta[dir].insert(QFileInfo(file).fileName(), entry);
+        const QJsonObject before = baseline.value(key);
+        for (const char *name : {"icon", "order", "hidden"}) {
+            if (before.value(QLatin1String(name)) != note.value(QLatin1String(name))) metaChanged.insert(dir);
+        }
+    }
+    for (const QString &dir : std::as_const(metaChanged)) {
+        if (meta.value(dir).isEmpty()) continue;
+        put(dir + QStringLiteral("/_notes.yml"), meta.value(dir), false);
+    }
+    for (auto it = meta.constBegin(); it != meta.constEnd(); ++it) {
+        const QString file = it.key() + QStringLiteral("/_notes.yml");
+        if (QFileInfo::exists(m_bundle.absoluteFilePath(file))) m_kept.insert(file);
+        m_plan.files << file;
+    }
+}
+
+void Planner::planCollections()
+{
+    const QHash<QString, QJsonObject> baseline = itemsByKey(m_baseline, "collections");
+    for (const QJsonValue &value : m_export.value(QStringLiteral("collections")).toArray()) {
+        QJsonObject collection = value.toObject();
+        const QString key = keyOf(collection);
+        if (m_disk.manifestCollections.contains(key)) {
+            m_manifestCollections.append(collection);
+            continue;
+        }
+        QString file = m_disk.collectionFile.value(key);
+        QString csv = m_disk.collectionCsv.value(key);
+        if (file.isEmpty()) {
+            const QString dir = itemDir("collections", collection.value(QStringLiteral("folder")).toString());
+            if (dir.isEmpty()) {
+                m_manifestCollections.append(collection);
+                continue;
+            }
+            file = freeFile(dir, fileSlug(collection.value(QStringLiteral("name")).toString()));
+        }
+        const bool unchanged = baseline.contains(key) && baseline.value(key) == collection;
+        m_plan.files << file;
+        m_kept.insert(file);
+        if (!csv.isEmpty()) {
+            m_kept.insert(csv);
+            if (!m_plan.files.contains(csv)) m_plan.files << csv;
+        }
+        if (unchanged) continue;
+        collection.remove(QStringLiteral("folder"));
+        collection.remove(QStringLiteral("local"));
+        if (!csv.isEmpty()) {
+            // Um CSV sozinho que mudou ganha o .yml com o schema ao lado.
+            if (file == csv) {
+                file = csv.left(csv.size() - 4) + QStringLiteral(".yml");
+                m_plan.files << file;
+                m_kept.insert(file);
+            }
+            QStringList names;
+            for (const QJsonValue &field : collection.value(QStringLiteral("schema")).toArray()) {
+                names << field.toObject().value(QStringLiteral("name")).toString();
+            }
+            QVector<QStringList> rows{names};
+            for (const QJsonValue &entry : collection.value(QStringLiteral("entries")).toArray()) {
+                const QJsonObject values = entry.toObject().value(QStringLiteral("values")).toObject();
+                QStringList row;
+                for (const QString &name : std::as_const(names)) row << values.value(name).toString();
+                rows << row;
+            }
+            putText(csv, writeDelimited(rows));
+            collection.remove(QStringLiteral("entries"));
+            collection.insert(QStringLiteral("entries_file"),
+                              QDir(m_bundle.absoluteFilePath(QFileInfo(file).path()))
+                                  .relativeFilePath(m_bundle.absoluteFilePath(csv)));
+        }
+        put(file, collection, false);
+    }
+}
+
 QString Planner::freeFile(const QString &dir, const QString &slug, const QString &extension)
 {
     for (int n = 1;; ++n) {
@@ -247,10 +381,22 @@ BundleWritePlan Planner::plan()
         m_disk.fileCommands.insert(key, command);
     }
     m_disk.commandSibling = read.commandFileSiblings;
+    m_disk.collectionFile = read.collectionFiles;
+    m_disk.collectionCsv = read.collectionCsvFiles;
+    m_disk.noteFile = read.noteFiles;
+    for (const QJsonValue &v : m_disk.manifest.value(QStringLiteral("notes")).toArray()) {
+        m_disk.manifestNotes.insert(keyOf(v.toObject()));
+    }
+    for (const QJsonValue &v : m_disk.manifest.value(QStringLiteral("collections")).toArray()) {
+        m_disk.manifestCollections.insert(keyOf(v.toObject()));
+    }
     m_disk.bodySibling = read.bodyFileSiblings;
-    QDirIterator it(m_bundle.absoluteFilePath(kCommands), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        m_disk.lowerPaths.insert(m_bundle.relativeFilePath(it.next()).toLower());
+    for (const char *top : {"commands", "collections", "notes"}) {
+        QDirIterator it(m_bundle.absoluteFilePath(QLatin1String(top)), QDir::Files | QDir::Hidden,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            m_disk.lowerPaths.insert(m_bundle.relativeFilePath(it.next()).toLower());
+        }
     }
     for (const QString &file : read.files) {
         QString folder = QFileInfo(file).path();
@@ -279,6 +425,16 @@ BundleWritePlan Planner::plan()
         while (!folder.isEmpty()) {
             foldersWithCommands.insert(folder);
             folder = folder.left(qMax(0, folder.lastIndexOf(QLatin1Char('/'))));
+        }
+    }
+
+    for (const char *kind : {"notes", "collections"}) {
+        for (const QJsonValue &value : m_export.value(QLatin1String(kind)).toArray()) {
+            QString folder = value.toObject().value(QStringLiteral("folder")).toString();
+            while (!folder.isEmpty()) {
+                foldersWithCommands.insert(folder);
+                folder = folder.left(qMax(0, folder.lastIndexOf(QLatin1Char('/'))));
+            }
         }
     }
 
@@ -376,11 +532,18 @@ BundleWritePlan Planner::plan()
         m_plan.files << file;
     }
 
+    planNotes();
+    planCollections();
+
     // --- manifesto ---
     QJsonObject manifest = m_export;
     manifest.remove(QStringLiteral("commands"));
     manifest.remove(QStringLiteral("folders"));
-    for (const char *key : {"format", "root", "layout", "logo", "collections", "$schema"}) {
+    manifest.remove(QStringLiteral("notes"));
+    manifest.remove(QStringLiteral("collections"));
+    if (!m_manifestNotes.isEmpty()) manifest.insert(QStringLiteral("notes"), m_manifestNotes);
+    if (!m_manifestCollections.isEmpty()) manifest.insert(QStringLiteral("collections"), m_manifestCollections);
+    for (const char *key : {"format", "root", "layout", "logo", "$schema"}) {
         const QString name = QLatin1String(key);
         if (m_disk.manifest.contains(name)) manifest.insert(name, m_disk.manifest.value(name));
     }
@@ -398,7 +561,7 @@ BundleWritePlan Planner::plan()
             commands.append(c);
         }
         for (const char *key : {"commands", "folders", "kai_export", "format", "root", "layout", "logo", "collections",
-                                "$schema"}) {
+                                "notes", "$schema"}) {
             root.remove(QLatin1String(key));
         }
         root.insert(QStringLiteral("commands"), commands);
@@ -416,11 +579,25 @@ BundleWritePlan Planner::plan()
         meta.remove(QStringLiteral("name"));
         sameFolders = sameFolders && baselineFolders.contains(path) && baselineFolders.value(path) == meta;
     }
-    put(kManifest, manifest, sameFolders && manifestPart(m_export, now) == manifestPart(m_baseline, before));
+    // Notas e coleções que moram no manifesto também contam.
+    const auto sameInManifest = [this](const QJsonArray &items, const char *kind, const QSet<QString> &onDisk) {
+        const QHash<QString, QJsonObject> before = itemsByKey(m_baseline, kind);
+        bool same = items.size() == onDisk.size();
+        for (const QJsonValue &v : items) {
+            same = same && before.value(keyOf(v.toObject())) == v.toObject();
+        }
+        return same;
+    };
+    put(kManifest, manifest,
+        sameFolders && manifestPart(m_export, now) == manifestPart(m_baseline, before)
+            && sameInManifest(m_manifestNotes, "notes", m_disk.manifestNotes)
+            && sameInManifest(m_manifestCollections, "collections", m_disk.manifestCollections));
 
     // --- órfãos: só o que o Kai leu como item e já não tem item ---
     for (const QString &file : std::as_const(m_managed)) {
-        if (m_kept.contains(file) || !file.startsWith(kCommands + QLatin1Char('/'))
+        const bool itemArea = file.startsWith(kCommands + QLatin1Char('/')) || file.startsWith(QStringLiteral("notes/"))
+            || file.startsWith(QStringLiteral("collections/"));
+        if (m_kept.contains(file) || !itemArea
             || file.contains(QStringLiteral("..")) || !QFileInfo(m_bundle.absoluteFilePath(file)).isFile()) {
             continue;
         }
@@ -482,10 +659,12 @@ QString bundleStamp(const QString &bundleDir)
                        .arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
     };
     add(QFileInfo(bundle.absoluteFilePath(kManifest)));
-    QDirIterator it(bundle.absoluteFilePath(kCommands), QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        it.next();
-        add(it.fileInfo());
+    for (const char *top : {"commands", "collections", "notes"}) {
+        QDirIterator it(bundle.absoluteFilePath(QLatin1String(top)), QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            it.next();
+            add(it.fileInfo());
+        }
     }
     entries.sort();
     return QString::fromLatin1(

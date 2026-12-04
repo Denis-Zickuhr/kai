@@ -897,6 +897,7 @@ QJsonObject Collection::toJson() const
     if (order != -1) obj["order"] = order;
     if (!sourcePath.isEmpty()) obj["source_path"] = sourcePath;
     if (hidden) obj["hidden"] = true;
+    if (!local) obj["local"] = false;
 
     if (!schema.isEmpty()) {
         QJsonArray schemaArr;
@@ -1015,6 +1016,7 @@ Collection Collection::fromJson(const QJsonObject &obj)
         }
         c.entries.append(e);
     }
+    c.local = obj.value("local").toBool(true);
     return c;
 }
 

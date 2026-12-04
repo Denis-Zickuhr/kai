@@ -2880,5 +2880,7 @@
   "icon_picker.tab.assets": "Assets do projeto",
   "store.install.keep_failed": "Não foi possível guardar os arquivos do pacote",
   "store.preview.assets": "assets/: %1 arquivos, %2 KB",
-  "store.issue.bundle_needs_capability": "Uma pasta .kai exige kai.requires: project_bundle"
+  "store.issue.bundle_needs_capability": "Uma pasta .kai exige kai.requires: project_bundle",
+  "collection.field.part_of_project": "Faz parte do projeto",
+  "collection.field.part_of_project.tip": "Vai para collections/ de uma pasta de projeto .kai; campos secretos saem vazios"
 }

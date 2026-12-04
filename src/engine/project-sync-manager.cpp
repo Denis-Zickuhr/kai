@@ -309,12 +309,27 @@ void countItems(const QString &jsonText, int &folders, int &commands)
     commands = root.value(QStringLiteral("commands")).toArray().size();
 }
 
+void collectDescendantFolderIds(const QString &folderId, const QVector<core::Folder> &folders, QSet<QString> &out);
+
 QString exportedSubtreeJson(const QString &folderId, const core::CommandsData &data,
                             const QVector<core::Collection> &collections)
 {
-    // Enxuto (sem ids) e SEM coleções: o arquivo leva só as referências por nome.
+    // Enxuto (sem ids). Num arquivo único, coleções só como referência por nome; numa pasta de projeto, as marcadas
+    // "Faz parte do projeto" vão junto (campos secretos vazios).
+    QVector<core::Collection> projectCollections;
+    const bool bundle = std::any_of(data.folders.cbegin(), data.folders.cend(), [&folderId](const core::Folder &f) {
+        return f.id == folderId && !f.projectBundle.isEmpty();
+    });
+    if (bundle) {
+        QSet<QString> subtree{folderId};
+        collectDescendantFolderIds(folderId, data.folders, subtree);
+        for (const core::Collection &c : collections) {
+            if (!c.local && subtree.contains(c.folderId)) projectCollections << c;
+        }
+    }
     QJsonObject root = QJsonDocument::fromJson(
-        core::ConfigManager::exportFolder(folderId, data, {}, /*terminalProfiles=*/{}, /*lean=*/true).toUtf8()).object();
+        core::ConfigManager::exportFolder(folderId, data, projectCollections, /*terminalProfiles=*/{}, /*lean=*/true)
+            .toUtf8()).object();
     liftRootFolder(root);
     writeCollectionReferences(root, collections);
     return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented));
@@ -503,12 +518,14 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         fromDisk.direction = SyncDirection::FileToKai;
         const SyncPlan diskPlan = computePlan(fromDisk);
         core::CommandsData asDisk = in.data;
+        QVector<core::Collection> diskCollections = in.collections;
         if (diskPlan.status == SyncPlan::Status::Failed || !mergeFileIntoData(diskPlan, asDisk, in.collections)) {
             return failed(plan, QStringLiteral("project_sync.error.invalid_file"), diskPlan.errorDetail);
         }
+        mergeFileCollections(diskPlan, in.data, asDisk, diskCollections);
         const core::BundleWritePlan write = core::planBundleWrite(
             location, QJsonDocument::fromJson(kaiJson.toUtf8()).object(),
-            QJsonDocument::fromJson(exportedSubtreeJson(in.folderId, asDisk, in.collections).toUtf8()).object(),
+            QJsonDocument::fromJson(exportedSubtreeJson(in.folderId, asDisk, diskCollections).toUtf8()).object(),
             in.managedFiles);
         if (!write.ok) {
             return failed(plan, QStringLiteral("project_sync.error.invalid_file"), write.error);
@@ -585,7 +602,7 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         if (!plan.imported.ok) {
             return failed(plan, QStringLiteral("project_sync.error.import_failed"), plan.imported.errorMessage);
         }
-        plan.ignoredCollections = static_cast<int>(plan.imported.collections.size());
+        plan.ignoredCollections = bundle ? 0 : static_cast<int>(plan.imported.collections.size());
     } else {
         // Formato de projeto escrito à mão: ids gerados a partir da pasta de destino.
         core::ProjectFormatContent content =
@@ -595,9 +612,10 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         plan.imported.folders = content.subFolders;
         plan.imported.commands = content.commands;
         plan.imported.notes = content.notes;
+        plan.imported.collections = content.collections;
         plan.fileFolders = static_cast<int>(content.subFolders.size());
         plan.fileCommands = static_cast<int>(content.commands.size());
-        plan.ignoredCollections = static_cast<int>(content.collections.size());
+        plan.ignoredCollections = bundle ? 0 : static_cast<int>(content.collections.size());
     }
     if (plan.fileHash == plan.kaiHash || (kaiUnchangedSinceSync && fileUnchangedSinceSync)) {
         plan.status = SyncPlan::Status::NothingToDo;
@@ -942,15 +960,128 @@ void reconcileIds(core::ConfigManager::ImportResult &imported, const core::Comma
 } // namespace
 
 bool ProjectSyncManager::applyFileToKai(const SyncPlan &plan, core::CommandsData &data,
-                                        const QVector<core::Collection> &collections, int *unresolvedActions)
+                                        const QVector<core::Collection> &collections, int *unresolvedActions,
+                                        QVector<core::Collection> *projectCollections)
 {
+    const core::CommandsData before = data;
     if (!mergeFileIntoData(plan, data, collections, unresolvedActions)) {
         return false;
     }
+    if (projectCollections) {
+        mergeFileCollections(plan, before, data, *projectCollections);
+    }
     recordSynced(plan.folderId, plan.fileHash,
-                 canonicalHash(exportedSubtreeJson(plan.folderId, data, collections)), plan.bundleFiles);
+                 canonicalHash(exportedSubtreeJson(plan.folderId, data,
+                                                   projectCollections ? *projectCollections : collections)),
+                 plan.bundleFiles);
     utils::Logger::info(kLogTag, QStringLiteral("Arquivo -> Kai concluído: %1").arg(plan.filePath));
     return true;
+}
+
+void ProjectSyncManager::mergeFileCollections(const SyncPlan &plan, const core::CommandsData &before,
+                                              core::CommandsData &after, QVector<core::Collection> &collections)
+{
+    if (plan.bundleDir.isEmpty()) {
+        return; // arquivo único: coleções nunca são do arquivo no sync
+    }
+    // Caminho de uma pasta abaixo de `root` ("A/B"); vazio = a própria raiz.
+    const auto pathIn = [](const QVector<core::Folder> &folders, QString id, const QString &root) {
+        QStringList parts;
+        QSet<QString> seen;
+        while (!id.isEmpty() && id != root && !seen.contains(id)) {
+            seen.insert(id);
+            const auto it = std::find_if(folders.cbegin(), folders.cend(), [&id](const core::Folder &f) { return f.id == id; });
+            if (it == folders.cend()) break;
+            parts.prepend(it->name);
+            id = it->parentId.value_or(QString());
+        }
+        return parts.join(QLatin1Char('/'));
+    };
+    QSet<QString> subtreeBefore{plan.folderId};
+    collectDescendantFolderIds(plan.folderId, before.folders, subtreeBefore);
+    QSet<QString> subtreeAfter{plan.folderId};
+    collectDescendantFolderIds(plan.folderId, after.folders, subtreeAfter);
+    QHash<QString, QString> folderByPath{{QString(), plan.folderId}};
+    for (const core::Folder &f : std::as_const(after.folders)) {
+        if (subtreeAfter.contains(f.id) && f.id != plan.folderId) {
+            folderByPath.insert(pathIn(after.folders, f.id, plan.folderId), f.id);
+        }
+    }
+
+    // As do projeto que o Kai tinha aqui saem; as pessoais ficam intocadas.
+    QHash<QString, core::Collection> previous; // "pasta\x1fnome"
+    QVector<core::Collection> kept;
+    for (const core::Collection &c : std::as_const(collections)) {
+        if (!c.local && subtreeBefore.contains(c.folderId)) {
+            previous.insert(pathIn(before.folders, c.folderId, plan.folderId) + QChar(0x1f) + c.name, c);
+        } else {
+            kept << c;
+        }
+    }
+
+    // Raiz do que foi importado (formato de export): a pasta que não tem pai no próprio arquivo.
+    QString importedRoot;
+    for (const core::Folder &f : plan.imported.folders) {
+        if (plan.imported.scope == QLatin1String("folder") && (!f.parentId.has_value() || f.parentId->isEmpty())) {
+            importedRoot = f.id;
+        }
+    }
+
+    QHash<QString, QString> idMap;    // id importado -> id que fica
+    QHash<QString, QString> idByName; // para quem guardou só o nome
+    for (core::Collection incoming : plan.imported.collections) {
+        QString path = pathIn(plan.imported.folders, incoming.folderId, importedRoot);
+        if (incoming.folderId == plan.folderId) path.clear();
+        const QString key = path + QChar(0x1f) + incoming.name;
+        const QString importedId = incoming.id;
+        incoming.local = false;
+        incoming.folderId = folderByPath.value(path, plan.folderId);
+        const auto old = previous.constFind(key);
+        if (old != previous.constEnd()) {
+            incoming.id = old->id;
+            // Segredos não vêm no arquivo: a entrada com os mesmos valores visíveis mantém o dela (e o id).
+            QStringList secrets;
+            for (const core::CollectionField &field : std::as_const(incoming.schema)) {
+                if (field.secret) secrets << field.name;
+            }
+            QVector<bool> used(old->entries.size(), false);
+            for (core::CollectionEntry &entry : incoming.entries) {
+                for (int i = 0; i < old->entries.size(); ++i) {
+                    if (used.at(i)) continue;
+                    auto visible = old->entries.at(i).values;
+                    for (const QString &name : std::as_const(secrets)) visible.remove(name);
+                    auto mine = entry.values;
+                    for (const QString &name : std::as_const(secrets)) mine.remove(name);
+                    if (visible != mine) continue;
+                    used[i] = true;
+                    entry.id = old->entries.at(i).id;
+                    entry.favorite = old->entries.at(i).favorite;
+                    for (const QString &name : std::as_const(secrets)) {
+                        if (old->entries.at(i).values.contains(name)) {
+                            entry.values.insert(name, old->entries.at(i).values.value(name));
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        idMap.insert(importedId, incoming.id);
+        idByName.insert(incoming.name, incoming.id);
+        kept << incoming;
+    }
+    collections = kept;
+
+    for (core::Command &command : after.commands) {
+        if (!subtreeAfter.contains(command.folderId)) continue;
+        for (core::Parameter &param : command.params) {
+            if (idMap.contains(param.collectionId)) {
+                param.collectionId = idMap.value(param.collectionId);
+            } else if (param.collectionId.isEmpty() && idByName.contains(param.collectionName)) {
+                param.collectionId = idByName.value(param.collectionName);
+                param.collectionName.clear();
+            }
+        }
+    }
 }
 
 bool ProjectSyncManager::mergeFileIntoData(const SyncPlan &plan, core::CommandsData &data,

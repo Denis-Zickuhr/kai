@@ -189,6 +189,8 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/project-format.h
     src/core/project-format.cpp
     src/core/asset-ref.h
+    src/core/collection-csv.h
+    src/core/collection-csv.cpp
     src/core/asset-ref.cpp
     src/core/project-location.h
     src/core/project-location.cpp

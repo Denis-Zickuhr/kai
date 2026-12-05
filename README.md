@@ -146,36 +146,17 @@ Download from [Releases](https://github.com/Denis-Zickuhr/kai/releases):
   Windows" and "add to PATH" are opt-in) or the portable `.zip`.
 - **Linux:** the `.AppImage`, or build from source (below).
 
-| Channel | Branch | Tags | Signed |
+| Channel | Branch | Tags | Code-signed |
 |---|---|---|---|
-| Stable | `main` | `vX.Y.Z` | not yet (see [Code signing policy](#code-signing-policy)) |
+| Stable | `main` | `vX.Y.Z` | no |
 | Beta | `main` | `vX.Y.Z-beta.N` | no |
 
-Both channels are built by GitHub Actions from the `main` branch. Beta builds
-are published as GitHub pre-releases and may change without notice. Each
-release lists the SHA-256 of its files in `SHA256SUMS`.
+Releases are built and published by the maintainer. Beta builds are GitHub
+pre-releases and may change without notice. Each release lists the SHA-256 of
+its files in `SHA256SUMS`.
 
----
-
-## Code signing policy
-
-Kai's Windows builds are **not code-signed yet**. Free code signing through
-[SignPath.io](https://about.signpath.io), with a certificate by
-[SignPath Foundation](https://signpath.org), has been requested and is not
-active. Until it is, every release — stable and beta — is built unsigned, and
-Windows SmartScreen may warn the first time you run the installer or `kai.exe`.
-
-Once signing is approved, the policy will be:
-
-- **Signed:** `kai.exe`, `kai.com` and the installer of **stable** releases
-  (`vX.Y.Z`), built by GitHub Actions from the `main` branch.
-- **Not signed:** beta builds (`-beta`) and third-party DLLs (Qt), which keep
-  their own publishers' signatures.
-- **Roles:** Authors, Reviewers and Approvers are the repository owner,
-  [Denis Zickuhr](https://github.com/Denis-Zickuhr). Every signing request is
-  approved manually.
-- **Privacy:** see the [privacy policy](docs/privacy.md). Kai has no telemetry
-  and no automatic update check.
+Windows builds are not code-signed, so SmartScreen may warn the first time you
+run the installer or `kai.exe`.
 
 ---
 

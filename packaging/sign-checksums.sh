@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assina o SHA256SUMS de uma release (ed25519) para o "Buscar atualização" do Kai. Usado pelos workflows de release.
+# Assina o SHA256SUMS de uma release (ed25519) para o "Buscar atualização" do Kai. Usado pelo packaging/release.py.
 # A chave privada (PEM) vem da variável UPDATE_SIGNING_KEY; o resultado é <arquivo>.sig.
 set -euo pipefail
 

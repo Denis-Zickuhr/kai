@@ -59,11 +59,12 @@ A release without a valid signature gets no button, only the release page.
 
 ### The signing key (maintainer)
 
-The private key is the `UPDATE_SIGNING_KEY` secret of the `release`
-environment on GitHub, signed with `packaging/sign-checksums.sh`, which also
-refuses to sign with a key that does not match the one in the source. Keep a
-copy outside GitHub. If it is lost or replaced, the versions already installed
-cannot verify the next release: users download once by hand.
+The private key is a PEM file that only the maintainer has
+(`~/kai-update-signing-key.pem` by default). `packaging/release.py` asks for it
+and signs with `packaging/sign-checksums.sh`, which refuses a key that does not
+match the one in the source. Keep a backup. If it is lost or replaced, the
+versions already installed cannot verify the next release: users download once
+by hand.
 
 The skipped version and the last check are kept in `update-state.json` in your
 config folder. They are not exported.

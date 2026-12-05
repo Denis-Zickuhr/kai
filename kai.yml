@@ -70,6 +70,16 @@ commands:
     name: "Build Windows package"
     order: 18
     type: "command"
+  - cli_path: "publish"
+    command: "import runpy\nrunpy.run_path(\"packaging/release.py\", run_name=\"__main__\")"
+    description: "Builds origin/main or origin/beta in Docker, signs the checksums and publishes the GitHub release."
+    folder: "Tools/Packaging"
+    icon: "rocket"
+    kip: true
+    language: "python"
+    name: "Publish release"
+    order: 19
+    type: "command"
 env_vars:
   KAI_BUILD_DIR: "dist/dev"
   KAI_DEV_CONTAINER: "kai-dev"

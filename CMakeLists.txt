@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(kai VERSION 1.1.0 LANGUAGES CXX C)
 
 # Fonte única da versão: project(VERSION X.Y.Z) + KAI_VERSION_PRERELEASE (ex.: "beta.1"; vazio no estável, que é o
-# default). O CI passa o sufixo a partir da tag (-DKAI_VERSION_PRERELEASE=beta.1). KAI_VERSION_STRING é a versão
+# default). O packaging/release.py passa o sufixo a partir da tag. KAI_VERSION_STRING é a versão
 # exibida (Sobre, Ajuda, MCP, nome dos artefatos); o VERSIONINFO numérico do Windows usa só X.Y.Z.0.
 set(KAI_VERSION_PRERELEASE "beta.1" CACHE STRING "Sufixo de pré-release (ex.: beta.1). Vazio = versão estável.")
 if(KAI_VERSION_PRERELEASE)
@@ -1018,7 +1018,7 @@ endif()
 # Linux/macOS este bloco é ignorado.
 if(WIN32)
     enable_language(RC)
-    # VERSIONINFO do kai.exe e do kai.com: mesmo ProductName/ProductVersion (a SignPath impõe isso nos metadados).
+    # VERSIONINFO do kai.exe e do kai.com: mesmo ProductName/ProductVersion.
     string(REPLACE "." "," KAI_VERSION_CSV "${PROJECT_VERSION}.0")
     configure_file(packaging/windows/kai-version.h.in ${CMAKE_BINARY_DIR}/generated/kai-version.h @ONLY)
     set(KAI_RC_FLAGS "-I${CMAKE_SOURCE_DIR}/packaging/windows -I${CMAKE_BINARY_DIR}/generated")

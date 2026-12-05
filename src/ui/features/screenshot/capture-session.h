@@ -19,7 +19,7 @@ class QPainter;
 namespace kai::ui {
 
 // O que o usuário pediu para fazer com a seleção.
-enum class CaptureAction { Primary, Copy, Save, SaveAs, Pin, Open };
+enum class CaptureAction { Primary, Copy, Save, SaveAs, Pin, Open, Ocr };
 
 // Estado compartilhado pelos overlays de uma captura (um por tela): imagem congelada e seleção, no canvas.
 class CaptureSession : public QObject {
@@ -44,6 +44,10 @@ public:
     int pickedScreen() const { return m_picked; }
     bool hasPickedScreen() const { return m_hasPicked; }
 
+    // Modo "capturar texto": soltar a seleção já lê o texto.
+    void setTextCapture(bool on) { m_textCapture = on; }
+    bool textCapture() const { return m_textCapture; }
+
     // --- anotação ---
     engine::AnnotationDocument &document() { return m_document; }
     engine::AnnotationTool tool() const { return m_tool; }
@@ -61,8 +65,29 @@ public:
     // O item em construção (arrasto ou texto sendo digitado).
     std::optional<engine::Annotation> &draft() { return m_draft; }
     void commitDraft();
-    // Pinta as anotações (e o rascunho) num painter em coordenadas do canvas.
-    void paintAnnotations(QPainter &painter) const;
+    void cancelDraft();
+
+    // --- textos já postos: selecionar, editar, mover, apagar ---
+    int textAt(const QPointF &canvasPoint) const; // índice do texto sob o ponto, ou -1
+    int selectedItem() const { return m_selected; }
+    void selectItem(int index);
+    void removeSelectedItem();
+    void editText(int index);  // o item vira o rascunho, até confirmar
+    bool editingText() const;  // há um texto sendo digitado
+    int editedItem() const { return m_edited; }
+    // O texto em foco: o digitado ou o selecionado.
+    std::optional<engine::Annotation> focusedText() const;
+    QString textFontFamily() const { return m_font; }
+    int textSize() const { return m_textSize; }
+    void setTextFontFamily(const QString &family);
+    void setTextSize(int pixels);
+    void undo();
+    void redo();
+    // Um item sendo arrastado (a caixa segue o ponteiro; só entra no histórico ao soltar).
+    void moveSelectedTo(const QPointF &topLeft);
+    // Pinta as anotações (e o rascunho) num painter em coordenadas do canvas. `withoutTypedText`: o overlay que
+    // mostra o editor não pinta o texto por baixo dele.
+    void paintAnnotations(QPainter &painter, bool withoutTypedText = false) const;
 
     void notifyChanged() { emit changed(); }
     void request(CaptureAction action) { emit actionRequested(action); }
@@ -83,6 +108,7 @@ private:
     bool m_waitingScreen = false;
     int m_picked = 0;
     bool m_hasPicked = false;
+    bool m_textCapture = false;
     engine::AnnotationDocument m_document;
     engine::AnnotationTool m_tool = engine::AnnotationTool::Select;
     QColor m_color;
@@ -92,6 +118,12 @@ private:
     QString m_stamp = QStringLiteral("check");
     engine::StampPainter m_stampPainter;
     std::optional<engine::Annotation> m_draft;
+    int m_selected = -1;
+    int m_edited = -1; // item do documento que o rascunho substitui
+    QString m_font;
+    int m_textSize = 24;
+
+    template <typename Change> void changeText(Change change);
 };
 
 } // namespace kai::ui

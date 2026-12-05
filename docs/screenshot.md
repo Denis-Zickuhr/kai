@@ -33,12 +33,20 @@ capture stays on top: drag to move, wheel to zoom, Ctrl+wheel for opacity, Esc
 or double click to close; it is not restored next time. **Open in default app**
 saves the file (in your folder, or a temporary one) and opens it.
 
-Press a tool key again to go back to selecting. The mouse wheel changes the
-thickness; Shift keeps squares, circles and 15° lines. Undo with Ctrl+Z, redo
-with Ctrl+Shift+Z or Ctrl+Y. While typing text, Enter breaks the line,
-Ctrl+Enter (or a click elsewhere) places it and Esc drops it. Pixelate and blur
-hide content from a casual look; to hide a secret for good use the filled
-rectangle.
+The chosen tool is highlighted and the pointer shows its icon. Press its key
+again to go back to selecting (the magnifier only shows then, and with the
+color picker). The mouse wheel changes the thickness; Shift keeps squares,
+circles and 15° lines. Undo with Ctrl+Z, redo with Ctrl+Shift+Z or Ctrl+Y.
+Pixelate and blur hide content from a casual look; to hide a secret for good
+use the filled rectangle.
+
+### Text
+
+With **T**, click and type in the box; Enter breaks the line, Ctrl+Enter or a
+click elsewhere places it, Esc drops the change. A placed text stays editable:
+drag it to move, click it (text tool) or double click it to edit, Delete removes
+it. Font and size are in the bar under the tools (the wheel also changes the
+size) and the color palette applies to the selected text.
 
 Without a selection the action takes the whole screen. In **All screens** one
 window covers each monitor and a selection can cross them. If saving fails the
@@ -80,7 +88,20 @@ areas with no monitor are transparent in PNG and black in JPG.
 ## Shortcuts
 
 No global shortcut is set by default; set them in **Settings → Screenshot**.
+PrintScreen can be bound by pressing it in the field. On Windows, turn off
+"Use the Print screen key to open screen capture" first.
 A shortcut already taken by the system shows **In use by the system**.
+
+## Capture text (OCR)
+
+**Capture text** (tray, command palette or its own shortcut): drag over the
+text and release. The text goes to the clipboard and a notification shows what
+was copied, even with notifications off. In a normal capture, the **Copy text**
+button (Ctrl+T) reads the selection.
+
+Recognition runs on your machine. Windows uses its built-in OCR with your
+profile languages; Linux needs `tesseract` installed (Portuguese and English
+are used when present). What you covered or blurred is not read.
 
 ## Where it works
 

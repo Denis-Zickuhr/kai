@@ -5,6 +5,7 @@
 
 #include "engine/screenshot/annotation-document.h"
 
+class QFontComboBox;
 class QSlider;
 class QSpinBox;
 class QToolButton;
@@ -24,6 +25,8 @@ public:
     void toggleSidePanel();
     void showColorPopup();
     void showStampPicker();
+    // A barra de fonte e tamanho (visível com a ferramenta de texto ou um texto em foco).
+    void refreshTextBar(const QRect &anchor);
 
 private:
     QToolButton *button(const QString &icon, const QString &tipKey, const QString &objectName);
@@ -35,6 +38,9 @@ private:
     QToolButton *m_undo = nullptr;
     QToolButton *m_redo = nullptr;
     QWidget *m_panel = nullptr;
+    QWidget *m_textBar = nullptr;
+    QFontComboBox *m_font = nullptr;
+    QSpinBox *m_textSize = nullptr;
     QSpinBox *m_thickness = nullptr;
     QSlider *m_opacity = nullptr;
 };

@@ -13,7 +13,7 @@ struct ScreenshotSettings {
     QString defaultMode = QStringLiteral("current"); // "current" | "all"
     int delaySec = 0;
     bool hideKaiWindows = false;
-    // Atalhos globais por id ("gui", "gui_current", "gui_all", "screen", "full"). Nenhum vem ligado.
+    // Atalhos globais por id ("gui", "gui_current", "gui_all", "screen", "full", "ocr"). Nenhum vem ligado.
     QMap<QString, QString> hotkeys;
 
     QString saveDir; // vazio = perguntar no primeiro salvar

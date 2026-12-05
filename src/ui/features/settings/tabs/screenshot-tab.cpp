@@ -99,7 +99,7 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
         row->addWidget(status);
         m_hotkeys.insert(id, field);
         m_status.insert(id, status);
-        // Chaves: settings.screenshot.hotkey.gui|gui_current|gui_all|screen|full
+        // Chaves: settings.screenshot.hotkey.gui|gui_current|gui_all|screen|full|ocr
         sf::addField(grid, shortcuts, utils::tr(QStringLiteral("settings.screenshot.hotkey.") + id), host);
         host->setVisible(session != engine::SessionKind::Wayland);
         if (auto *label = grid->itemAtPosition(grid->rowCount() - 1, 0)) {

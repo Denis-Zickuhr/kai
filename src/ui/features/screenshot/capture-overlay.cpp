@@ -1,5 +1,9 @@
 #include "ui/features/screenshot/capture-overlay.h"
 
+#include <QTextDocument>
+#include <QTextCursor>
+#include <QPlainTextEdit>
+#include <QFontInfo>
 #include <QHash>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -10,7 +14,9 @@
 
 #include <cmath>
 
+#include "engine/screenshot/annotation-renderer.h"
 #include "ui/features/screenshot/capture-toolbar.h"
+#include "ui/shared/lucide-icons.h"
 #include "ui/shared/native-window-snap.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
@@ -24,6 +30,21 @@ using Tool = engine::AnnotationTool;
 namespace {
 constexpr int kHandleSize = 8; // lógico
 }
+
+// A caixa onde o texto é digitado (cursor, seleção e acentos do sistema funcionam).
+class CaptureTextEditor : public QPlainTextEdit {
+public:
+    explicit CaptureTextEditor(QWidget *parent) : QPlainTextEdit(parent)
+    {
+        setObjectName(QStringLiteral("captureTextEditor"));
+        setFrameShape(QFrame::NoFrame);
+        setLineWrapMode(QPlainTextEdit::NoWrap);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        document()->setDocumentMargin(0);
+        setCursor(Qt::IBeamCursor);
+    }
+};
 
 CaptureOverlay::CaptureOverlay(CaptureSession *session, int screenIndex)
     : QWidget(nullptr), m_session(session), m_index(screenIndex)
@@ -42,7 +63,9 @@ CaptureOverlay::CaptureOverlay(CaptureSession *session, int screenIndex)
     m_toolbar = new CaptureToolbar(m_session, this);
     m_toolbar->hide();
     connect(m_session, &CaptureSession::changed, this, [this]() {
+        syncTextEditor();
         placeToolbar();
+        if (!(QGuiApplication::mouseButtons() & Qt::LeftButton)) updateCursorShape(m_session->cursor());
         update();
     });
     m_thicknessTimer.setSingleShot(true);
@@ -62,6 +85,12 @@ void CaptureOverlay::placeToolbar()
         : QPoint(selection.rect().x() + selection.rect().width() - 1, selection.rect().y() + selection.rect().height() - 1);
     if (selection.isEmpty() || dragging || m_session->layout().screenAt(corner) != m_index) {
         m_toolbar->hide();
+        // Sem seleção ainda se pode escrever: a barra de texto vai para o topo.
+        if (selection.isEmpty() && m_index == m_session->layout().screenAt(m_session->cursor())) {
+            m_toolbar->refreshTextBar(QRect());
+        } else if (m_index != m_session->layout().screenAt(m_session->cursor()) || dragging) {
+            m_toolbar->refreshTextBar(QRect(-1, -1, 0, 0));
+        }
         return;
     }
     m_toolbar->refresh();
@@ -74,11 +103,114 @@ void CaptureOverlay::placeToolbar()
     m_toolbar->move(qBound(0, x, qMax(0, width() - m_toolbar->width())), qBound(0, y, qMax(0, height() - m_toolbar->height())));
     m_toolbar->show();
     m_toolbar->raise();
+    m_toolbar->refreshTextBar(m_toolbar->geometry());
 }
 
-bool CaptureOverlay::editingText() const
+bool CaptureOverlay::magnifierVisible() const
 {
-    return m_session->draft() && m_session->draft()->tool == Tool::Text;
+    const Tool tool = m_session->tool();
+    const auto &selection = m_session->selection();
+    return m_session->settings().showMagnifier && (tool == Tool::Select || tool == Tool::Picker)
+        && (selection.isEmpty() || selection.activeHandle() != Handle::Inside) && !m_movingText;
+}
+
+void CaptureOverlay::syncTextEditor()
+{
+    const auto &draft = m_session->draft();
+    const bool here = m_session->editingText() && !m_movingText && !draft->points.isEmpty()
+        && qMax(0, m_session->layout().screenAt(draft->points.first().toPoint())) == m_index;
+    if (!here) {
+        if (!m_editor) return;
+        m_editor->removeEventFilter(this);
+        m_editor->hide();
+        m_editor->setObjectName(QString()); // já não é a caixa em uso
+        m_editor->deleteLater();
+        m_editor = nullptr;
+        if (isVisible()) {
+            setFocus();
+            grabKeyboard();
+        }
+        return;
+    }
+    const bool created = !m_editor;
+    if (created) {
+        releaseKeyboard(); // o teclado passa a ser da caixa de texto
+        m_editor = new CaptureTextEditor(this);
+        m_editor->setPlainText(draft->text);
+        m_editor->moveCursor(QTextCursor::End);
+        m_editor->installEventFilter(this);
+        connect(m_editor, &QPlainTextEdit::textChanged, this, [this]() {
+            if (!m_session->editingText()) return;
+            m_session->draft()->text = m_editor->toPlainText();
+            m_session->notifyChanged();
+        });
+    }
+    const double scale = m_session->layout().scale(m_index);
+    QFont font = engine::textFont(*draft);
+    const int pixels = qMax(6, qRound(font.pixelSize() / scale));
+    const QString style = QStringLiteral(
+        "QPlainTextEdit#captureTextEditor { background: transparent; border: none; border-radius: %1px; padding: 0;"
+        " color: %2; font-family: \"%3\"; font-size: %4px; }")
+        .arg(tk::radiusSm()).arg(draft->color.name(), QFontInfo(font).family()).arg(pixels);
+    if (m_editor->styleSheet() != style) m_editor->setStyleSheet(style);
+    const QRectF bounds = engine::textBounds(*draft);
+    const QPointF at = m_session->layout().canvasToLocal(m_index, draft->points.first());
+    m_editor->setGeometry(QRectF(at, QSizeF(bounds.width() / scale + pixels * 2.0,
+                                            bounds.height() / scale + pixels * 0.5)).toAlignedRect());
+    if (created) {
+        m_editor->show();
+        activateWindow();
+        m_editor->setFocus();
+    }
+}
+
+bool CaptureOverlay::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_editor && event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->key() == Qt::Key_Escape) {
+            m_session->cancelDraft();
+            return true;
+        }
+        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && (key->modifiers() & Qt::ControlModifier)) {
+            m_session->commitDraft();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+// Cursor de mira com o ícone da ferramenta ao lado, para saber o que o clique fará.
+QCursor CaptureOverlay::toolCursor() const
+{
+    static const QHash<Tool, QString> icons = {
+        {Tool::Pencil, "pencil"}, {Tool::Line, "minus"}, {Tool::Arrow, "arrow-up-right"}, {Tool::Rect, "square"},
+        {Tool::FilledRect, "square"}, {Tool::Ellipse, "circle"}, {Tool::Marker, "highlighter"}, {Tool::Text, "type"},
+        {Tool::Counter, "list-ordered"}, {Tool::Pixelate, "grid-3x3"}, {Tool::Blur, "droplets"},
+        {Tool::Invert, "contrast"}, {Tool::Stamp, "stamp"}, {Tool::Picker, "pipette"}};
+    const QString icon = icons.value(m_session->tool());
+    if (icon.isEmpty()) return QCursor(Qt::CrossCursor);
+    static QHash<QString, QCursor> cache;
+    const auto cached = cache.constFind(icon);
+    if (cached != cache.constEnd()) return cached.value();
+    QPixmap pixmap(32, 32);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    // Contorno escuro por baixo do claro: visível sobre qualquer imagem.
+    for (const auto &[color, width] : {std::pair{QColor(Qt::black), 3}, std::pair{QColor(Qt::white), 1}}) {
+        painter.setPen(QPen(color, width));
+        painter.drawLine(1, 8, 15, 8);
+        painter.drawLine(8, 1, 8, 15);
+    }
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(0, 0, 0, 200));
+    painter.drawEllipse(QRectF(12, 12, 20, 20));
+    LucideIcons::paint(painter, icon, Qt::white, QRectF(15, 15, 14, 14));
+    painter.end();
+    const QCursor cursor(pixmap, 8, 8);
+    cache.insert(icon, cursor);
+    return cursor;
 }
 
 void CaptureOverlay::present(bool takeKeyboard)
@@ -201,8 +333,21 @@ void CaptureOverlay::paintEvent(QPaintEvent *)
     const double scale = m_session->layout().scale(m_index);
     painter.scale(1.0 / scale, 1.0 / scale);
     painter.translate(-m_session->layout().physicalRect(m_index).topLeft());
-    m_session->paintAnnotations(painter);
+    m_session->paintAnnotations(painter, m_editor != nullptr);
     painter.restore();
+
+    // Caixa do texto digitado ou selecionado (não vai para o arquivo).
+    if (const auto text = m_session->focusedText()) {
+        const QRectF bounds = engine::textBounds(*text);
+        QRectF box(m_session->layout().canvasToLocal(m_index, bounds.topLeft()), bounds.size() / scale);
+        if (m_editor) box = box.united(QRectF(m_editor->geometry()));
+        box.adjust(-5, -4, 5, 4);
+        painter.setPen(QPen(Qt::black, 3));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(box, tk::radiusSm(), tk::radiusSm());
+        painter.setPen(QPen(QColor(tk::accent()), 1, Qt::DashLine));
+        painter.drawRoundedRect(box, tk::radiusSm(), tk::radiusSm());
+    }
 
     painter.setRenderHint(QPainter::Antialiasing);
     if (!selection.isEmpty()) {
@@ -225,15 +370,17 @@ void CaptureOverlay::paintEvent(QPaintEvent *)
                       local.topLeft() - QPointF(0, 30));
         }
     }
-    if (settings.showMagnifier
-        && (selection.isEmpty() || selection.activeHandle() != Handle::Inside)) {
+    if (magnifierVisible()) {
         paintMagnifier(painter);
     }
     if (!m_thicknessText.isEmpty()) {
         paintChip(painter, m_thicknessText, mapFromGlobal(QCursor::pos()) + QPointF(16, -30));
     }
     const QString hint = !m_message.isEmpty() ? m_message
-        : settings.showHints && selection.isEmpty() ? utils::tr(QStringLiteral("screenshot.overlay.hint")) : QString();
+        : settings.showHints && selection.isEmpty()
+        ? utils::tr(m_session->textCapture() ? QStringLiteral("screenshot.overlay.hint_ocr")
+                                             : QStringLiteral("screenshot.overlay.hint"))
+        : QString();
     if (!hint.isEmpty()) {
         const QFontMetrics metrics(painter.font());
         paintChip(painter, hint, QPointF((width() - metrics.horizontalAdvance(hint)) / 2.0, height() - 48));
@@ -242,7 +389,17 @@ void CaptureOverlay::paintEvent(QPaintEvent *)
 
 void CaptureOverlay::updateCursorShape(const QPoint &canvas)
 {
-    switch (m_session->selection().hitTest(canvas, handleTolerance())) {
+    const Tool tool = m_session->tool();
+    const Handle handle = m_session->selection().hitTest(canvas, handleTolerance());
+    if ((tool == Tool::Select || tool == Tool::Text) && m_session->textAt(canvas) >= 0) {
+        setCursor(Qt::SizeAllCursor);
+        return;
+    }
+    if (tool != Tool::Select && (handle == Handle::None || handle == Handle::Inside)) {
+        setCursor(toolCursor());
+        return;
+    }
+    switch (handle) {
     case Handle::TopLeft:
     case Handle::BottomRight: setCursor(Qt::SizeFDiagCursor); break;
     case Handle::TopRight:
@@ -266,7 +423,10 @@ void CaptureOverlay::pressTool(const QPoint &point)
         m_session->setTool(Tool::Select);
         return;
     }
+    // Clicar fora enquanto digita só confirma o texto.
+    const bool wasTyping = m_session->editingText();
     m_session->commitDraft();
+    if (wasTyping && tool == Tool::Text) return;
     engine::Annotation item;
     item.tool = tool;
     item.points = {QPointF(point), QPointF(point)};
@@ -278,7 +438,12 @@ void CaptureOverlay::pressTool(const QPoint &point)
         m_session->document().add(item);
         return;
     }
-    if (tool == Tool::Text) item.points = {QPointF(point)};
+    if (tool == Tool::Text) {
+        item.points = {QPointF(point)};
+        item.font = m_session->textFontFamily();
+        item.fontSize = m_session->textSize();
+        m_session->selectItem(-1);
+    }
     if (tool == Tool::Stamp) item.text = m_session->stamp();
     m_session->draft() = item;
     m_drawing = tool != Tool::Text;
@@ -311,6 +476,15 @@ void CaptureOverlay::dragTool(const QPoint &point, bool constrain)
 void CaptureOverlay::wheelEvent(QWheelEvent *event)
 {
     const int step = event->angleDelta().y() > 0 ? 1 : -1;
+    // Num texto, a roda muda o tamanho da letra.
+    if (m_session->tool() == Tool::Text || m_session->focusedText()) {
+        const auto text = m_session->focusedText();
+        m_session->setTextSize((text ? text->fontSize : m_session->textSize()) + step * 2);
+        m_thicknessText = QStringLiteral("%1 px").arg(m_session->textSize());
+        m_thicknessTimer.start(900);
+        update();
+        return;
+    }
     m_session->setThickness(m_session->thickness() + step);
     m_thicknessText = QStringLiteral("%1 px").arg(m_session->thickness());
     m_thicknessTimer.start(900);
@@ -332,6 +506,19 @@ void CaptureOverlay::mousePressEvent(QMouseEvent *event)
     m_session->pointerEntered(m_index);
     m_message.clear();
     const QPoint point = canvasPoint(event);
+    // Um texto já posto se seleciona e arrasta, com a ferramenta de texto ou a de seleção.
+    if (m_session->tool() == Tool::Select || m_session->tool() == Tool::Text) {
+        const int hit = m_session->textAt(point);
+        if (hit >= 0 && !(m_session->editingText() && m_session->editedItem() == hit)) {
+            m_session->commitDraft();
+            m_session->selectItem(hit);
+            m_movingText = true;
+            m_textMoved = false;
+            m_textGrab = QPointF(point) - m_session->document().items().at(hit).points.first();
+            return;
+        }
+        if (m_session->selectedItem() >= 0 && !m_session->editingText()) m_session->selectItem(-1);
+    }
     // Com uma ferramenta escolhida, as alças continuam redimensionando; no resto, desenha.
     const Handle handle = m_session->selection().hitTest(point, handleTolerance());
     if (m_session->tool() != Tool::Select && (handle == Handle::None || handle == Handle::Inside)) {
@@ -347,7 +534,16 @@ void CaptureOverlay::mouseMoveEvent(QMouseEvent *event)
 {
     m_session->pointerEntered(m_index);
     const QPoint point = canvasPoint(event);
-    if (event->buttons() & Qt::LeftButton) {
+    if ((event->buttons() & Qt::LeftButton) && m_movingText) {
+        const QPointF to = QPointF(point) - m_textGrab;
+        const int selected = m_session->selectedItem();
+        // Um tremor do mouse num clique não conta como arrasto.
+        if (selected >= 0
+            && (m_textMoved || (to - m_session->document().items().at(selected).points.first()).manhattanLength() > 3)) {
+            m_textMoved = true;
+            m_session->moveSelectedTo(to);
+        }
+    } else if (event->buttons() & Qt::LeftButton) {
         if (m_drawing) dragTool(point, event->modifiers() & Qt::ShiftModifier);
         else m_session->selection().drag(point, event->modifiers() & Qt::ShiftModifier);
     } else {
@@ -359,6 +555,16 @@ void CaptureOverlay::mouseMoveEvent(QMouseEvent *event)
 void CaptureOverlay::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton) return;
+    if (m_movingText) {
+        const bool moved = m_textMoved;
+        if (moved) m_session->commitDraft();
+        m_movingText = false;
+        // Com a ferramenta de texto, um clique num texto abre a edição.
+        if (!moved && m_session->tool() == Tool::Text) m_session->editText(m_session->selectedItem());
+        m_session->notifyChanged();
+        return;
+    }
+    const bool selecting = !m_drawing;
     if (m_drawing) {
         m_drawing = false;
         auto &draft = m_session->draft();
@@ -372,41 +578,22 @@ void CaptureOverlay::mouseReleaseEvent(QMouseEvent *event)
     }
     m_session->selection().release();
     m_session->notifyChanged();
+    const QRect area = m_session->selection().rect();
+    if (selecting && m_session->textCapture() && area.width() > 3 && area.height() > 3) {
+        m_session->request(CaptureAction::Ocr);
+    }
 }
 
 void CaptureOverlay::mouseDoubleClickEvent(QMouseEvent *event)
 {
-    if (event->button() == Qt::LeftButton && m_session->tool() == Tool::Select) {
-        m_session->request(CaptureAction::Primary);
+    if (event->button() != Qt::LeftButton) return;
+    const int hit = m_session->textAt(canvasPoint(event));
+    if (hit >= 0 && (m_session->tool() == Tool::Select || m_session->tool() == Tool::Text)) {
+        m_movingText = false;
+        m_session->editText(hit);
+        return;
     }
-}
-
-bool CaptureOverlay::handleTextKey(QKeyEvent *event)
-{
-    auto &draft = m_session->draft();
-    if (!editingText()) return false;
-    if (event->key() == Qt::Key_Escape) {
-        draft.reset();
-        m_session->notifyChanged();
-        return true;
-    }
-    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-        if (event->modifiers() & Qt::ControlModifier) m_session->commitDraft();
-        else draft->text += QLatin1Char('\n');
-        m_session->notifyChanged();
-        return true;
-    }
-    if (event->key() == Qt::Key_Backspace) {
-        draft->text.chop(1);
-        m_session->notifyChanged();
-        return true;
-    }
-    if (!event->text().isEmpty() && event->text().at(0).isPrint() && !(event->modifiers() & Qt::ControlModifier)) {
-        draft->text += event->text();
-        m_session->notifyChanged();
-        return true;
-    }
-    return true; // enquanto digita, nenhum atalho vale
+    if (m_session->tool() == Tool::Select) m_session->request(CaptureAction::Primary);
 }
 
 bool CaptureOverlay::handleToolKey(QKeyEvent *event)
@@ -414,16 +601,20 @@ bool CaptureOverlay::handleToolKey(QKeyEvent *event)
     const bool ctrl = event->modifiers() & Qt::ControlModifier;
     if (ctrl) {
         if (event->key() == Qt::Key_Z) {
-            if (event->modifiers() & Qt::ShiftModifier) m_session->document().redo();
-            else m_session->document().undo();
+            if (event->modifiers() & Qt::ShiftModifier) m_session->redo();
+            else m_session->undo();
             return true;
         }
         if (event->key() == Qt::Key_P) {
             m_session->request(CaptureAction::Pin);
             return true;
         }
+        if (event->key() == Qt::Key_T) {
+            m_session->request(CaptureAction::Ocr);
+            return true;
+        }
         if (event->key() == Qt::Key_Y) {
-            m_session->document().redo();
+            m_session->redo();
             return true;
         }
         return false;
@@ -451,7 +642,19 @@ bool CaptureOverlay::handleToolKey(QKeyEvent *event)
 
 void CaptureOverlay::keyPressEvent(QKeyEvent *event)
 {
-    if (handleTextKey(event) || handleToolKey(event)) return;
+    // Digitando, o teclado é da caixa de texto; nenhum atalho vale.
+    if (m_session->editingText()) return;
+    if (m_session->selectedItem() >= 0) {
+        if (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) {
+            m_session->removeSelectedItem();
+            return;
+        }
+        if (event->key() == Qt::Key_Escape) {
+            m_session->selectItem(-1);
+            return;
+        }
+    }
+    if (handleToolKey(event)) return;
     const bool ctrl = event->modifiers() & Qt::ControlModifier;
     const bool shift = event->modifiers() & Qt::ShiftModifier;
     auto &selection = m_session->selection();

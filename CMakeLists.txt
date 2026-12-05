@@ -350,6 +350,8 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/screenshot/fake-capture-backend.cpp
     src/engine/screenshot/image-export-job.h
     src/engine/screenshot/image-export-job.cpp
+    src/engine/screenshot/text-recognizer.h
+    src/engine/screenshot/text-recognizer.cpp
     src/engine/update-checker.h
     src/engine/update-checker.cpp
     src/engine/update-signing-key.h

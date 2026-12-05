@@ -9,7 +9,7 @@ documentation: `docs/screenshot.md`.
 | Layer | Files | Contents |
 |---|---|---|
 | core | `screenshot-settings`, `screenshot-filename`, `screenshot-history`, `virtual-desktop-layout`, `capture-selection` | pure data and geometry |
-| engine/screenshot | `session-detect`, `capture-backend` (QScreen, portal, fake), `portal-response`, `annotation-document`, `annotation-renderer`, `image-export-job` | capture, drawing, encoding |
+| engine/screenshot | `session-detect`, `capture-backend` (QScreen, portal, fake), `portal-response`, `annotation-document`, `annotation-renderer`, `image-export-job`, `text-recognizer` | capture, drawing, encoding, OCR |
 | ui/features/screenshot | `screenshot-controller`, `capture-session`, `capture-overlay`, `capture-toolbar`, `stamp-picker-popup`, `stamps`, `pin-window` | one overlay per screen |
 | cli | `cli-screenshot-verb` | `kai screenshot` over IPC |
 
@@ -20,6 +20,8 @@ documentation: `docs/screenshot.md`.
 - Only the grab runs on the GUI thread; composing, encoding and writing run in
   a worker. The portal is asynchronous.
 - Overlay and exported file are painted by the same renderer.
+- OCR reads the annotated selection (covered content stays covered), pipes the
+  PNG to the system engine's stdin and writes nothing to disk.
 - Buffers are released when the capture ends; pinned windows keep their own
   image until closed.
 - Backend per session type (never per Qt platform): X11 and Windows use

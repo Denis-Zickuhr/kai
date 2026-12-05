@@ -49,6 +49,8 @@ ScreenshotController *MainWindow::ensureScreenshotController()
         }
         QGuiApplication::clipboard()->setMimeData(mime);
     };
+    // Área de transferência normal: aparece no histórico do sistema.
+    host.copyText = [](const QString &text) { QGuiApplication::clipboard()->setText(text); };
     host.pickSaveFile = [this](const QString &suggested) {
         return pickSaveFile(isVisible() ? this : nullptr, utils::tr(QStringLiteral("screenshot.title")), suggested,
                             QStringLiteral("PNG (*.png);;JPG (*.jpg)"));
@@ -103,7 +105,7 @@ void MainWindow::runScreenshot(const ScreenshotRequest &request,
         // Pedido pela própria interface: avisa o resultado (só depende do toggle da página).
         const core::ScreenshotSettings settings = m_configManager.loadSettings().screenshot;
         if (!m_trayIcon || outcome.message.isEmpty()
-            || (outcome.code == ScreenshotOutcome::Ok && !settings.notify)
+            || (outcome.code == ScreenshotOutcome::Ok && !settings.notify && !outcome.alwaysNotify)
             || outcome.code == ScreenshotOutcome::Cancelled) {
             return;
         }

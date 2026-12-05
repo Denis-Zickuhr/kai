@@ -1,3 +1,5 @@
+#include <QPlainTextEdit>
+#include <QDialog>
 #include <QtTest>
 
 #include <QCheckBox>
@@ -14,10 +16,12 @@
 #include "core/config-manager.h"
 #include "engine/screenshot/annotation-renderer.h"
 #include "engine/screenshot/fake-capture-backend.h"
+#include "engine/screenshot/text-recognizer.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
 #include "ui/features/screenshot/pin-window.h"
 #include "ui/features/screenshot/stamps.h"
+#include "ui/shared/shortcut-capture-field.h"
 #include "ui/features/screenshot/screenshot-controller.h"
 #include "ui/features/settings/tabs/screenshot-tab.h"
 #include "ui/main-window.h"
@@ -295,10 +299,12 @@ private slots:
         // Texto: as letras vão para o item, não para os atalhos; Esc só descarta o texto.
         QTest::keyClick(overlay, Qt::Key_T);
         drag({120, 100}, {120, 100});
-        QTest::keyClicks(overlay, QStringLiteral("pare"));
+        auto *editor = overlay->findChild<QPlainTextEdit *>(QStringLiteral("captureTextEditor"));
+        QVERIFY(editor);
+        QTest::keyClicks(editor, QStringLiteral("pare"));
         QVERIFY(session->draft().has_value());
         QCOMPARE(session->draft()->text, QStringLiteral("pare"));
-        QTest::keyClick(overlay, Qt::Key_Escape);
+        QTest::keyClick(editor, Qt::Key_Escape);
         QVERIFY(!session->draft().has_value());
         QVERIFY(!outcome.has_value());
         QTest::keyClick(overlay, Qt::Key_N);
@@ -427,6 +433,269 @@ private slots:
         }
         QVERIFY(painted > 20);
         QVERIFY(ui::stampNames().size() > 30);
+    }
+
+    // O Windows não manda KeyPress para o PrintScreen, só o KeyRelease: o campo tem de gravar assim.
+    void theShortcutFieldRecordsPrintScreenFromTheRelease()
+    {
+        ui::ShortcutCaptureField field{QString()};
+        QKeyEvent release(QEvent::KeyRelease, Qt::Key_Print, Qt::NoModifier);
+        QApplication::sendEvent(&field, &release);
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Print"));
+        QKeyEvent withCtrl(QEvent::KeyRelease, Qt::Key_Print, Qt::ControlModifier);
+        QApplication::sendEvent(&field, &withCtrl);
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Ctrl+Print"));
+        // Alt+PrintScreen chega como SysReq.
+        QKeyEvent sysReq(QEvent::KeyRelease, Qt::Key_SysReq, Qt::AltModifier);
+        QApplication::sendEvent(&field, &sysReq);
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Alt+Print"));
+    }
+
+    // Com um diálogo modal aberto, o overlay continua recebendo a entrada; um segundo pedido o traz à frente.
+    void captureWorksOverAModalDialog()
+    {
+        QDialog dialog;
+        dialog.setModal(true);
+        dialog.show();
+        QTRY_COMPARE(QApplication::activeModalWidget(), &dialog);
+        core::ScreenshotSettings settings;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,400x300@1;400,0,200x150@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}, {"mode", "all"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 2);
+        // Filhos do diálogo modal não são bloqueados por ele.
+        for (ui::CaptureOverlay *overlay : controller.overlays()) QCOMPARE(overlay->parentWidget(), &dialog);
+        controller.overlays().first()->hide();
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}), [](const ui::ScreenshotOutcome &) {});
+        QVERIFY(controller.overlays().first()->isVisible());
+        QTest::keyClick(controller.overlays().first(), Qt::Key_Escape);
+        QTRY_VERIFY(outcome.has_value());
+    }
+
+    // No Windows só chega o "soltar" do PrintScreen, que o Qt descarta: o campo lê a mensagem nativa.
+    void theShortcutFieldReadsPrintScreenFromTheNativeMessage()
+    {
+        ui::ShortcutCaptureField field{QString()};
+        QVERIFY(!field.handleNativeKey(0x0100, 0x2C, Qt::NoModifier)); // WM_KEYDOWN não grava
+        QVERIFY(!field.handleNativeKey(0x0101, 0x41, Qt::NoModifier)); // outra tecla segue para o Qt
+        QCOMPARE(field.keySequenceString(), QString());
+        QVERIFY(field.handleNativeKey(0x0101, 0x2C, Qt::NoModifier));
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Print"));
+        QVERIFY(field.handleNativeKey(0x0105, 0x2C, Qt::AltModifier));
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Alt+Print"));
+    }
+
+    // O diálogo que hospeda os overlays é destruído com a captura aberta: termina cancelada, sem apagar duas vezes.
+    void destroyingTheModalDialogCancelsTheCapture()
+    {
+        auto *dialog = new QDialog();
+        dialog->setModal(true);
+        dialog->show();
+        QTRY_COMPARE(QApplication::activeModalWidget(), dialog);
+        core::ScreenshotSettings settings;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,400x300@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        delete dialog;
+        QVERIFY(controller.overlays().isEmpty());
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Cancelled);
+        QVERIFY(!controller.isBusy());
+    }
+
+    // "Capturar texto": soltar a seleção lê o texto, copia e avisa, sem salvar nada.
+    void textCaptureCopiesWhatItReadsAsSoonAsTheSelectionIsReleased()
+    {
+        core::ScreenshotSettings settings;
+        settings.notify = false;
+        ui::ScreenshotController::Host host;
+        QString copied;
+        QSize read;
+        engine::TextRecognition answer{QStringLiteral("olá mundo"), QString()};
+        host.settings = [&settings]() { return settings; };
+        host.copyText = [&copied](const QString &text) { copied = text; };
+        host.recognizeText = [&](const QImage &image, QObject *,
+                                 const std::function<void(const engine::TextRecognition &)> &done) {
+            read = image.size();
+            done(answer);
+        };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,800x600@1")));
+        });
+        const auto run = [&]() {
+            std::optional<ui::ScreenshotOutcome> outcome;
+            controller.start(ui::ScreenshotRequest::fromJson({{"kind", "ocr"}}),
+                             [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+            if (!QTest::qWaitFor([&]() { return controller.overlays().size() == 1; })) return outcome;
+            ui::CaptureOverlay *overlay = controller.overlays().first();
+            QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, {100, 100});
+            QTest::mouseMove(overlay, {300, 160});
+            QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, {300, 160});
+            (void)QTest::qWaitFor([&outcome]() { return outcome.has_value(); });
+            return outcome;
+        };
+        auto outcome = run();
+        QVERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Ok);
+        QCOMPARE(copied, QStringLiteral("olá mundo"));
+        QVERIFY(outcome->message.contains(QStringLiteral("olá mundo")));
+        QVERIFY(outcome->alwaysNotify);
+        QVERIFY(outcome->path.isEmpty());
+        QVERIFY(read.width() >= 200 && read.width() <= 202);
+
+        // Sem texto: avisa e não mexe na área de transferência.
+        copied.clear();
+        answer = {};
+        outcome = run();
+        QVERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Unavailable);
+        QVERIFY(outcome->alwaysNotify);
+        QVERIFY(copied.isEmpty());
+    }
+
+#ifdef Q_OS_LINUX
+    // O motor de verdade chama o tesseract do PATH, com a imagem pela entrada padrão.
+    void textIsReadByTheInstalledEngine()
+    {
+        QTemporaryDir bin;
+        const QByteArray path = qgetenv("PATH");
+        const auto recognize = [](QObject *context) {
+            std::optional<engine::TextRecognition> result;
+            QImage image(40, 20, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            engine::recognizeTextAsync(image, context,
+                                       [&result](const engine::TextRecognition &r) { result = r; });
+            (void)QTest::qWaitFor([&result]() { return result.has_value(); });
+            return result.value_or(engine::TextRecognition{QString(), QStringLiteral("timeout")});
+        };
+        QObject context;
+        qputenv("PATH", bin.path().toUtf8());
+        QCOMPARE(recognize(&context).errorKey, QStringLiteral("screenshot.ocr.error.no_engine"));
+
+        QFile script(bin.filePath(QStringLiteral("tesseract")));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "if [ \"$1\" = --list-langs ]; then printf 'List:\\neng\\nosd\\npor\\n'; exit 0; fi\n"
+                     "printf '%s %s ' \"$3\" \"$4\"; /usr/bin/head -c 4 | /usr/bin/tail -c 3; printf '\\n\\n'\n");
+        script.close();
+        script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const engine::TextRecognition read = recognize(&context);
+        qputenv("PATH", path);
+        QCOMPARE(read.errorKey, QString());
+        QCOMPARE(read.text, QStringLiteral("-l por+eng PNG"));
+    }
+#endif
+
+    // Texto é um objeto vivo: caixa visível, fonte e tamanho, mover, editar e apagar depois de posto.
+    void placedTextCanBeMovedEditedAndRestyled()
+    {
+        core::ScreenshotSettings settings;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,800x600@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        ui::CaptureOverlay *overlay = controller.overlays().first();
+        ui::CaptureSession *session = controller.session();
+        const auto click = [overlay](QPoint at) { QTest::mouseClick(overlay, Qt::LeftButton, Qt::NoModifier, at); };
+        const auto editor = [overlay]() {
+            return overlay->findChild<QPlainTextEdit *>(QStringLiteral("captureTextEditor"));
+        };
+        QTest::keyClick(overlay, Qt::Key_T);
+        session->setTextSize(40);
+        click({100, 100});
+        QVERIFY(editor());
+        QTest::keyClicks(editor(), QStringLiteral("oi"));
+        click({500, 500}); // fora: só confirma
+        QCOMPARE(session->document().items().size(), 1);
+        QVERIFY(!editor());
+        QCOMPARE(session->document().items().first().fontSize, 40);
+
+        // Arrastar move o texto.
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(110, 120));
+        QTest::mouseMove(overlay, QPoint(210, 220));
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(210, 220));
+        QCOMPARE(session->document().items().first().points.first(), QPointF(200, 200));
+        QCOMPARE(session->selectedItem(), 0);
+        // Com ele selecionado, tamanho, fonte e cor se aplicam a ele.
+        session->setTextSize(60);
+        session->setColor(Qt::blue);
+        QCOMPARE(session->document().items().first().fontSize, 60);
+        QCOMPARE(session->document().items().first().color, QColor(Qt::blue));
+        auto *bar = overlay->findChild<QWidget *>(QStringLiteral("captureTextBar"));
+        QVERIFY(bar && !bar->isHidden());
+        QCOMPARE(bar->findChild<QSpinBox *>(QStringLiteral("captureFontSize"))->value(), 60);
+
+        // Um clique com a ferramenta de texto reabre para editar.
+        click({220, 230});
+        QVERIFY(editor());
+        QCOMPARE(editor()->toPlainText(), QStringLiteral("oi"));
+        QTest::keyClicks(editor(), QStringLiteral("!"));
+        QTest::keyClick(editor(), Qt::Key_Return, Qt::ControlModifier);
+        QCOMPARE(session->document().items().size(), 1);
+        QCOMPARE(session->document().items().first().text, QStringLiteral("oi!"));
+        QTest::keyClick(overlay, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(session->document().items().first().text, QStringLiteral("oi"));
+
+        session->selectItem(0);
+        QTest::keyClick(overlay, Qt::Key_Delete);
+        QVERIFY(session->document().items().isEmpty());
+        QTest::keyClick(overlay, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(session->document().items().size(), 1);
+        QTest::keyClick(overlay, Qt::Key_Escape);
+        QTRY_VERIFY(outcome.has_value());
+    }
+
+    // A lupa some com uma ferramenta escolhida; o cursor e o botão mostram qual é.
+    void aChosenToolHidesTheMagnifierAndShowsItself()
+    {
+        core::ScreenshotSettings settings;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,400x300@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        ui::CaptureOverlay *overlay = controller.overlays().first();
+        QVERIFY(overlay->magnifierVisible());
+        QCOMPARE(overlay->cursor().shape(), Qt::CrossCursor);
+        QTest::keyClick(overlay, Qt::Key_A);
+        QVERIFY(!overlay->magnifierVisible());
+        QCOMPARE(overlay->cursor().shape(), Qt::BitmapCursor);
+        QTest::keyClick(overlay, Qt::Key_K); // o conta-gotas precisa da lupa
+        QVERIFY(overlay->magnifierVisible());
+        QTest::keyClick(overlay, Qt::Key_K);
+        QVERIFY(overlay->magnifierVisible());
+        QTest::keyClick(overlay, Qt::Key_Escape);
+        QTRY_VERIFY(outcome.has_value());
     }
 
     void theTabReflectsItsDependencies()

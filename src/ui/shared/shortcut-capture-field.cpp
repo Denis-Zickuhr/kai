@@ -1,7 +1,13 @@
 #include "ui/shared/shortcut-capture-field.h"
 #include "utils/translation-manager.h"
 
+#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QKeyEvent>
+
+#if defined(Q_OS_WIN)
+#include <windows.h>
+#endif
 
 namespace kai::ui {
 
@@ -35,6 +41,43 @@ void ShortcutCaptureField::focusInEvent(QFocusEvent *event)
 {
     QLineEdit::focusInEvent(event);
     setPlaceholderText(utils::tr(QStringLiteral("shortcut_capture.placeholder.recording")));
+    // Só enquanto grava.
+    qApp->installNativeEventFilter(this);
+}
+
+void ShortcutCaptureField::focusOutEvent(QFocusEvent *event)
+{
+    qApp->removeNativeEventFilter(this);
+    QLineEdit::focusOutEvent(event);
+}
+
+bool ShortcutCaptureField::handleNativeKey(unsigned message, quintptr virtualKey, Qt::KeyboardModifiers modifiers)
+{
+    constexpr unsigned kKeyUp = 0x0101;      // WM_KEYUP
+    constexpr unsigned kSysKeyUp = 0x0105;   // WM_SYSKEYUP (com Alt)
+    constexpr quintptr kSnapshot = 0x2C;     // VK_SNAPSHOT
+    if ((message != kKeyUp && message != kSysKeyUp) || virtualKey != kSnapshot) return false;
+    record(modifiers, Qt::Key_Print);
+    return true;
+}
+
+bool ShortcutCaptureField::nativeEventFilter(const QByteArray &, void *message, qintptr *)
+{
+#if defined(Q_OS_WIN)
+    const MSG *msg = static_cast<const MSG *>(message);
+    return handleNativeKey(msg->message, msg->wParam, QGuiApplication::queryKeyboardModifiers());
+#else
+    Q_UNUSED(message)
+    return false;
+#endif
+}
+
+void ShortcutCaptureField::record(Qt::KeyboardModifiers modifiers, int key)
+{
+    const int kept = static_cast<int>(modifiers
+        & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier));
+    m_sequence = QKeySequence(kept | key);
+    updateDisplayText();
 }
 
 void ShortcutCaptureField::keyPressEvent(QKeyEvent *event)
@@ -61,10 +104,7 @@ void ShortcutCaptureField::keyPressEvent(QKeyEvent *event)
         return;
     }
 
-    const int modifiers = static_cast<int>(event->modifiers()
-        & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier));
-    m_sequence = QKeySequence(modifiers | key);
-    updateDisplayText();
+    record(event->modifiers(), key);
     event->accept();
 }
 
@@ -74,10 +114,7 @@ void ShortcutCaptureField::keyReleaseEvent(QKeyEvent *event)
         QLineEdit::keyReleaseEvent(event);
         return;
     }
-    const int modifiers = static_cast<int>(event->modifiers()
-        & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier));
-    m_sequence = QKeySequence(modifiers | Qt::Key_Print);
-    updateDisplayText();
+    record(event->modifiers(), Qt::Key_Print);
     event->accept();
 }
 

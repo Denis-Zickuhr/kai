@@ -125,13 +125,16 @@ void ScreenshotController::pin(const QImage &image, double scale, const QPoint &
 ScreenshotController::~ScreenshotController()
 {
     for (const auto &window : std::as_const(m_pins)) delete window.data();
+    for (const auto &overlay : m_overlays) delete overlay.data();
     for (QThread *worker : findChildren<QThread *>(QString(), Qt::FindDirectChildrenOnly)) worker->wait();
 }
 
 QList<CaptureOverlay *> ScreenshotController::overlays() const
 {
     QList<CaptureOverlay *> out;
-    for (const auto &overlay : m_overlays) out << overlay.get();
+    for (const auto &overlay : m_overlays) {
+        if (overlay) out << overlay.data();
+    }
     return out;
 }
 
@@ -256,6 +259,7 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
         m_session->waitForScreen();
         connect(m_session.get(), &CaptureSession::screenPicked, this, [this](int picked) {
             for (size_t i = 0; i < m_overlays.size(); ++i) {
+                if (!m_overlays[i]) continue;
                 if (static_cast<int>(i) == picked) {
                     m_overlays[i]->present(true);
                 } else {
@@ -266,7 +270,7 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
         });
     }
     for (int i = 0; i < m_session->layout().count(); ++i) {
-        m_overlays.push_back(std::make_unique<CaptureOverlay>(m_session.get(), i));
+        m_overlays.emplace_back(new CaptureOverlay(m_session.get(), i));
     }
     // Um diálogo modal aberto bloquearia os overlays (sem clique nem Esc); filhos dele não são bloqueados.
     if (QWidget *modal = QApplication::activeModalWidget()) {
@@ -274,7 +278,7 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
             overlay->setParent(modal, overlay->windowFlags() | Qt::Window);
             overlay->setGeometry(m_session->layout().screen(overlay->screenIndex()).logicalGeometry);
         }
-        // O diálogo não os apaga: quem os possui é o controller.
+        // Destruído, o diálogo leva os overlays junto: a captura termina.
         connect(modal, &QObject::destroyed, m_session.get(), &CaptureSession::cancel);
     }
     utils::Logger::info(QStringLiteral("Screenshot"),
@@ -294,7 +298,7 @@ void ScreenshotController::showOverlays(const QString &message)
     }
     const bool single = m_session->hasPickedScreen(); // escolhida no overlay: só ela volta
     for (size_t i = 0; i < m_overlays.size(); ++i) {
-        if (single && static_cast<int>(i) != m_session->pickedScreen()) continue;
+        if (!m_overlays[i] || (single && static_cast<int>(i) != m_session->pickedScreen())) continue;
         m_overlays[i]->setMessage(message);
         m_overlays[i]->present(single || static_cast<int>(i) == keyboard);
     }
@@ -302,7 +306,7 @@ void ScreenshotController::showOverlays(const QString &message)
 
 void ScreenshotController::hideOverlays()
 {
-    for (const auto &overlay : m_overlays) {
+    for (CaptureOverlay *overlay : overlays()) {
         overlay->releaseKeyboard();
         overlay->hide();
     }
@@ -357,9 +361,11 @@ void ScreenshotController::saveState()
 void ScreenshotController::closeOverlays()
 {
     hideOverlays();
-    for (const auto &overlay : m_overlays) overlay->setParent(nullptr, overlay->windowFlags());
     // Libera as imagens: nada da captura fica na memória depois. deleteLater: pode estar dentro de um evento deles.
-    for (auto &overlay : m_overlays) overlay.release()->deleteLater();
+    for (CaptureOverlay *overlay : overlays()) {
+        overlay->setParent(nullptr, overlay->windowFlags());
+        overlay->deleteLater();
+    }
     m_overlays.clear();
     if (m_session) m_session.release()->deleteLater();
     m_exporting = false;

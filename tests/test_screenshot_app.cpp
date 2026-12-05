@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -476,6 +477,54 @@ private slots:
         QVERIFY(controller.overlays().first()->isVisible());
         QTest::keyClick(controller.overlays().first(), Qt::Key_Escape);
         QTRY_VERIFY(outcome.has_value());
+    }
+
+    // No Windows só chega o "soltar" do PrintScreen, que o Qt descarta: o campo lê a mensagem nativa.
+    void theShortcutFieldReadsPrintScreenFromTheNativeMessage()
+    {
+        ui::ShortcutCaptureField field{QString()};
+        QVERIFY(!field.handleNativeKey(0x0100, 0x2C, Qt::NoModifier)); // WM_KEYDOWN não grava
+        QVERIFY(!field.handleNativeKey(0x0101, 0x41, Qt::NoModifier)); // outra tecla segue para o Qt
+        QCOMPARE(field.keySequenceString(), QString());
+        QVERIFY(field.handleNativeKey(0x0101, 0x2C, Qt::NoModifier));
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Print"));
+        QVERIFY(field.handleNativeKey(0x0105, 0x2C, Qt::AltModifier));
+        QCOMPARE(field.keySequenceString(), QStringLiteral("Alt+Print"));
+    }
+
+    void theSettingsPageBindsPrintScreenWithAButton()
+    {
+        ui::ScreenshotTab tab{core::ScreenshotSettings()};
+        auto *button = tab.findChild<QPushButton *>(QStringLiteral("screenshotHotkeyPrint_gui"));
+        QVERIFY(button);
+        button->click();
+        QCOMPARE(tab.hotkeys().value(QStringLiteral("gui")), QStringLiteral("Print"));
+    }
+
+    // O diálogo que hospeda os overlays é destruído com a captura aberta: termina cancelada, sem apagar duas vezes.
+    void destroyingTheModalDialogCancelsTheCapture()
+    {
+        auto *dialog = new QDialog();
+        dialog->setModal(true);
+        dialog->show();
+        QTRY_COMPARE(QApplication::activeModalWidget(), dialog);
+        core::ScreenshotSettings settings;
+        ui::ScreenshotController::Host host;
+        host.settings = [&settings]() { return settings; };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,400x300@1")));
+        });
+        std::optional<ui::ScreenshotOutcome> outcome;
+        controller.start(ui::ScreenshotRequest::fromJson({{"kind", "gui"}}),
+                         [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+        QTRY_COMPARE(controller.overlays().size(), 1);
+        delete dialog;
+        QVERIFY(controller.overlays().isEmpty());
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Cancelled);
+        QVERIFY(!controller.isBusy());
     }
 
     // Texto é um objeto vivo: caixa visível, fonte e tamanho, mover, editar e apagar depois de posto.

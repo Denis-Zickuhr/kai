@@ -2930,6 +2930,8 @@
   "settings.screenshot.default_mode.all": "Todas as telas",
   "settings.screenshot.delay": "Atraso",
   "settings.screenshot.hide_kai_windows": "Esconder janelas do Kai antes",
+  "settings.screenshot.hotkey.use_print": "PrtSc",
+  "settings.screenshot.hotkey.use_print.tooltip": "Usar o PrintScreen",
   "settings.screenshot.hotkey.gui": "Região",
   "settings.screenshot.hotkey.gui_current": "Região, tela atual",
   "settings.screenshot.hotkey.gui_all": "Região, todas as telas",

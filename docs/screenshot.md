@@ -88,6 +88,9 @@ areas with no monitor are transparent in PNG and black in JPG.
 ## Shortcuts
 
 No global shortcut is set by default; set them in **Settings → Screenshot**.
+**PrtSc** binds the PrintScreen key without pressing it (pressing it in the
+field also records it). On Windows, turn off "Use the Print screen key to open
+screen capture" first.
 A shortcut already taken by the system shows **In use by the system**.
 
 ## Where it works

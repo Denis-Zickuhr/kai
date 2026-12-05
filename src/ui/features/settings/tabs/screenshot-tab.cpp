@@ -95,7 +95,15 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
         status->setObjectName(QStringLiteral("screenshotHotkeyStatus_") + id);
         status->setProperty("kaiRole", QStringLiteral("caption"));
         status->setStyleSheet(QStringLiteral("background: transparent;"));
+        // Grava o PrintScreen sem depender de o sistema entregar a tecla ao campo.
+        auto *print = new QPushButton(tr_("settings.screenshot.hotkey.use_print"), host);
+        print->setObjectName(QStringLiteral("screenshotHotkeyPrint_") + id);
+        print->setToolTip(tr_("settings.screenshot.hotkey.use_print.tooltip"));
+        print->setAutoDefault(false);
+        connect(print, &QPushButton::clicked, field,
+                [field]() { field->setKeySequenceString(QStringLiteral("Print")); });
         row->addWidget(field, 1);
+        row->addWidget(print);
         row->addWidget(status);
         m_hotkeys.insert(id, field);
         m_status.insert(id, status);

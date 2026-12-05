@@ -111,7 +111,8 @@ private:
     std::function<std::unique_ptr<engine::CaptureBackend>(QString *)> m_factory;
     std::unique_ptr<engine::CaptureBackend> m_backend;
     std::unique_ptr<CaptureSession> m_session;
-    std::vector<std::unique_ptr<CaptureOverlay>> m_overlays;
+    // QPointer: com um diálogo modal aberto eles são filhos dele, que pode apagá-los primeiro.
+    std::vector<QPointer<CaptureOverlay>> m_overlays;
     bool m_exporting = false;
     QList<QPointer<PinWindow>> m_pins;
 };

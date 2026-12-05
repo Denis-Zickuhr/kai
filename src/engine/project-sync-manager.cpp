@@ -1,5 +1,7 @@
+#include "core/project-location.h"
 #include "engine/project-sync-manager.h"
 
+#include "core/project-bundle-read.h"
 #include "core/config-manager.h"
 #include "core/project-format.h"
 #include "core/working-dir.h"
@@ -8,6 +10,9 @@
 #include "utils/logger.h"
 #include "utils/path-format.h"
 
+#include <QPair>
+#include <QMutex>
+#include <QHash>
 #include <algorithm>
 
 #include <QCryptographicHash>
@@ -261,6 +266,36 @@ bool writeTextFileAtomic(const QString &path, const QString &content)
     return true;
 }
 
+// A pasta de projeto (.kai) de uma pasta-projeto: "" se ela é de arquivo único.
+QString bundleDirOf(const core::Folder &folder, const QString &rootDir)
+{
+    return folder.projectBundle.isEmpty() ? QString()
+                                          : QDir::cleanPath(QDir(rootDir).absoluteFilePath(folder.projectBundle));
+}
+
+core::ProjectLocation bundleLocation(const QString &bundleDir, const QString &rootDir)
+{
+    core::ProjectLocation location;
+    location.storage = core::ProjectStorage::Bundle;
+    location.bundleDir = bundleDir;
+    location.manifestPath = QDir(bundleDir).absoluteFilePath(QStringLiteral("kai.yml"));
+    location.rootDir = rootDir;
+    return location;
+}
+
+bool toJsonText(const QString &raw, QString &json, QString &error);
+
+// O bundle como o texto JSON que o resto do sync entende; vazio se não pôde ser lido inteiro.
+QString bundleJson(const core::ProjectLocation &location, QString &error)
+{
+    const core::BundleReadResult read = core::readBundle(location);
+    if (!read.ok) {
+        error = read.errorText();
+        return {};
+    }
+    return normalizedFileJson(QString::fromUtf8(QJsonDocument(read.root).toJson(QJsonDocument::Indented)));
+}
+
 bool toJsonText(const QString &raw, QString &json, QString &error)
 {
     bool ok = false;
@@ -275,12 +310,27 @@ void countItems(const QString &jsonText, int &folders, int &commands)
     commands = root.value(QStringLiteral("commands")).toArray().size();
 }
 
+void collectDescendantFolderIds(const QString &folderId, const QVector<core::Folder> &folders, QSet<QString> &out);
+
 QString exportedSubtreeJson(const QString &folderId, const core::CommandsData &data,
                             const QVector<core::Collection> &collections)
 {
-    // Enxuto (sem ids) e SEM coleções: o arquivo leva só as referências por nome.
+    // Enxuto (sem ids). Num arquivo único, coleções só como referência por nome; numa pasta de projeto, as marcadas
+    // "Faz parte do projeto" vão junto (campos secretos vazios).
+    QVector<core::Collection> projectCollections;
+    const bool bundle = std::any_of(data.folders.cbegin(), data.folders.cend(), [&folderId](const core::Folder &f) {
+        return f.id == folderId && !f.projectBundle.isEmpty();
+    });
+    if (bundle) {
+        QSet<QString> subtree{folderId};
+        collectDescendantFolderIds(folderId, data.folders, subtree);
+        for (const core::Collection &c : collections) {
+            if (!c.local && subtree.contains(c.folderId)) projectCollections << c;
+        }
+    }
     QJsonObject root = QJsonDocument::fromJson(
-        core::ConfigManager::exportFolder(folderId, data, {}, /*terminalProfiles=*/{}, /*lean=*/true).toUtf8()).object();
+        core::ConfigManager::exportFolder(folderId, data, projectCollections, /*terminalProfiles=*/{}, /*lean=*/true)
+            .toUtf8()).object();
     liftRootFolder(root);
     writeCollectionReferences(root, collections);
     return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented));
@@ -414,7 +464,14 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         return failed(plan, dirError, core::effectiveFolderWorkingDir(in.folderId, in.data.folders));
     }
 
-    const Target target = locateTarget(rootDir);
+    plan.bundleDir = bundleDirOf(*folderIt, rootDir);
+    const bool bundle = !plan.bundleDir.isEmpty();
+    const core::ProjectLocation location = bundle ? bundleLocation(plan.bundleDir, rootDir) : core::ProjectLocation();
+    const Target target = bundle ? Target{location.manifestPath, QFile::exists(location.manifestPath)}
+                                 : locateTarget(rootDir);
+    if (bundle && !target.exists) {
+        return failed(plan, QStringLiteral("project_sync.error.no_file"), target.path);
+    }
     plan.filePath = target.path;
     plan.fileExists = target.exists;
 
@@ -428,7 +485,16 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
     QString fileJson;
     bool fileValid = false;
     QString parseError;
-    if (target.exists) {
+    if (bundle) {
+        fileJson = bundleJson(location, parseError);
+        // Um arquivo quebrado no meio do bundle: escrever por cima poderia apagar o que não foi lido.
+        if (fileJson.isEmpty()) {
+            return failed(plan, QStringLiteral("project_sync.error.invalid_file"), parseError);
+        }
+        fileValid = true;
+        plan.fileHash = canonicalHash(fileJson);
+        countItems(fileJson, plan.fileFolders, plan.fileCommands);
+    } else if (target.exists) {
         QString raw;
         if (!readTextFile(target.path, raw)) {
             return failed(plan, QStringLiteral("project_sync.error.read_failed"), target.path);
@@ -445,6 +511,40 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
 
     const bool kaiUnchangedSinceSync = !in.lastKaiHash.isEmpty() && plan.kaiHash == in.lastKaiHash;
     const bool fileUnchangedSinceSync = !in.lastFileHash.isEmpty() && plan.fileHash == in.lastFileHash;
+
+    if (in.direction == SyncDirection::KaiToFile && bundle) {
+        // A base de comparação é o que o Kai exportaria a partir do disco (o mesmo caminho do Arquivo -> Kai): o que
+        // for igual a ela não mudou, mesmo escrito de outro jeito.
+        PlanInputs fromDisk = in;
+        fromDisk.direction = SyncDirection::FileToKai;
+        const SyncPlan diskPlan = computePlan(fromDisk);
+        core::CommandsData asDisk = in.data;
+        QVector<core::Collection> diskCollections = in.collections;
+        if (diskPlan.status == SyncPlan::Status::Failed || !mergeFileIntoData(diskPlan, asDisk, in.collections)) {
+            return failed(plan, QStringLiteral("project_sync.error.invalid_file"), diskPlan.errorDetail);
+        }
+        mergeFileCollections(diskPlan, in.data, asDisk, diskCollections);
+        const core::BundleWritePlan write = core::planBundleWrite(
+            location, QJsonDocument::fromJson(kaiJson.toUtf8()).object(),
+            QJsonDocument::fromJson(exportedSubtreeJson(in.folderId, asDisk, diskCollections).toUtf8()).object(),
+            in.managedFiles);
+        if (!write.ok) {
+            return failed(plan, QStringLiteral("project_sync.error.invalid_file"), write.error);
+        }
+        plan.bundleActions = write.actions;
+        plan.bundleFiles = write.files;
+        const bool deletes = std::any_of(write.actions.cbegin(), write.actions.cend(), [](const auto &a) {
+            return a.kind == core::BundleWriteAction::Kind::Delete;
+        });
+        if (write.actions.isEmpty() && kaiUnchangedSinceSync && fileUnchangedSinceSync) {
+            plan.status = SyncPlan::Status::NothingToDo;
+        } else if (write.actions.isEmpty() || (fileUnchangedSinceSync && !deletes)) {
+            plan.status = SyncPlan::Status::Ready; // sem ações: só registra o sync
+        } else {
+            plan.status = SyncPlan::Status::NeedsConfirmation; // o disco mudou, ou algum arquivo será apagado
+        }
+        return plan;
+    }
 
     if (in.direction == SyncDirection::KaiToFile) {
         plan.jsonToWrite = kaiJson;
@@ -477,6 +577,10 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
     }
     // As coleções chegam por NOME e viram as do próprio Kai (ver resolveCollectionReferences).
     QJsonObject fileRoot = fileDoc.object();
+    if (bundle) {
+        plan.bundleFiles = core::readBundle(location).files;
+        plan.bundleFiles.removeAll(QStringLiteral("kai.yml"));
+    }
     resolveCollectionReferences(fileRoot, in.collections, plan.unresolvedCollections);
     plan.rootEnvVars = rootEnvVarsOf(fileRoot);
     if (fileRoot.value(QStringLiteral("secret_env_keys")).isArray()) {
@@ -499,7 +603,7 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         if (!plan.imported.ok) {
             return failed(plan, QStringLiteral("project_sync.error.import_failed"), plan.imported.errorMessage);
         }
-        plan.ignoredCollections = static_cast<int>(plan.imported.collections.size());
+        plan.ignoredCollections = bundle ? 0 : static_cast<int>(plan.imported.collections.size());
     } else {
         // Formato de projeto escrito à mão: ids gerados a partir da pasta de destino.
         core::ProjectFormatContent content =
@@ -509,9 +613,10 @@ SyncPlan ProjectSyncManager::computePlan(const PlanInputs &in)
         plan.imported.folders = content.subFolders;
         plan.imported.commands = content.commands;
         plan.imported.notes = content.notes;
+        plan.imported.collections = content.collections;
         plan.fileFolders = static_cast<int>(content.subFolders.size());
         plan.fileCommands = static_cast<int>(content.commands.size());
-        plan.ignoredCollections = static_cast<int>(content.collections.size());
+        plan.ignoredCollections = bundle ? 0 : static_cast<int>(content.collections.size());
     }
     if (plan.fileHash == plan.kaiHash || (kaiUnchangedSinceSync && fileUnchangedSinceSync)) {
         plan.status = SyncPlan::Status::NothingToDo;
@@ -535,6 +640,7 @@ void ProjectSyncManager::requestPlan(SyncDirection direction, const QString &fol
     inputs.collections = collections;
     inputs.lastFileHash = m_synced.value(folderId).file;
     inputs.lastKaiHash = m_synced.value(folderId).kai;
+    inputs.managedFiles = m_synced.value(folderId).files;
 
     QPointer<ProjectSyncManager> self(this);
     QThread *thread = QThread::create([self, inputs]() mutable {
@@ -550,7 +656,7 @@ void ProjectSyncManager::requestPlan(SyncDirection direction, const QString &fol
             // Os dois lados já são iguais: é um ponto de sincronia, mesmo que
             // nenhum sync tenha rodado antes — guarda pra detectar o que mudar depois.
             if (plan.status == SyncPlan::Status::NothingToDo && plan.fileExists && plan.fileHash == plan.kaiHash) {
-                self->recordSynced(plan.folderId, plan.fileHash, plan.kaiHash);
+                self->recordSynced(plan.folderId, plan.fileHash, plan.kaiHash, plan.bundleFiles);
             }
             emit self->planReady(plan);
         }, Qt::QueuedConnection);
@@ -578,8 +684,28 @@ std::optional<core::SyncDrift> ProjectSyncManager::computeDrift(const DriftInput
 
     const QString kaiHash = canonicalHash(exportedSubtreeJson(in.folderId, in.data, in.collections));
     QString fileHash; // arquivo sumido: hash vazio, que difere do último sync
-    const Target target = locateTarget(rootDir);
-    if (target.exists) {
+    const QString bundleDir = bundleDirOf(*folderIt, rootDir);
+    const Target target = bundleDir.isEmpty() ? locateTarget(rootDir) : Target{QString(), false};
+    if (!bundleDir.isEmpty()) {
+        // Muitos arquivos: só relê se o retrato (caminho, tamanho, data) mudou desde a última conferência.
+        static QMutex mutex;
+        static QHash<QString, QPair<QString, QString>> cache; // bundle -> (retrato, hash)
+        const QString stamp = core::bundleStamp(bundleDir);
+        const QMutexLocker lock(&mutex);
+        const auto cached = cache.constFind(bundleDir);
+        if (cached != cache.constEnd() && cached->first == stamp) {
+            fileHash = cached->second;
+        } else {
+            QString error;
+            const QString json = bundleJson(bundleLocation(bundleDir, rootDir), error);
+            if (json.isEmpty() && QFile::exists(bundleDir + QStringLiteral("/kai.yml"))) {
+                fileHash = canonicalHash(error); // quebrado: difere do último sync
+            } else if (!json.isEmpty()) {
+                fileHash = canonicalHash(json);
+            }
+            cache.insert(bundleDir, {stamp, fileHash});
+        }
+    } else if (target.exists) {
         QString raw;
         if (!readTextFile(target.path, raw)) {
             return std::nullopt;
@@ -647,9 +773,17 @@ void ProjectSyncManager::applyKaiToFile(const SyncPlan &plan)
 {
     QPointer<ProjectSyncManager> self(this);
     QThread *thread = QThread::create([self, plan]() {
-        bool ok = writeTextFileAtomic(plan.filePath, core::jsonTextToYamlText(plan.jsonToWrite));
+        const bool bundle = !plan.bundleDir.isEmpty();
+        QString failedFile = plan.filePath;
+        bool ok = bundle ? core::applyBundleWrite(plan.bundleDir, plan.bundleActions, &failedFile)
+                         : writeTextFileAtomic(plan.filePath, core::jsonTextToYamlText(plan.jsonToWrite));
         QString fileHash;
-        if (ok) {
+        if (ok && bundle) {
+            QString error;
+            const QString json = bundleJson(bundleLocation(plan.bundleDir, QString()), error);
+            ok = !json.isEmpty();
+            if (ok) fileHash = canonicalHash(json);
+        } else if (ok) {
             // Relê o que foi gravado: o hash do lado do arquivo é o do que o
             // próximo plano vai ler (o YAML pode não voltar idêntico ao JSON).
             QString raw, json, error;
@@ -661,17 +795,17 @@ void ProjectSyncManager::applyKaiToFile(const SyncPlan &plan)
         if (!self) {
             return;
         }
-        QMetaObject::invokeMethod(self.data(), [self, plan, ok, fileHash]() {
+        QMetaObject::invokeMethod(self.data(), [self, plan, ok, fileHash, failedFile]() {
             if (!self) {
                 return;
             }
             if (ok) {
-                self->recordSynced(plan.folderId, fileHash, plan.kaiHash);
+                self->recordSynced(plan.folderId, fileHash, plan.kaiHash, plan.bundleFiles);
                 utils::Logger::info(kLogTag, QStringLiteral("Kai -> Arquivo concluído: %1").arg(plan.filePath));
             } else {
                 utils::Logger::warning(kLogTag, QStringLiteral("Kai -> Arquivo falhou: %1").arg(plan.filePath));
             }
-            emit self->kaiToFileFinished(plan.folderId, ok, ok ? QString() : plan.filePath);
+            emit self->kaiToFileFinished(plan.folderId, ok, ok ? QString() : failedFile);
         }, Qt::QueuedConnection);
     });
     thread->setParent(this);
@@ -827,8 +961,134 @@ void reconcileIds(core::ConfigManager::ImportResult &imported, const core::Comma
 } // namespace
 
 bool ProjectSyncManager::applyFileToKai(const SyncPlan &plan, core::CommandsData &data,
-                                        const QVector<core::Collection> &collections, int *unresolvedActions)
+                                        const QVector<core::Collection> &collections, int *unresolvedActions,
+                                        QVector<core::Collection> *projectCollections)
 {
+    const core::CommandsData before = data;
+    if (!mergeFileIntoData(plan, data, collections, unresolvedActions)) {
+        return false;
+    }
+    if (projectCollections) {
+        mergeFileCollections(plan, before, data, *projectCollections);
+    }
+    recordSynced(plan.folderId, plan.fileHash,
+                 canonicalHash(exportedSubtreeJson(plan.folderId, data,
+                                                   projectCollections ? *projectCollections : collections)),
+                 plan.bundleFiles);
+    utils::Logger::info(kLogTag, QStringLiteral("Arquivo -> Kai concluído: %1").arg(plan.filePath));
+    return true;
+}
+
+void ProjectSyncManager::mergeFileCollections(const SyncPlan &plan, const core::CommandsData &before,
+                                              core::CommandsData &after, QVector<core::Collection> &collections)
+{
+    if (plan.bundleDir.isEmpty()) {
+        return; // arquivo único: coleções nunca são do arquivo no sync
+    }
+    // Caminho de uma pasta abaixo de `root` ("A/B"); vazio = a própria raiz.
+    const auto pathIn = [](const QVector<core::Folder> &folders, QString id, const QString &root) {
+        QStringList parts;
+        QSet<QString> seen;
+        while (!id.isEmpty() && id != root && !seen.contains(id)) {
+            seen.insert(id);
+            const auto it = std::find_if(folders.cbegin(), folders.cend(), [&id](const core::Folder &f) { return f.id == id; });
+            if (it == folders.cend()) break;
+            parts.prepend(it->name);
+            id = it->parentId.value_or(QString());
+        }
+        return parts.join(QLatin1Char('/'));
+    };
+    QSet<QString> subtreeBefore{plan.folderId};
+    collectDescendantFolderIds(plan.folderId, before.folders, subtreeBefore);
+    QSet<QString> subtreeAfter{plan.folderId};
+    collectDescendantFolderIds(plan.folderId, after.folders, subtreeAfter);
+    QHash<QString, QString> folderByPath{{QString(), plan.folderId}};
+    for (const core::Folder &f : std::as_const(after.folders)) {
+        if (subtreeAfter.contains(f.id) && f.id != plan.folderId) {
+            folderByPath.insert(pathIn(after.folders, f.id, plan.folderId), f.id);
+        }
+    }
+
+    // As do projeto que o Kai tinha aqui saem; as pessoais ficam intocadas.
+    QHash<QString, core::Collection> previous; // "pasta\x1fnome"
+    QVector<core::Collection> kept;
+    for (const core::Collection &c : std::as_const(collections)) {
+        if (!c.local && subtreeBefore.contains(c.folderId)) {
+            previous.insert(pathIn(before.folders, c.folderId, plan.folderId) + QChar(0x1f) + c.name, c);
+        } else {
+            kept << c;
+        }
+    }
+
+    // Raiz do que foi importado (formato de export): a pasta que não tem pai no próprio arquivo.
+    QString importedRoot;
+    for (const core::Folder &f : plan.imported.folders) {
+        if (plan.imported.scope == QLatin1String("folder") && (!f.parentId.has_value() || f.parentId->isEmpty())) {
+            importedRoot = f.id;
+        }
+    }
+
+    QHash<QString, QString> idMap;    // id importado -> id que fica
+    QHash<QString, QString> idByName; // para quem guardou só o nome
+    for (core::Collection incoming : plan.imported.collections) {
+        QString path = pathIn(plan.imported.folders, incoming.folderId, importedRoot);
+        if (incoming.folderId == plan.folderId) path.clear();
+        const QString key = path + QChar(0x1f) + incoming.name;
+        const QString importedId = incoming.id;
+        incoming.local = false;
+        incoming.folderId = folderByPath.value(path, plan.folderId);
+        const auto old = previous.constFind(key);
+        if (old != previous.constEnd()) {
+            incoming.id = old->id;
+            // Segredos não vêm no arquivo: a entrada com os mesmos valores visíveis mantém o dela (e o id).
+            QStringList secrets;
+            for (const core::CollectionField &field : std::as_const(incoming.schema)) {
+                if (field.secret) secrets << field.name;
+            }
+            QVector<bool> used(old->entries.size(), false);
+            for (core::CollectionEntry &entry : incoming.entries) {
+                for (int i = 0; i < old->entries.size(); ++i) {
+                    if (used.at(i)) continue;
+                    auto visible = old->entries.at(i).values;
+                    for (const QString &name : std::as_const(secrets)) visible.remove(name);
+                    auto mine = entry.values;
+                    for (const QString &name : std::as_const(secrets)) mine.remove(name);
+                    if (visible != mine) continue;
+                    used[i] = true;
+                    entry.id = old->entries.at(i).id;
+                    entry.favorite = old->entries.at(i).favorite;
+                    for (const QString &name : std::as_const(secrets)) {
+                        if (old->entries.at(i).values.contains(name)) {
+                            entry.values.insert(name, old->entries.at(i).values.value(name));
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        idMap.insert(importedId, incoming.id);
+        idByName.insert(incoming.name, incoming.id);
+        kept << incoming;
+    }
+    collections = kept;
+
+    for (core::Command &command : after.commands) {
+        if (!subtreeAfter.contains(command.folderId)) continue;
+        for (core::Parameter &param : command.params) {
+            if (idMap.contains(param.collectionId)) {
+                param.collectionId = idMap.value(param.collectionId);
+            } else if (param.collectionId.isEmpty() && idByName.contains(param.collectionName)) {
+                param.collectionId = idByName.value(param.collectionName);
+                param.collectionName.clear();
+            }
+        }
+    }
+}
+
+bool ProjectSyncManager::mergeFileIntoData(const SyncPlan &plan, core::CommandsData &data,
+                                           const QVector<core::Collection> &collections, int *unresolvedActions)
+{
+    Q_UNUSED(collections);
     if (plan.direction != SyncDirection::FileToKai || !plan.imported.ok) {
         return false;
     }
@@ -1013,14 +1273,76 @@ bool ProjectSyncManager::applyFileToKai(const SyncPlan &plan, core::CommandsData
         *unresolvedActions = unresolved;
     }
 
-    recordSynced(folderId, plan.fileHash, canonicalHash(exportedSubtreeJson(folderId, data, collections)));
-    utils::Logger::info(kLogTag, QStringLiteral("Arquivo -> Kai concluído: %1").arg(plan.filePath));
     return true;
 }
 
-void ProjectSyncManager::recordSynced(const QString &folderId, const QString &fileHash, const QString &kaiHash)
+QJsonObject ProjectSyncManager::projectDocument(const QString &folderId, const core::CommandsData &data,
+                                                const QVector<core::Collection> &allCollections,
+                                                const QVector<core::Collection> &include)
 {
-    m_synced[folderId] = {fileHash, kaiHash};
+    // Como numa pasta de projeto: as escolhidas vão junto, marcadas como do projeto.
+    core::CommandsData copy = data;
+    for (core::Folder &f : copy.folders) {
+        if (f.id == folderId && f.projectBundle.isEmpty()) f.projectBundle = QStringLiteral(".");
+    }
+    QVector<core::Collection> collections = allCollections;
+    for (core::Collection &c : collections) {
+        c.local = std::none_of(include.cbegin(), include.cend(), [&c](const core::Collection &i) { return i.id == c.id; });
+    }
+    QSet<QString> subtree{folderId};
+    collectDescendantFolderIds(folderId, copy.folders, subtree);
+    for (core::Collection &c : collections) {
+        if (!c.local && !subtree.contains(c.folderId)) c.folderId = folderId; // ligada, mas guardada fora: vem para a raiz
+    }
+    QJsonObject root = QJsonDocument::fromJson(exportedSubtreeJson(folderId, copy, collections).toUtf8()).object();
+    root.remove(QStringLiteral("kai_export"));
+    for (const core::Folder &f : std::as_const(data.folders)) {
+        if (f.id == folderId) {
+            root.insert(QStringLiteral("project_name"), f.name);
+            if (!f.icon.isEmpty()) root.insert(QStringLiteral("icon"), f.icon);
+            if (!f.cliPath.isEmpty()) root.insert(QStringLiteral("cli_path"), f.cliPath);
+        }
+    }
+    return root;
+}
+
+void ProjectSyncManager::rebaseSync(const QString &folderId, const core::CommandsData &data,
+                                    const QVector<core::Collection> &collections, const QString &manifestPath,
+                                    const QStringList &bundleFiles)
+{
+    QString fileJson;
+    QString error;
+    const QFileInfo manifest(manifestPath);
+    if (core::isBundleDirName(manifest.dir().dirName()) && !bundleFiles.isEmpty()) {
+        fileJson = bundleJson(bundleLocation(manifest.absolutePath(), QString()), error);
+    } else {
+        QString raw;
+        if (readTextFile(manifestPath, raw) && toJsonText(raw, fileJson, error)) fileJson = normalizedFileJson(fileJson);
+    }
+    if (fileJson.isEmpty()) {
+        forgetSync(folderId);
+        return;
+    }
+    recordSynced(folderId, canonicalHash(fileJson), canonicalHash(exportedSubtreeJson(folderId, data, collections)),
+                 bundleFiles);
+}
+
+void ProjectSyncManager::forgetSync(const QString &folderId)
+{
+    m_synced.remove(folderId);
+    saveState();
+}
+
+void ProjectSyncManager::rememberBundleFiles(const QString &folderId, const QStringList &files)
+{
+    m_synced[folderId].files = files;
+    saveState();
+}
+
+void ProjectSyncManager::recordSynced(const QString &folderId, const QString &fileHash, const QString &kaiHash,
+                                      const QStringList &files)
+{
+    m_synced[folderId] = {fileHash, kaiHash, files};
     saveState();
 }
 
@@ -1038,7 +1360,10 @@ void ProjectSyncManager::loadState()
         if (entry.value(QStringLiteral("v")).toInt() != kStateVersion) {
             continue;
         }
-        m_synced[it.key()] = {entry.value(QStringLiteral("file")).toString(), entry.value(QStringLiteral("kai")).toString()};
+        QStringList files;
+        for (const QJsonValue &f : entry.value(QStringLiteral("files")).toArray()) files << f.toString();
+        m_synced[it.key()] = {entry.value(QStringLiteral("file")).toString(), entry.value(QStringLiteral("kai")).toString(),
+                              files};
     }
 }
 
@@ -1046,8 +1371,10 @@ void ProjectSyncManager::saveState() const
 {
     QJsonObject obj;
     for (auto it = m_synced.constBegin(); it != m_synced.constEnd(); ++it) {
-        obj.insert(it.key(), QJsonObject{{QStringLiteral("file"), it->file}, {QStringLiteral("kai"), it->kai},
-                                         {QStringLiteral("v"), kStateVersion}});
+        QJsonObject entry{{QStringLiteral("file"), it->file}, {QStringLiteral("kai"), it->kai},
+                          {QStringLiteral("v"), kStateVersion}};
+        if (!it->files.isEmpty()) entry.insert(QStringLiteral("files"), QJsonArray::fromStringList(it->files));
+        obj.insert(it.key(), entry);
     }
     QDir().mkpath(QFileInfo(m_stateFile).absolutePath());
     writeTextFileAtomic(m_stateFile, QString::fromUtf8(QJsonDocument(obj).toJson()));

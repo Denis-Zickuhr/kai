@@ -1,9 +1,12 @@
+#include "core/project-location.h"
 #include "ipc/cli-client.h"
 #include "ipc/ipc-server.h"
 #include "core/kai-file-validator.h"
 #include "utils/console-context.h"
 #include "utils/translation-manager.h"
 
+#include <QFileInfo>
+#include <QDir>
 #include <QLocalSocket>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -54,6 +57,8 @@ void printUsage()
           << kai::utils::tr(QStringLiteral("cli.usage.last")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.kill")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.import")) << "\n"
+          << kai::utils::tr(QStringLiteral("cli.usage.convert")) << "\n"
+          << kai::utils::tr(QStringLiteral("cli.screenshot.usage")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.raise")) << "\n"
           << kai::utils::tr(QStringLiteral("cli.usage.show")) << "\n"
           << "\n"
@@ -236,16 +241,37 @@ CliOutcome runCliIfRequested(const QStringList &args)
             return {true, 2};
         }
         const QString filePath = args.at(2);
-        QFile file(filePath);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            err() << kai::utils::tr(QStringLiteral("cli.error.open_file")) << filePath << "\n";
-            err().flush();
-            return {true, 1};
+        // Uma pasta (ou o manifesto de uma pasta de projeto) valida o bundle inteiro; senão, o arquivo.
+        const QFileInfo target(filePath);
+        const QString bundleCandidate = target.isDir() ? target.absoluteFilePath()
+            : (target.fileName() == QStringLiteral("kai.yml") && core::isBundleDirName(target.absoluteDir().dirName()))
+                ? target.absolutePath() : QString();
+        QVector<core::ProjectLocation> bundles;
+        QStringList warnings;
+        QString file1 = filePath;
+        if (!bundleCandidate.isEmpty()) {
+            for (const core::ProjectLocation &project : core::locateProjects(bundleCandidate, &warnings)) {
+                if (project.isBundle()) bundles << project;
+                else file1 = project.manifestPath;
+            }
         }
-        const QString text = QString::fromUtf8(file.readAll());
-        file.close();
-
-        const core::ValidationResult result = core::validateKaiFileText(text);
+        core::ValidationResult result;
+        if (!bundles.isEmpty()) {
+            for (const QString &warning : std::as_const(warnings)) {
+                result.issues << core::ValidationIssue{core::ValidationSeverity::Warning, bundleCandidate, warning};
+            }
+            for (const core::ProjectLocation &project : std::as_const(bundles)) {
+                result.issues += core::validateProjectBundle(project).issues;
+            }
+        } else {
+            QFile file(file1);
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                err() << kai::utils::tr(QStringLiteral("cli.error.open_file")) << filePath << "\n";
+                err().flush();
+                return {true, 1};
+            }
+            result = core::validateKaiFileText(QString::fromUtf8(file.readAll()));
+        }
         for (const core::ValidationIssue &issue : result.issues) {
             QTextStream &stream = (issue.severity == core::ValidationSeverity::Error) ? err() : out();
             const QString label = (issue.severity == core::ValidationSeverity::Error)

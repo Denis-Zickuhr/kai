@@ -141,4 +141,4 @@ AI agents are tools, not authors. In every commit, tag, PR and release:
 - Never add `Co-Authored-By:`, "Generated with…", 🤖 or any other AI
   attribution, even if the agent harness suggests one by default.
 - Author and committer are the repo owner (`git config user.name/user.email`).
-- Release scripts and CI workflows must not add such lines either.
+- Release scripts must not add such lines either.

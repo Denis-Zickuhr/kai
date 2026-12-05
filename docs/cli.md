@@ -122,13 +122,21 @@ Kai a second time just brings the window back (**single instance**).
 
 ## Standalone
 
+- `kai init [--force] [--bundle]` and `kai convert --bundle [dir] [--keep]` —
+  create a [project folder](kai-bundle.md), from a detected project or from an
+  existing `kai.yml` (renamed to `kai.yml.bak` unless `--keep`).
+- `kai screenshot [gui|screen|full|last]` — captures the screen; see
+  [Screenshot](screenshot.md).
 - `kai validate <file>` — checks a `kai.yml` (structure,
   duplicate or reserved CLI paths); exit 1 on errors.
+- `kai version` — prints the version. `kai version --check [--json]` asks
+  GitHub for a newer one (the app does not need to be running): exit 0 = up to
+  date, 10 = a newer version exists, 1 = error. See [Updates](updates.md).
 - `kai help` — summary of everything above.
 
 Reserved names that can never be a `cli_path`: `run`, `list`, `env`,
 `show`, `help`, `import`, `validate`, `ps`, `attach`, `kill`, `raise`,
-`history`, `last`, `init`, `completion`.
+`history`, `last`, `init`, `convert`, `screenshot`, `completion`.
 The bare word `global` is **not** a flag anymore — use `-g`/`--global`.
 Flags always come before the path.
 

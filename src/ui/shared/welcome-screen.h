@@ -21,6 +21,7 @@ signals:
     // Botão "+ Nova Pasta" do passo 1: mesmo fluxo do botão da toolbar (MainWindow::handleNewFolderRequested).
     void newFolderRequested();
     void newCommandRequested();
+    void checkUpdatesRequested();
     // "x" no canto superior direito; a MainWindow decide o que mostrar no lugar (a árvore, mesmo vazia).
     void closeRequested();
 

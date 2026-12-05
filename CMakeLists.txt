@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
-project(kai VERSION 1.0.0 LANGUAGES CXX C)
+project(kai VERSION 1.1.0 LANGUAGES CXX C)
 
 # Fonte única da versão: project(VERSION X.Y.Z) + KAI_VERSION_PRERELEASE (ex.: "beta.1"; vazio no estável, que é o
-# default). O CI passa o sufixo a partir da tag (-DKAI_VERSION_PRERELEASE=beta.1). KAI_VERSION_STRING é a versão
+# default). O packaging/release.py passa o sufixo a partir da tag. KAI_VERSION_STRING é a versão
 # exibida (Sobre, Ajuda, MCP, nome dos artefatos); o VERSIONINFO numérico do Windows usa só X.Y.Z.0.
-set(KAI_VERSION_PRERELEASE "beta.5" CACHE STRING "Sufixo de pré-release (ex.: beta.1). Vazio = versão estável.")
+set(KAI_VERSION_PRERELEASE "beta.1" CACHE STRING "Sufixo de pré-release (ex.: beta.1). Vazio = versão estável.")
 if(KAI_VERSION_PRERELEASE)
     set(KAI_VERSION_STRING "${PROJECT_VERSION}-${KAI_VERSION_PRERELEASE}")
 else()
@@ -80,6 +80,10 @@ if(KAI_GC_SECTIONS AND NOT WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release" AND CMA
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Svg Test)
+# Captura de tela no Wayland (xdg-desktop-portal). Opcional: sem DBus a sessão Wayland responde "indisponível".
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 QUIET COMPONENTS DBus)
+endif()
 
 # --- QHotkey: atalho global cross-platform ---
 include(FetchContent)
@@ -124,6 +128,19 @@ target_compile_features(vterm PRIVATE c_std_99)
 # pra corrigir) em vez de herdar o -Wall -Wextra global do projeto.
 target_compile_options(vterm PRIVATE -w)
 
+# Build de TESTE da busca de atualização: lê KAI_UPDATE_API_BASE para apontar a um servidor local. Nunca ligado nos
+# pacotes publicados.
+option(KAI_DEV_UPDATE_OVERRIDE "Permite redirecionar a busca de atualização (só desenvolvimento)" OFF)
+if(KAI_DEV_UPDATE_OVERRIDE)
+    add_compile_definitions(KAI_DEV_UPDATE_OVERRIDE)
+endif()
+
+# --- miniz (MIT), vendorizado: o .kai.zip. Código de terceiro: sem os nossos avisos.
+add_library(miniz STATIC src/utils/third_party/miniz/miniz.c)
+target_include_directories(miniz PRIVATE ${CMAKE_SOURCE_DIR}/src/utils/third_party/miniz)
+set_target_properties(miniz PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(miniz PRIVATE -w)
+
 # --- Biblioteca "kai-core": modelos, config e ambiente ---
 # Compartilhada entre o binário principal e os testes, para evitar
 # recompilar as mesmas fontes duas vezes.
@@ -134,8 +151,26 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/models.cpp
     src/core/pipeline-model.h
     src/core/pipeline-model.cpp
+    src/core/semver.h
+    src/core/semver.cpp
+    src/core/update-model.h
+    src/core/update-model.cpp
+    src/core/update-state.h
+    src/core/update-state.cpp
+    src/core/install-kind.h
+    src/core/install-kind.cpp
     src/core/store-model.h
     src/core/store-model.cpp
+    src/core/screenshot-settings.h
+    src/core/screenshot-settings.cpp
+    src/core/screenshot-filename.h
+    src/core/screenshot-filename.cpp
+    src/core/screenshot-history.h
+    src/core/screenshot-history.cpp
+    src/core/capture-selection.h
+    src/core/capture-selection.cpp
+    src/core/virtual-desktop-layout.h
+    src/core/virtual-desktop-layout.cpp
     src/core/store-preview.h
     src/core/store-preview.cpp
     src/core/store-local.h
@@ -173,6 +208,20 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/cli-path-resolver.cpp
     src/core/project-format.h
     src/core/project-format.cpp
+    src/core/asset-ref.h
+    src/core/bundle-export.h
+    src/core/bundle-export.cpp
+    src/utils/zip-archive.h
+    src/utils/zip-archive.cpp
+    src/core/collection-csv.h
+    src/core/collection-csv.cpp
+    src/core/asset-ref.cpp
+    src/core/project-location.h
+    src/core/project-location.cpp
+    src/core/project-bundle-read.h
+    src/core/project-bundle-read.cpp
+    src/core/project-bundle-write.h
+    src/core/project-bundle-write.cpp
     src/core/folder-actions.h
     src/core/field-scopes.cpp
     src/core/http-types.h
@@ -262,6 +311,7 @@ add_library(kai-core ${KAI_LIB_TYPE}
 
 target_include_directories(kai-core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kai-core PUBLIC Qt6::Core Qt6::Network)
+target_link_libraries(kai-core PRIVATE miniz)
 if(KAI_PCH)
     target_precompile_headers(kai-core PRIVATE
         <QtCore/QDateTime> <QtCore/QDir> <QtCore/QFile> <QtCore/QHash> <QtCore/QJsonArray> <QtCore/QJsonDocument>
@@ -284,6 +334,31 @@ add_library(kai-engine ${KAI_LIB_TYPE}
     src/engine/store-installer.cpp
     src/engine/store-signature.h
     src/engine/store-signature.cpp
+    src/engine/screenshot/annotation-document.h
+    src/engine/screenshot/annotation-document.cpp
+    src/engine/screenshot/annotation-renderer.h
+    src/engine/screenshot/annotation-renderer.cpp
+    src/engine/screenshot/session-detect.h
+    src/engine/screenshot/session-detect.cpp
+    src/engine/screenshot/portal-response.h
+    src/engine/screenshot/portal-response.cpp
+    src/engine/screenshot/capture-backend.h
+    src/engine/screenshot/capture-backend.cpp
+    src/engine/screenshot/qscreen-capture-backend.h
+    src/engine/screenshot/qscreen-capture-backend.cpp
+    src/engine/screenshot/fake-capture-backend.h
+    src/engine/screenshot/fake-capture-backend.cpp
+    src/engine/screenshot/image-export-job.h
+    src/engine/screenshot/image-export-job.cpp
+    src/engine/screenshot/text-recognizer.h
+    src/engine/screenshot/text-recognizer.cpp
+    src/engine/update-checker.h
+    src/engine/update-checker.cpp
+    src/engine/update-signing-key.h
+    src/engine/update-downloader.h
+    src/engine/update-downloader.cpp
+    src/engine/update-applier.h
+    src/engine/update-applier.cpp
     src/engine/store-publisher.h
     src/engine/store-publisher.cpp
     src/engine/process-manager.h
@@ -354,6 +429,16 @@ add_library(kai-engine ${KAI_LIB_TYPE}
 
 target_include_directories(kai-engine PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kai-engine PUBLIC kai-core Qt6::Core Qt6::Gui Qt6::Network)
+if(TARGET Qt6::DBus)
+    target_sources(kai-engine PRIVATE
+        src/engine/screenshot/portal-capture-backend.h
+        src/engine/screenshot/portal-capture-backend.cpp)
+    target_link_libraries(kai-engine PUBLIC Qt6::DBus)
+    target_compile_definitions(kai-engine PUBLIC KAI_HAVE_DBUS)
+endif()
+if(WIN32)
+    target_link_libraries(kai-engine PUBLIC user32)
+endif()
 if(KAI_PCH)
     target_precompile_headers(kai-engine REUSE_FROM kai-core)
 endif()
@@ -742,6 +827,31 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-pipelines.cpp
     src/ui/main-window-project-import.cpp
     src/ui/main-window-store.cpp
+    src/ui/main-window-screenshot.cpp
+    src/ui/shared/global-hotkey-registry.h
+    src/ui/shared/global-hotkey-registry.cpp
+    src/ui/features/screenshot/stamps.h
+    src/ui/features/screenshot/stamps.cpp
+    src/ui/features/screenshot/stamp-picker-popup.h
+    src/ui/features/screenshot/stamp-picker-popup.cpp
+    src/ui/features/screenshot/pin-window.h
+    src/ui/features/screenshot/pin-window.cpp
+    src/ui/features/screenshot/capture-session.h
+    src/ui/features/screenshot/capture-session.cpp
+    src/ui/features/screenshot/capture-toolbar.h
+    src/ui/features/screenshot/capture-toolbar.cpp
+    src/ui/features/screenshot/capture-overlay.h
+    src/ui/features/screenshot/capture-overlay.cpp
+    src/ui/features/screenshot/screenshot-controller.h
+    src/ui/features/screenshot/screenshot-controller.cpp
+    src/ui/features/settings/tabs/screenshot-tab.h
+    src/ui/features/settings/tabs/screenshot-tab.cpp
+    src/ui/main-window-bundle.cpp
+    src/ui/main-window-updates.cpp
+    src/ui/features/updates/update-auto-check.h
+    src/ui/features/updates/update-auto-check.cpp
+    src/ui/features/updates/update-dialog.h
+    src/ui/features/updates/update-dialog.cpp
     src/ui/features/store/store-provider-dialog.h
     src/ui/features/store/store-provider-dialog.cpp
     src/ui/features/store/store-preview-dialog.h
@@ -841,6 +951,10 @@ endif()
 add_library(kai-cli ${KAI_LIB_TYPE}
     src/cli/cli-store.h
     src/cli/cli-store.cpp
+    src/cli/cli-screenshot-verb.h
+    src/cli/cli-screenshot-verb.cpp
+    src/cli/cli-version-check.h
+    src/cli/cli-version-check.cpp
     src/cli/cli-local-executor.h
     src/cli/cli-local-executor.cpp
     src/cli/terminal-mode-filter.h
@@ -869,6 +983,10 @@ target_link_libraries(kai-cli PUBLIC kai-core kai-engine kai-ui kai-ipc Qt6::Cor
 if(KAI_PCH)
     target_precompile_headers(kai-cli REUSE_FROM kai-ui)
 endif()
+
+# O cabeçalho pré-compilado é reaproveitado entre bibliotecas: sem o macro <lib>_EXPORTS (que nada usa), que é
+# diferente em cada uma e faz o compilador descartá-lo.
+set_target_properties(kai-core kai-engine kai-ui kai-ipc kai-cli PROPERTIES DEFINE_SYMBOL "")
 
 # --- Binário principal ---
 # WIN32: no Windows, marca o executável como GUI app (subsystem WINDOWS),
@@ -900,7 +1018,7 @@ endif()
 # Linux/macOS este bloco é ignorado.
 if(WIN32)
     enable_language(RC)
-    # VERSIONINFO do kai.exe e do kai.com: mesmo ProductName/ProductVersion (a SignPath impõe isso nos metadados).
+    # VERSIONINFO do kai.exe e do kai.com: mesmo ProductName/ProductVersion.
     string(REPLACE "." "," KAI_VERSION_CSV "${PROJECT_VERSION}.0")
     configure_file(packaging/windows/kai-version.h.in ${CMAKE_BINARY_DIR}/generated/kai-version.h @ONLY)
     set(KAI_RC_FLAGS "-I${CMAKE_SOURCE_DIR}/packaging/windows -I${CMAKE_BINARY_DIR}/generated")

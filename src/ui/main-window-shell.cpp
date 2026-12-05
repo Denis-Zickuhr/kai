@@ -1,4 +1,7 @@
 
+#include "core/screenshot-history.h"
+#include "engine/screenshot/session-detect.h"
+#include "ui/shared/global-hotkey-registry.h"
 #include "core/folder-actions.h"
 
 #include "ui/features/docs/document-panel.h"
@@ -17,14 +20,16 @@
 #include <dwmapi.h>
 #endif
 
+#include <QDesktopServices>
+#include <QFileInfo>
 #include <QShortcut>
+#include <QUrl>
 
 #include <QDir>
 
 #include <QJsonDocument>
 #include <QApplication>
 
-#include "qhotkey.h"
 
 #include "utils/asset-paths.h"
 
@@ -98,9 +103,32 @@ void MainWindow::setupTrayIcon()
         state.activeEnvironmentId = settings.activeEnvironmentId;
         state.themes = availableThemeNames();
         state.activeTheme = settings.activeTheme;
+        state.updateVersion = m_availableUpdate;
+        state.screenshotEnabled = settings.screenshot.enabled;
+        if (settings.screenshot.enabled && settings.screenshot.historySize > 0) {
+            // Arquivo pequeno e local, lido ao abrir o menu.
+            for (const core::ScreenshotRecord &record :
+                 core::loadScreenshotHistory(core::screenshotHistoryPath(m_configManager.configDirPath()))) {
+                state.recentCaptures << record.path;
+                if (state.recentCaptures.size() >= 8) break;
+            }
+        }
         menu->rebuild(state);
     });
     connect(menu, &TrayMenu::toggleRequested, this, &MainWindow::toggleVisibility);
+    connect(menu, &TrayMenu::screenshotRequested, this, &MainWindow::startScreenshot);
+    connect(menu, &TrayMenu::screenshotFolderRequested, this, &MainWindow::openScreenshotFolder);
+    connect(menu, &TrayMenu::screenshotOpenRequested, this, [](const QString &path) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
+    // Clicar na notificação da captura abre a pasta dela.
+    connect(m_trayIcon, &QSystemTrayIcon::messageClicked, this, [this]() {
+        if (!m_lastScreenshotPath.isEmpty()) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_lastScreenshotPath).absolutePath()));
+            m_lastScreenshotPath.clear();
+        }
+    });
+    connect(menu, &TrayMenu::updateRequested, this, [this]() { showUpdateDialog(); });
     connect(menu, &TrayMenu::importRequested, this, &MainWindow::handleImportRequested);
     connect(menu, &TrayMenu::quitRequested, qApp, &QCoreApplication::quit);
     // Configurações, importar e a busca rápida abrem sozinhos: a janela principal só aparece por "Mostrar/Ocultar".
@@ -143,6 +171,11 @@ void MainWindow::setupTrayIcon()
     connect(m_trayIcon, &QSystemTrayIcon::activated, this, &MainWindow::handleTrayIconActivated);
 
     m_trayIcon->show();
+}
+
+bool MainWindow::globalHotkeyRegistered() const
+{
+    return m_hotkeys && m_hotkeys->status(QStringLiteral("app.toggle")) == GlobalHotkeyRegistry::Status::Registered;
 }
 
 void MainWindow::maybeShowNotification(NotificationEvent event, const QString &title, const QString &body,
@@ -258,77 +291,27 @@ void MainWindow::setupToolbar()
 
 void MainWindow::setupGlobalHotkey()
 {
-    // Re-executável: solta registros anteriores antes de reprocessar (mudança de atalho nas Configurações).
-    m_globalHotkey.reset();
-    m_paletteHotkey.reset();
-
-    // QHotkey (v1.5.0) só tem backend nativo para X11, Win32 e macOS: sob Wayland (inclusive WSLg) a construção pode
-    // segfaultar. Também pula "offscreen"/"minimal" (headless/CI).
+    m_hotkeys = new GlobalHotkeyRegistry(this);
+    connect(m_hotkeys, &GlobalHotkeyRegistry::activated, this, [this](const QString &id) {
+        if (id == QLatin1String("app.toggle")) {
+            toggleVisibility();
+        } else if (id == QLatin1String("app.palette")) {
+            showCommandPaletteFromHotkey();
+        } else if (id.startsWith(QLatin1String("screenshot."))) {
+            startScreenshot(id.mid(11), -1);
+        }
+    });
+    // QHotkey (v1.5.0) só tem backend nativo para X11, Win32 e macOS: sob Wayland a construção pode segfaultar; pula
+    // também "offscreen"/"minimal". Os atalhos de CAPTURA ainda exigem uma sessão em que sejam confiáveis (sob
+    // XWayland só chegam com uma janela X11 em foco); o de mostrar/ocultar continua como sempre.
     const QString platformName = QGuiApplication::platformName();
-    static const QSet<QString> unsupportedPlatforms = {
-        QStringLiteral("offscreen"), QStringLiteral("minimal"), QStringLiteral("wayland"),
-    };
-
-    if (unsupportedPlatforms.contains(platformName)) {
-        utils::Logger::warning(kLogTag,
-            QStringLiteral("Atalho global desabilitado na plataforma '%1' (sem suporte no QHotkey). "
-                            "Kai continuará funcionando normalmente; use o ícone de bandeja ou a "
-                            "janela diretamente.")
-                .arg(platformName));
-        return;
-    }
-
-    const core::SettingsData settings = m_configManager.loadSettings();
-
-    // Atalho global de VISIBILIDADE (mostra/esconde o Kai).
-    if (settings.globalHotkey.trimmed().isEmpty()) {
-        utils::Logger::info(kLogTag, QStringLiteral("Atalho global desabilitado (settings.json vazio)."));
-    } else {
-        const QKeySequence sequence(settings.globalHotkey);
-        if (sequence.isEmpty()) {
-            utils::Logger::warning(kLogTag,
-                QStringLiteral("Atalho global '%1' inválido; nenhum atalho será registrado.")
-                    .arg(settings.globalHotkey));
-        } else {
-            // autoRegister=false: uma falha do backend nativo acontece numa chamada explícita, que dá para isolar e logar.
-            m_globalHotkey = std::make_unique<QHotkey>(sequence, false);
-            connect(m_globalHotkey.get(), &QHotkey::activated, this, &MainWindow::toggleVisibility);
-
-            if (!m_globalHotkey->setRegistered(true)) {
-                utils::Logger::warning(kLogTag,
-                    QStringLiteral("Não foi possível registrar o atalho global '%1' neste ambiente "
-                                    "(backend nativo indisponível ou combinação já em uso). "
-                                    "Kai continuará funcionando normalmente sem o atalho global.")
-                        .arg(settings.globalHotkey));
-                m_globalHotkey.reset();
-            } else {
-                utils::Logger::info(kLogTag, QStringLiteral("Atalho global '%1' registrado.").arg(settings.globalHotkey));
-            }
-        }
-    }
-
-    // Segundo atalho global, OPCIONAL: abre só a paleta (Ctrl+K) de fora do Kai, sem trazer a janela.
-    if (!settings.paletteHotkey.trimmed().isEmpty()) {
-        const QKeySequence paletteSeq(settings.paletteHotkey);
-        if (paletteSeq.isEmpty()) {
-            utils::Logger::warning(kLogTag,
-                QStringLiteral("Atalho global da paleta '%1' inválido; nenhum atalho será registrado.")
-                    .arg(settings.paletteHotkey));
-        } else {
-            m_paletteHotkey = std::make_unique<QHotkey>(paletteSeq, false);
-            connect(m_paletteHotkey.get(), &QHotkey::activated, this, &MainWindow::showCommandPaletteFromHotkey);
-            if (!m_paletteHotkey->setRegistered(true)) {
-                utils::Logger::warning(kLogTag,
-                    QStringLiteral("Não foi possível registrar o atalho global da paleta '%1' "
-                                    "(backend indisponível ou combinação em uso).")
-                        .arg(settings.paletteHotkey));
-                m_paletteHotkey.reset();
-            } else {
-                utils::Logger::info(kLogTag,
-                    QStringLiteral("Atalho global da paleta '%1' registrado.").arg(settings.paletteHotkey));
-            }
-        }
-    }
+    const bool platformOk = platformName != QLatin1String("offscreen") && platformName != QLatin1String("minimal")
+        && platformName != QLatin1String("wayland");
+    const bool captureOk = platformOk && engine::captureHotkeysAvailable(engine::detectCurrentSession());
+    m_hotkeys->setSupported([platformOk, captureOk](const QString &id) {
+        return id.startsWith(QLatin1String("screenshot.")) ? captureOk : platformOk;
+    });
+    applyGlobalHotkeys();
 }
 
 bool MainWindow::shouldStartVisible()

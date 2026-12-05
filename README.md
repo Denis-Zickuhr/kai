@@ -1,14 +1,17 @@
 # Kai
 
-A native command runner and HTTP client for developers, written in C++20 with Qt 6.
+A native command runner, HTTP client and screenshot client for developers,
+written in C++20 with Qt 6.
 
 Kai sits in the tray and is one global shortcut away. It holds the commands
 you run every day — shell lines, Python/Node/PHP snippets, HTTP requests —
 fills in the variables for the active project, streams the output live, and
 cleans up after itself: stop a command and nothing it started is left running.
+From 1.1.0 it is also a screenshot tool: capture a region, a screen or all
+screens, annotate it and save or copy it — no separate screenshot app needed.
 
-**Status: beta.** It is used daily, but the UI and the config format may still
-change between versions.
+**Status: stable.** 1.0.0 is the first stable release. Beta builds of the next
+version are published as pre-releases.
 
 ---
 
@@ -143,29 +146,17 @@ Download from [Releases](https://github.com/Denis-Zickuhr/kai/releases):
   Windows" and "add to PATH" are opt-in) or the portable `.zip`.
 - **Linux:** the `.AppImage`, or build from source (below).
 
-| Channel | Branch | Tags | Signed |
+| Channel | Branch | Tags | Code-signed |
 |---|---|---|---|
-| Stable | `main` | `vX.Y.Z` | yes (see [Code signing policy](#code-signing-policy)) |
-| Beta | `beta` | `vX.Y.Z-beta.N` | no |
+| Stable | `main` | `vX.Y.Z` | no |
+| Beta | `main` | `vX.Y.Z-beta.N` | no |
 
-Beta builds are published as GitHub pre-releases and may change without notice.
+Releases are built and published by the maintainer. Beta builds are GitHub
+pre-releases and may change without notice. Each release lists the SHA-256 of
+its files in `SHA256SUMS`.
 
----
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org).
-
-- **Signed:** `kai.exe`, `kai.com` and the installer of **stable** releases
-  (`vX.Y.Z`), built by GitHub Actions from the `main` branch.
-- **Not signed:** beta builds (`-beta`) and third-party DLLs (Qt), which keep
-  their own publishers' signatures.
-- **Roles:** Authors, Reviewers and Approvers are the repository owner,
-  [Denis Zickuhr](https://github.com/Denis-Zickuhr). Every signing request is
-  approved manually.
-- **Privacy:** see the [privacy policy](docs/privacy.md). Kai has no telemetry
-  and no automatic update check.
+Windows builds are not code-signed, so SmartScreen may warn the first time you
+run the installer or `kai.exe`.
 
 ---
 

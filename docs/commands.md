@@ -152,7 +152,7 @@ Precedence: `Global < Folder/Project < Dynamic < Parameters`. See
 
 Check **Run in background** for long-lived processes (e.g. a dev server).
 Kai keeps the process alive, shows its status, and lets you stop it
-(SIGTERM → 2s timeout → SIGKILL, applied to the whole process group).
+(Ctrl+C → graceful stop timeout → SIGTERM → SIGKILL, applied to everything the command started).
 
 ## Interactive
 

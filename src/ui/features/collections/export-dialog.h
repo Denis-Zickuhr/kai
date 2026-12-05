@@ -24,6 +24,10 @@ class ExportDialog : public QDialog {
 
 public:
     enum class Scope { Global, Folder, Command };
+    // Pasta e comando também saem como pasta de projeto (.kai) ou num arquivo só (.kai.zip).
+    enum class Format { Yaml, Bundle, BundleZip };
+    Format selectedFormat() const;
+    bool bringFiles() const; // "Trazer arquivos para o projeto" (só nos formatos de pasta)
 
     // Item selecionável no seletor global de pasta/comando.
     struct TargetChoice {
@@ -80,6 +84,9 @@ private:
     QVector<core::Collection> m_currentLinkedCollections;
 
     QComboBox *m_scopeCombo = nullptr;
+    QComboBox *m_formatCombo = nullptr;
+    QCheckBox *m_bringFilesField = nullptr;
+    void updateFormat();
     QStackedWidget *m_stack = nullptr;
 
     QCheckBox *m_settingsField = nullptr;

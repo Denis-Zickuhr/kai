@@ -35,6 +35,8 @@
 #include "utils/logger.h"
 #include "utils/translation-manager.h"
 #include "cli/cli-store.h"
+#include "cli/cli-screenshot-verb.h"
+#include "cli/cli-version-check.h"
 #include "core/config-manager.h"
 #include "core/store-preview.h"
 
@@ -106,6 +108,13 @@ int main(int argc, char *argv[])
         std::fputs("kai " KAI_VERSION_STRING "\n", stdout);
         return 0;
     }
+    // `kai version --check`: busca neste processo (não precisa do app aberto).
+    if (rawArgs.size() > 2 && rawArgs.at(1) == QStringLiteral("version")) {
+        QCoreApplication versionApp(argc, argv);
+        Q_UNUSED(versionApp);
+        initCliProcess(false);
+        return kai::cli::runVersionCheck(rawArgs);
+    }
     // Autocomplete (Tab): `kai __complete <palavras...>` roda a cada Tab e `kai completion <shell>` imprime o script.
     // Antes de tudo: nenhum dos dois pode cair em modo local/global/GUI.
     if (rawArgs.size() >= 2 && rawArgs.at(1) == QStringLiteral("__complete")) {
@@ -146,7 +155,9 @@ int main(int argc, char *argv[])
         {QStringLiteral("history"), &kai::cli::runHistoryVerb},
         {QStringLiteral("last"), &kai::cli::runLastVerb},
         {QStringLiteral("init"), &kai::cli::runInitVerb},
+        {QStringLiteral("convert"), &kai::cli::runConvertVerb},
         {QStringLiteral("store"), &kai::cli::runStoreVerb},
+        {QStringLiteral("screenshot"), &kai::cli::runScreenshotVerb},
     };
     if (rawArgs.size() >= 2 && cliVerbs.contains(rawArgs.at(1))) {
         QCoreApplication verbApp(argc, argv);
@@ -333,6 +344,10 @@ int main(int argc, char *argv[])
     QObject::connect(ipc, &ipc::IpcServer::importRequested, &window,
         [&window](const QString &path, const QStringList &only, bool &ok, QString &message) {
             ok = window.importProjectFromCli(path, only, message);
+        });
+    QObject::connect(ipc, &ipc::IpcServer::screenshotRequested, &window,
+        [&window](const QJsonObject &request, const kai::ipc::DeferredReply &reply) {
+            window.handleScreenshotRequest(request, reply);
         });
     QObject::connect(ipc, &ipc::IpcServer::storeInstallRequested, &window,
         [&window](const QJsonObject &request, bool &ok, QString &message) {

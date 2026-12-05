@@ -1,0 +1,4 @@
+name: "Start server"
+type: "command"
+command: "echo serving on {{PORT}}"
+cli_path: "start"

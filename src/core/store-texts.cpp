@@ -70,6 +70,7 @@ QString storeIssueText(const QString &code, const QString &path)
         {QStringLiteral("bad_sha256"), QStringLiteral("store.issue.bad_sha256")},
         {QStringLiteral("duplicate_path"), QStringLiteral("store.issue.duplicate_path")},
         {QStringLiteral("missing_kai_yml"), QStringLiteral("store.issue.missing_kai_yml")},
+        {QStringLiteral("bundle_needs_capability"), QStringLiteral("store.issue.bundle_needs_capability")},
         {QStringLiteral("clone_url_not_https"), QStringLiteral("store.issue.clone_url_not_https")},
         {QStringLiteral("missing_ref"), QStringLiteral("store.issue.missing_ref")},
         {QStringLiteral("no_package_yml"), QStringLiteral("store.issue.no_package_yml")},

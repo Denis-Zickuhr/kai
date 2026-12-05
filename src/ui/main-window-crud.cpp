@@ -1,5 +1,7 @@
 
 
+#include "ui/shared/icon-picker-widget.h"
+#include "core/asset-ref.h"
 #include "ui/main-window.h"
 
 #include "core/folder-nesting.h"
@@ -327,6 +329,17 @@ QString MainWindow::commitNewFolder(core::Folder folder, bool nested)
     return leafId;
 }
 
+void MainWindow::applyBundleContext(QWidget *editor, const QString &folderId)
+{
+    const QString bundle = core::bundleDirForFolder(folderId, m_commandsData.folders);
+    if (bundle.isEmpty()) {
+        return;
+    }
+    for (IconPickerWidget *picker : editor->findChildren<IconPickerWidget *>()) {
+        picker->setBundleDir(bundle);
+    }
+}
+
 void MainWindow::handleNewFolderRequested()
 {
     // Sugere a pasta pai pela seleção/aba atual; o usuário pode trocar antes de salvar.
@@ -442,6 +455,7 @@ void MainWindow::createCommandFlow(bool asPipeline)
                                        m_commandsData.commands);
             dialog.setAvailableCollections(m_collections);
             dialog.setAvailableDynamicVarNames(availableDynamicVarNames());
+            applyBundleContext(&dialog, targetFolderId);
             if (dialog.exec() != QDialog::Accepted) {
                 return; // cancelou
             }
@@ -528,6 +542,7 @@ void MainWindow::handleEditRequested(const QString &itemId, bool isFolder)
         const core::Folder existing = m_commandsData.folders.at(folderIndex);
         FolderEditorDialog dialog(m_commandsData.folders, this, &existing, QString(),
                                   m_configManager.loadSettings().terminalProfiles, m_commandsData.commands);
+        applyBundleContext(&dialog, existing.id);
         const int rc = dialog.exec();
 
         // Botão "Excluir Pasta" do diálogo: mesmo fluxo de flags do menu contextual.
@@ -595,6 +610,7 @@ void MainWindow::handleEditRequested(const QString &itemId, bool isFolder)
                                        m_commandsData.commands);
             dialog.setAvailableCollections(m_collections);
             dialog.setAvailableDynamicVarNames(availableDynamicVarNames());
+            applyBundleContext(&dialog, working.folderId);
             if (dialog.exec() != QDialog::Accepted) {
                 return; // cancelou
             }

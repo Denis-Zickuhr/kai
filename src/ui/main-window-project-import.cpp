@@ -1,3 +1,4 @@
+#include "core/project-location.h"
 #include "core/project-format.h"
 #include "core/folder-actions.h"
 #include "core/working-dir.h"
@@ -162,6 +163,9 @@ void MainWindow::handleImportRequested()
     case ImportDialog::Kind::Config:
         importConfigFromFile(dialog.path());
         break;
+    case ImportDialog::Kind::ProjectZip:
+        openProjectZip(dialog.path());
+        break;
     case ImportDialog::Kind::Postman:
     case ImportDialog::Kind::Insomnia:
     case ImportDialog::Kind::Har:
@@ -184,6 +188,19 @@ void MainWindow::importProjectFromDirectory(const QString &directory)
     }
 
     LoadingScope loading(m_loadingOverlay, utils::tr(QStringLiteral("mainwindow.import_project.loading")));
+    // Várias pastas de projeto no mesmo diretório são projetos distintos: entram todas.
+    const QVector<core::ProjectLocation> projects = core::locateProjects(confirmedDirectory);
+    if (projects.size() > 1) {
+        QStringList bundles;
+        for (const core::ProjectLocation &project : projects) bundles << project.bundleDir;
+        const TreeImportOutcome outcome = importProjectTree(confirmedDirectory, bundles, optionsDialog.projectPath(),
+            optionsDialog.detectGenericDefinitions(), optionsDialog.parentFolderId());
+        if (!outcome.failures.isEmpty()) {
+            QMessageBox::warning(this, utils::tr(QStringLiteral("mainwindow.import_project.title")),
+                outcome.failures.join(QLatin1Char('\n')));
+        }
+        return;
+    }
     ProjectImportResult importResult =
         m_projectSelector->importFromDirectory(confirmedDirectory, optionsDialog.projectPath(),
                                                 optionsDialog.detectGenericDefinitions());
@@ -230,6 +247,9 @@ MainWindow::TreeImportOutcome MainWindow::importProjectTree(const QString &rootD
         }
     };
     for (const QString &directory : directories) {
+        // Numa pasta de projeto, "onde o projeto está" é a raiz dele (normalmente o pai da pasta .kai).
+        const auto location = core::locateProject(directory);
+        const QString projectDirectory = location ? location->rootDir : directory;
         const QString relative = root.relativeFilePath(directory);
         QString projectPath = rootProjectPath;
         if (relative != QLatin1String(".")) {
@@ -242,9 +262,9 @@ MainWindow::TreeImportOutcome MainWindow::importProjectTree(const QString &rootD
             outcome.failures << QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(directory), result.errorMessage);
             continue;
         }
-        QString parentId = importedParentFor(directory);
+        QString parentId = importedParentFor(projectDirectory);
         if (parentId.isEmpty()) {
-            parentId = parentFolderId.isEmpty() ? enclosingFolderIdFor(directory) : parentFolderId;
+            parentId = parentFolderId.isEmpty() ? enclosingFolderIdFor(projectDirectory) : parentFolderId;
         }
         QString newRootId;
         if (!mergeImportedProject(result, parentId, &newRootId, false)) {
@@ -252,7 +272,7 @@ MainWindow::TreeImportOutcome MainWindow::importProjectTree(const QString &rootD
                 QDir::toNativeSeparators(directory), utils::tr(QStringLiteral("mainwindow.import_project.save_failed")));
             continue;
         }
-        importedFolderIds.insert(QDir::cleanPath(directory), newRootId);
+        importedFolderIds.insert(QDir::cleanPath(projectDirectory), newRootId);
         ++outcome.imported;
     }
     if (outcome.imported > 0) {
@@ -365,7 +385,22 @@ void MainWindow::handleProjectSyncPlan(const engine::SyncPlan &plan)
             : utils::tr(QStringLiteral("project_sync.confirm.file_to_kai"))
                   .arg(folderDisplayName(plan.folderId)).arg(plan.kaiCommands).arg(plan.kaiFolders)
                   .arg(plan.filePath).arg(plan.fileCommands).arg(plan.fileFolders);
-        if (QMessageBox::question(this, title, question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        QString files;
+        if (kaiToFile && !plan.bundleActions.isEmpty()) {
+            // Pasta de projeto: quais arquivos mudam ("+" novo, "~" alterado, "-" apagado).
+            constexpr int kShown = 20;
+            for (int i = 0; i < plan.bundleActions.size() && i < kShown; ++i) {
+                const core::BundleWriteAction &action = plan.bundleActions.at(i);
+                const QChar mark = action.kind == core::BundleWriteAction::Kind::Create ? QLatin1Char('+')
+                    : action.kind == core::BundleWriteAction::Kind::Update ? QLatin1Char('~') : QLatin1Char('-');
+                files += QStringLiteral("\n%1 %2").arg(mark).arg(action.file);
+            }
+            if (plan.bundleActions.size() > kShown) {
+                files += QStringLiteral("\n… +%1").arg(plan.bundleActions.size() - kShown);
+            }
+            files = QStringLiteral("\n") + files;
+        }
+        if (QMessageBox::question(this, title, question + files, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                 != QMessageBox::Yes) {
             finishProjectSync(plan.folderId);
             return;
@@ -382,7 +417,10 @@ void MainWindow::handleProjectSyncPlan(const engine::SyncPlan &plan)
         [&plan](const core::Folder &f) { return f.id == plan.folderId; });
     int unresolvedActions = 0;
     m_commandsData.notes = m_notes;
-    if (!folderStillExists || !m_projectSync->applyFileToKai(plan, m_commandsData, m_collections, &unresolvedActions)) {
+    const bool bundle = !plan.bundleDir.isEmpty();
+    if (!folderStillExists
+        || !m_projectSync->applyFileToKai(plan, m_commandsData, m_collections, &unresolvedActions,
+                                          bundle ? &m_collections : nullptr)) {
         QMessageBox::warning(this, title, utils::tr(QStringLiteral("project_sync.error.folder_not_found")));
         finishProjectSync(plan.folderId);
         return;
@@ -391,6 +429,9 @@ void MainWindow::handleProjectSyncPlan(const engine::SyncPlan &plan)
     // As notas sincronizáveis vieram do arquivo; as locais ficam como estavam.
     m_notes = m_commandsData.notes;
     m_configManager.saveNotes(m_notes);
+    if (bundle) {
+        persistCollections();
+    }
     reloadCommandTree();
     refreshDocNotes();
     if (saved) {
@@ -447,6 +488,9 @@ bool MainWindow::mergeImportedProject(ProjectImportResult importResult, const QS
     }
 
     const bool saved = m_configManager.saveCommands(m_commandsData);
+    if (saved && !importResult.bundleFiles.isEmpty()) {
+        m_projectSync->rememberBundleFiles(uniqueRootId, importResult.bundleFiles);
+    }
 
     if (!importResult.collections.isEmpty()) {
         for (const core::Collection &collection : importResult.collections) {
@@ -609,7 +653,19 @@ bool MainWindow::importProjectFromCli(const QString &path, const QStringList &on
         return false;
     }
     const QString directory = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
-    if (!info.isDir()) {
+    if (info.isDir()) {
+        const QVector<core::ProjectLocation> projects = core::locateProjects(directory);
+        if (projects.size() > 1) {
+            QStringList bundles;
+            for (const core::ProjectLocation &project : projects) bundles << project.bundleDir;
+            const TreeImportOutcome outcome =
+                importProjectTree(directory, bundles, utils::toPosixPath(directory), false, QString());
+            message = outcome.failures.isEmpty()
+                ? utils::tr(QStringLiteral("cli.import.done_projects")).arg(outcome.imported)
+                : outcome.failures.join(QLatin1Char('\n'));
+            return outcome.failures.isEmpty();
+        }
+    } else {
         const QString fileName = info.fileName().toLower();
         if (fileName != QStringLiteral("kai.yml")) {
             message = utils::tr(QStringLiteral("cli.import.unsupported_file")).arg(info.fileName());
@@ -623,7 +679,8 @@ bool MainWindow::importProjectFromCli(const QString &path, const QStringList &on
         return false;
     }
     // Um projeto dentro da pasta de outro (monorepo) entra dentro dele, como no disco; senão vai para a raiz.
-    const QString parentId = enclosingFolderIdFor(directory);
+    const auto location = core::locateProject(directory);
+    const QString parentId = enclosingFolderIdFor(location ? location->rootDir : directory);
     if (!mergeImportedProject(importResult, parentId)) {
         message = utils::tr(QStringLiteral("mainwindow.import_project.save_failed"));
         return false;

@@ -1,4 +1,6 @@
 #include "ui/features/collections/project-selector.h"
+#include "core/project-bundle-read.h"
+#include "core/project-location.h"
 #include "core/yaml-bridge.h"
 #include "core/project-format.h"
 
@@ -56,10 +58,14 @@ ProjectImportResult ProjectSelector::importFromDirectory(const QString &director
         return result;
     }
 
-    const QString kaiJsonPath = QDir(directoryPath).filePath(QStringLiteral("kai.yml"));
+    // kai.yml solto ou pasta de projeto (.kai), que é lida como um kai.yml só.
+    const std::optional<core::ProjectLocation> location = core::locateProject(directoryPath);
+    const bool bundle = location && location->isBundle();
+    const QString kaiJsonPath =
+        location ? location->manifestPath : QDir(directoryPath).filePath(QStringLiteral("kai.yml"));
     QFile file(kaiJsonPath);
 
-    if (!file.exists()) {
+    if (!location) {
         // Sem detecção genérica o kai.yml é obrigatório; com ela, `root` fica vazio e só os
         // comandos detectados entram.
         if (!detectGenericDefinitions) {
@@ -70,7 +76,17 @@ ProjectImportResult ProjectSelector::importFromDirectory(const QString &director
     }
 
     QJsonObject root;
-    if (file.exists()) {
+    if (bundle) {
+        const core::BundleReadResult read = core::readBundle(*location);
+        if (!read.ok) {
+            result.errorMessage = read.errorText();
+            utils::Logger::error(kLogTag, result.errorMessage);
+            return result;
+        }
+        root = read.root;
+        result.bundleFiles = read.files;
+        result.bundleFiles.removeAll(QStringLiteral("kai.yml"));
+    } else if (location) {
         if (!file.open(QIODevice::ReadOnly)) {
             result.errorMessage = utils::tr(QStringLiteral("project_selector.error.open_failed")).arg(kaiJsonPath);
             utils::Logger::error(kLogTag, result.errorMessage);
@@ -115,11 +131,21 @@ ProjectImportResult ProjectSelector::importFromDirectory(const QString &director
     const QString fallbackName = projectMetaFolder.value(QStringLiteral("name")).toString();
     const QString projectName = root.contains(QStringLiteral("project_name"))
         ? root.value(QStringLiteral("project_name")).toString()
-        : (!fallbackName.isEmpty() ? fallbackName : QFileInfo(directoryPath).fileName());
+        : (!fallbackName.isEmpty() ? fallbackName
+               : bundle              ? core::fallbackProjectName(*location)
+                                     : QFileInfo(directoryPath).fileName());
 
     // Override pronto vence; senão `directoryPath` literal (valores independentes, ver declaração).
-    const QString savedProjectPath = projectPathOverride.trimmed().isEmpty()
+    QString savedProjectPath = projectPathOverride.trimmed().isEmpty()
         ? directoryPath : projectPathOverride;
+    // Numa pasta de projeto a raiz do projeto pode não ser o diretório escolhido (ex.: escolheu `x.kai/`, a raiz é o
+    // pai): o mesmo deslocamento vale para o caminho gravado.
+    const QString projectDirectory = bundle ? location->rootDir : directoryPath;
+    const QString offset = QDir(directoryPath).relativeFilePath(projectDirectory);
+    if (bundle && offset != QLatin1String(".") && !offset.isEmpty()) {
+        savedProjectPath = projectPathOverride.trimmed().isEmpty()
+            ? projectDirectory : QDir::cleanPath(savedProjectPath + QLatin1Char('/') + offset);
+    }
 
     core::Folder folder;
     folder.id = generateFolderId(projectName);
@@ -138,6 +164,10 @@ ProjectImportResult ProjectSelector::importFromDirectory(const QString &director
     folder.isProject = true;
     folder.workingDirMode = core::WorkingDirMode::Custom;
     folder.workingDir = savedProjectPath;
+    if (bundle) {
+        folder.projectBundle = QDir(location->rootDir).relativeFilePath(location->bundleDir);
+        if (folder.projectBundle.isEmpty()) folder.projectBundle = QStringLiteral(".");
+    }
 
     const QJsonObject envVarsObj = root.value("env_vars").toObject();
     for (auto it = envVarsObj.constBegin(); it != envVarsObj.constEnd(); ++it) {
@@ -164,10 +194,10 @@ ProjectImportResult ProjectSelector::importFromDirectory(const QString &director
     if (detectGenericDefinitions) {
         int detectedIndex = 0;
         for (const auto &strategy : allDetectionStrategies()) {
-            if (!strategy->appliesTo(QDir(directoryPath))) {
+            if (!strategy->appliesTo(QDir(projectDirectory))) {
                 continue;
             }
-            const QVector<DetectedCommand> detected = strategy->detect(QDir(directoryPath));
+            const QVector<DetectedCommand> detected = strategy->detect(QDir(projectDirectory));
             if (detected.isEmpty()) {
                 continue;
             }

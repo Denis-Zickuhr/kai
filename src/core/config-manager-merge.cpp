@@ -226,6 +226,21 @@ bool ConfigManager::mergeImportResult(const ImportResult &result)
             currentSettings.globalEnvVars[it.key()] = it.value();
         }
         currentSettings.terminalProfiles.append(result.settings.terminalProfiles);
+        // Importar nunca LIGA a busca automática: rede por conta própria só por escolha nesta máquina.
+        if (result.hasScreenshot) {
+            const QString saveDir = currentSettings.screenshot.saveDir; // caminho desta máquina
+            currentSettings.screenshot = result.settings.screenshot;
+            currentSettings.screenshot.saveDir = saveDir;
+        }
+        if (result.hasUpdates) {
+            // Importar nunca LIGA a busca automática: rede por conta própria só por escolha nesta máquina.
+            if (result.importedAutoCheck.has_value() && !*result.importedAutoCheck) {
+                currentSettings.updates.autoCheck = false;
+            }
+            if (result.settings.updates.includeBetas) {
+                currentSettings.updates.includeBetas = result.settings.updates.includeBetas;
+            }
+        }
         saveSettings(currentSettings);
     }
 

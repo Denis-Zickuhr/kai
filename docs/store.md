@@ -57,6 +57,8 @@ Updates are checked only when the Store is open or when you click **Refresh**. *
 - An index can be **signed** (ed25519). A provider that declares a key and serves a missing or wrong signature **blocks installs**. The signature covers each `package.yml` hash, which in turn covers its files.
 - Descriptions are rendered as Markdown without HTML. Icons are raster images only.
 
+A package whose commands call `kai screenshot` declares `kai.requires: [screenshot]`.
+
 ## From the terminal
 
 ```
@@ -79,6 +81,23 @@ index.json                                  # generated
 packages/<publisher>/<slug>/<version>/package.yml
 packages/<publisher>/<slug>/<version>/kai.yml, scripts/…, icon.png
 ```
+
+A package with files besides the `kai.yml` (scripts, assets) keeps them after
+installing, in `store/installed/<publisher>/<slug>/` of Kai's data folder; the
+installed folder runs there, and uninstalling removes that directory.
+
+### A project folder as the package
+
+Instead of a `kai.yml` the package root can hold a [project folder](kai-bundle.md)
+(`name.kai/` or `.kai/`). It is installed as a project, with sync,
+`command_file`, `asset:` and `{{KAI_ASSETS}}`. What you leave out in the
+preview (hooks, schedules, auto-run, unchecked commands) is also removed from
+the installed files, so a later **Sync File → Kai** cannot bring it back.
+Editing the commands or the files makes **Update** offer to install a copy.
+
+`kai store pack` lists every file of the folder, adds
+`kai.requires: [project_bundle]` (older Kai versions show the package greyed
+out) and refuses symbolic links. The usual limits apply (500 files, 25 MB).
 
 `store.yml`:
 

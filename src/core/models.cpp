@@ -678,6 +678,7 @@ QJsonObject Folder::toJson() const
     if (!icon.isEmpty()) obj["icon"] = icon;
     if (parentId.has_value()) obj["parent_id"] = parentId.value();
     if (isProject) obj["is_project"] = true;
+    if (!projectBundle.isEmpty()) obj["project_bundle"] = projectBundle;
     writeWorkingDir(obj, workingDirMode, workingDir);
     if (order != -1) obj["order"] = order;
     if (hidden) obj["hidden"] = true;
@@ -732,6 +733,7 @@ Folder Folder::fromJson(const QJsonObject &obj)
     }
 
     f.isProject = obj.value("is_project").toBool(false);
+    f.projectBundle = obj.value("project_bundle").toString();
 
     readWorkingDir(obj, f.workingDirMode, f.workingDir);
 
@@ -895,6 +897,7 @@ QJsonObject Collection::toJson() const
     if (order != -1) obj["order"] = order;
     if (!sourcePath.isEmpty()) obj["source_path"] = sourcePath;
     if (hidden) obj["hidden"] = true;
+    if (!local) obj["local"] = false;
 
     if (!schema.isEmpty()) {
         QJsonArray schemaArr;
@@ -1013,6 +1016,7 @@ Collection Collection::fromJson(const QJsonObject &obj)
         }
         c.entries.append(e);
     }
+    c.local = obj.value("local").toBool(true);
     return c;
 }
 

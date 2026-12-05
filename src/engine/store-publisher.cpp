@@ -1,3 +1,4 @@
+#include "core/project-location.h"
 #include "engine/store-publisher.h"
 
 #include <algorithm>
@@ -92,8 +93,10 @@ bool isRasterImage(const QString &path)
 
 } // namespace
 
-StorePublishReport validateStorePackageDir(const QString &dir)
+StorePublishReport validateStorePackageDir(const QString &directory)
 {
+    // Absoluto: com um caminho relativo, QDir::relativeFilePath devolve o argumento como está.
+    const QString dir = QDir(directory).absolutePath();
     StorePublishReport report;
     const auto err = [&report](const QString &path, const QString &code, const QString &text = QString()) {
         report.issues.append({true, path, code, text});
@@ -154,6 +157,26 @@ StorePublishReport validateStorePackageDir(const QString &dir)
         }
     }
 
+    // Pacote com pasta de projeto (.kai): validada inteira; um Kai sem suporte tem que ficar cinza.
+    for (const core::ProjectLocation &location : core::locateProjects(dir)) {
+        if (!location.isBundle() || manifest->clone) continue;
+        const core::ValidationResult v = core::validateProjectBundle(location);
+        for (const core::ValidationIssue &i : v.issues) {
+            report.issues.append({i.severity == core::ValidationSeverity::Error,
+                                  QDir(dir).relativeFilePath(location.bundleDir) + QStringLiteral(": ") + i.path,
+                                  QStringLiteral("kai_file"), i.message});
+        }
+        QDirIterator links(location.bundleDir, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                           QDirIterator::Subdirectories);
+        while (links.hasNext()) {
+            links.next();
+            if (links.fileInfo().isSymLink()) err(QDir(dir).relativeFilePath(links.filePath()), QStringLiteral("symlink"));
+        }
+        if (!manifest->requires_.contains(QStringLiteral("project_bundle"))) {
+            err(QStringLiteral("kai.requires"), QStringLiteral("bundle_needs_capability"));
+        }
+    }
+
     // Arquivos na pasta que o manifesto não lista (esquecidos no pack?).
     QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
@@ -186,8 +209,9 @@ StorePublishReport validateStorePackageDir(const QString &dir)
     return report;
 }
 
-StorePublishReport packStorePackageDir(const QString &dir)
+StorePublishReport packStorePackageDir(const QString &directory)
 {
+    const QString dir = QDir(directory).absolutePath();
     StorePublishReport report;
     const QString manifestPath = QDir(dir).filePath(QStringLiteral("package.yml"));
     QString readError;
@@ -205,19 +229,27 @@ StorePublishReport packStorePackageDir(const QString &dir)
         return report;
     }
 
+    // Pasta de projeto no pacote: lista tudo (inclusive ".kai/"), recusa links e marca a capacidade exigida.
+    const QVector<core::ProjectLocation> locations = core::locateProjects(dir);
+    const bool bundle = !manifest->clone && !locations.isEmpty() && locations.first().isBundle();
+    const QString bundleName = bundle ? QDir(locations.first().bundleDir).dirName() : QString();
+
     QJsonArray files;
     if (!manifest->clone) {
         QStringList rels;
-        QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories);
+        QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             it.next();
             const QString rel = QDir(dir).relativeFilePath(it.filePath());
-            if (rel == QLatin1String("package.yml") || rel.startsWith(QLatin1Char('.')) || rel.contains(QLatin1String("/."))
-                || isMediaPath(*manifest, rel)) {
+            const bool inBundle = bundle && rel.startsWith(bundleName + QLatin1Char('/'));
+            const QString checked = inBundle ? rel.mid(bundleName.size() + 1) : rel;
+            if (rel == QLatin1String("package.yml") || checked.startsWith(QLatin1Char('.'))
+                || checked.contains(QLatin1String("/.")) || isMediaPath(*manifest, rel)) {
                 continue;
             }
             if (it.fileInfo().isSymLink()) {
-                report.issues.append({false, rel, QStringLiteral("symlink_skipped"), QString()});
+                report.issues.append({inBundle, rel, inBundle ? QStringLiteral("symlink") : QStringLiteral("symlink_skipped"),
+                                      QString()});
                 continue;
             }
             rels << rel;
@@ -235,6 +267,18 @@ StorePublishReport packStorePackageDir(const QString &dir)
     if (report.errorCount() > 0) {
         return report;
     }
+    if (bundle) {
+        QJsonObject kai = obj.value(QStringLiteral("kai")).toObject();
+        QJsonArray requirements = kai.value(QStringLiteral("requires")).toArray();
+        if (!requirements.contains(QStringLiteral("project_bundle"))) {
+            requirements.append(QStringLiteral("project_bundle"));
+        }
+        kai.insert(QStringLiteral("requires"), requirements);
+        if (core::compareVersions(kai.value(QStringLiteral("min")).toString(), QStringLiteral("1.1.0-beta.1")) < 0) {
+            kai.insert(QStringLiteral("min"), QStringLiteral("1.1.0-beta.1"));
+        }
+        obj.insert(QStringLiteral("kai"), kai);
+    }
     obj.insert(QStringLiteral("files"), files);
     if (manifest->clone) obj.remove(QStringLiteral("files"));
     const QString yaml = core::jsonTextToYamlText(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
@@ -247,8 +291,9 @@ StorePublishReport packStorePackageDir(const QString &dir)
     return report;
 }
 
-StorePublishReport buildStoreIndex(const QString &repoDir, const QString &catalogFile, const QString &signKeyFile)
+StorePublishReport buildStoreIndex(const QString &repository, const QString &catalogFile, const QString &signKeyFile)
 {
+    const QString repoDir = QDir(repository).absolutePath();
     StorePublishReport report;
     const auto fail = [&report](const QString &path, const QString &code) {
         report.issues.append({true, path, code, QString()});

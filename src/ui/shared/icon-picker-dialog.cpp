@@ -1,9 +1,16 @@
+#include "core/asset-ref.h"
 #include "ui/shared/icon-picker-dialog.h"
 
 #include "utils/translation-manager.h"
 #include "ui/shared/dialog-utils.h"
 #include "ui/shared/icon-picker-widget.h"
 
+#include <memory>
+#include <QThread>
+#include <QTabBar>
+#include <QFile>
+#include <QDirIterator>
+#include <QDir>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -124,6 +131,10 @@ void IconPickerDialog::handleSearchChanged(const QString &text)
         if (isNone && !q.isEmpty()) {
             match = false; // "(sem ícone)" some quando há busca ativa
         }
+        const bool isAsset = core::isAssetRef(id);
+        if (m_tabs && (m_tabs->currentIndex() == 1) != isAsset && !isNone) {
+            match = false;
+        }
         item->setHidden(!match);
     }
 }
@@ -139,8 +150,74 @@ void IconPickerDialog::handleChooseFileClicked()
         return;
     }
 
-    m_chosenIconName = QStringLiteral("file:%1").arg(path);
+    const QString assets = m_bundleDir + QStringLiteral("/assets");
+    if (!m_bundleDir.isEmpty() && !QDir::cleanPath(path).startsWith(QDir::cleanPath(assets) + QLatin1Char('/'))
+        // Nunca copia sozinho.
+        && confirmYesNo(this, utils::tr(QStringLiteral("icon_picker.title")),
+                        utils::tr(QStringLiteral("icon_picker.copy_to_assets")), true)) {
+        importIntoAssets(path);
+        return;
+    }
+    if (!m_bundleDir.isEmpty() && QDir::cleanPath(path).startsWith(QDir::cleanPath(assets) + QLatin1Char('/'))) {
+        m_chosenIconName = QStringLiteral("asset:") + QDir(assets).relativeFilePath(path);
+    } else {
+        m_chosenIconName = QStringLiteral("file:%1").arg(path);
+    }
     accept();
+}
+
+void IconPickerDialog::importIntoAssets(const QString &path)
+{
+    // Cópia num worker; o nome ganha "-2", "-3"... se já houver um arquivo diferente com ele.
+    const QString directory = m_bundleDir + QStringLiteral("/assets/icons");
+    auto relative = std::make_shared<QString>();
+    QThread *worker = QThread::create([path, directory, relative]() {
+        QDir().mkpath(directory);
+        const QFileInfo source(path);
+        for (int n = 1; n < 100; ++n) {
+            const QString name = source.completeBaseName() + (n == 1 ? QString() : QStringLiteral("-%1").arg(n))
+                + QLatin1Char('.') + source.suffix();
+            if (!QFile::exists(directory + QLatin1Char('/') + name)) {
+                if (QFile::copy(path, directory + QLatin1Char('/') + name)) *relative = QStringLiteral("icons/") + name;
+                return;
+            }
+        }
+    });
+    connect(worker, &QThread::finished, this, [this, path, relative]() {
+        m_chosenIconName = relative->isEmpty() ? QStringLiteral("file:") + path : QStringLiteral("asset:") + *relative;
+        accept();
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    setEnabled(false);
+    worker->start();
+}
+
+void IconPickerDialog::setBundleDir(const QString &bundleDir)
+{
+    m_bundleDir = bundleDir;
+    if (bundleDir.isEmpty() || m_tabs) {
+        return;
+    }
+    const QDir assets(bundleDir + QStringLiteral("/assets"));
+    QDirIterator it(assets.absolutePath(),
+                    {QStringLiteral("*.png"), QStringLiteral("*.svg"), QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"),
+                     QStringLiteral("*.gif"), QStringLiteral("*.webp"), QStringLiteral("*.ico")},
+                    QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    for (int shown = 0; it.hasNext() && shown < 200; ++shown) {
+        const QString file = it.next();
+        const QString relative = assets.relativeFilePath(file);
+        auto *item = new QListWidgetItem(IconPickerWidget::iconForName(QStringLiteral("file:") + file),
+                                         QFileInfo(file).fileName(), m_listWidget);
+        item->setData(kIconRole, QStringLiteral("asset:") + relative);
+        item->setToolTip(relative);
+    }
+    m_tabs = new QTabBar(this);
+    m_tabs->setObjectName(QStringLiteral("iconPickerTabs"));
+    m_tabs->addTab(utils::tr(QStringLiteral("icon_picker.tab.icons")));
+    m_tabs->addTab(utils::tr(QStringLiteral("icon_picker.tab.assets")));
+    static_cast<QVBoxLayout *>(layout())->insertWidget(1, m_tabs);
+    connect(m_tabs, &QTabBar::currentChanged, this, [this]() { handleSearchChanged(m_searchField->text()); });
+    handleSearchChanged(m_searchField->text());
 }
 
 QString IconPickerDialog::chosenIconName() const

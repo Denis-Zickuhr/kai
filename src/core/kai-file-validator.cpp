@@ -1,3 +1,5 @@
+#include "core/asset-ref.h"
+#include "core/project-bundle-read.h"
 #include "core/kai-file-validator.h"
 
 #include "core/models.h"
@@ -7,6 +9,8 @@
 #include "utils/cron-expression.h"
 #include "utils/translation-manager.h"
 
+#include <QFile>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -726,7 +730,7 @@ const QSet<QString> &collectionKeys()
     static const QSet<QString> keys = {
         QStringLiteral("name"), QStringLiteral("icon"), QStringLiteral("folder"),
         QStringLiteral("hidden"), QStringLiteral("schema"), QStringLiteral("entries"),
-        QStringLiteral("id"), QStringLiteral("order"),
+        QStringLiteral("id"), QStringLiteral("order"), QStringLiteral("local"), QStringLiteral("entries_file"),
     };
     return keys;
 }
@@ -819,6 +823,8 @@ const QSet<QString> &topLevelKeys()
         QStringLiteral("shortcuts"), QStringLiteral("dynamic_vars"), QStringLiteral("id"),
         QStringLiteral("name"), QStringLiteral("cli_path"), QStringLiteral("cli_description"),
         QStringLiteral("http_defaults"), QStringLiteral("hooks"), QStringLiteral("inherit_hooks"),
+        // Pasta de projeto (.kai): layout do manifesto.
+        QStringLiteral("format"), QStringLiteral("root"), QStringLiteral("layout"), QStringLiteral("logo"),
     };
     return keys;
 }
@@ -925,35 +931,38 @@ void validateCliPaths(ValidationResult &result, const QJsonObject &root)
     }
 }
 
-} // namespace
-
-ValidationResult validateKaiFileText(const QString &text)
+// "asset:" em qualquer lugar do documento: fora de assets/ é erro, arquivo ausente é aviso; num kai.yml solto não
+// há assets/.
+void checkAssets(ValidationResult &result, const QJsonValue &value, const QString &path, const QString &bundleDir)
 {
-    ValidationResult result;
-
-    bool ok = false;
-    QString err;
-    const QString jsonText = yamlTextToJsonText(text, &ok, &err);
-    if (!ok) {
-        addError(result, QStringLiteral("(root)"),
-            utils::tr(QStringLiteral("validate.error.parse")).arg(err));
-        return result;
+    if (value.isObject()) {
+        const QJsonObject object = value.toObject();
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+            checkAssets(result, it.value(), path.isEmpty() ? it.key() : path + QLatin1Char('.') + it.key(), bundleDir);
+        }
+    } else if (value.isArray()) {
+        const QJsonArray array = value.toArray();
+        for (int i = 0; i < array.size(); ++i) {
+            checkAssets(result, array.at(i), QStringLiteral("%1[%2]").arg(path).arg(i), bundleDir);
+        }
+    } else if (value.isString() && isAssetRef(value.toString())) {
+        const QString ref = value.toString();
+        const AssetResolution asset = resolveAsset(bundleDir, ref);
+        if (asset.status == AssetResolution::Status::Outside) {
+            addError(result, path, utils::tr(QStringLiteral("asset.error.refused")).arg(ref));
+        } else if (asset.status == AssetResolution::Status::Missing) {
+            result.issues << ValidationIssue{ValidationSeverity::Warning, path,
+                                             utils::tr(QStringLiteral("asset.warning.missing")).arg(ref)};
+        } else if (asset.status == AssetResolution::Status::NoBundle) {
+            result.issues << ValidationIssue{ValidationSeverity::Warning, path,
+                                             utils::tr(QStringLiteral("asset.warning.no_bundle")).arg(ref)};
+        }
     }
+}
 
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError) {
-        addError(result, QStringLiteral("(root)"),
-            utils::tr(QStringLiteral("validate.error.parse")).arg(parseError.errorString()));
-        return result;
-    }
-    if (!doc.isObject()) {
-        addError(result, QStringLiteral("(root)"),
-            utils::tr(QStringLiteral("validate.error.root_not_object")));
-        return result;
-    }
-
-    const QJsonObject root = doc.object();
+// As regras sobre o documento já lido (kai.yml ou o objeto juntado de uma pasta de projeto).
+void validateRoot(ValidationResult &result, const QJsonObject &root)
+{
     warnUnknownKeys(result, root, QStringLiteral("(root)"), topLevelKeys());
 
     if (root.contains(QStringLiteral("project_name"))) {
@@ -1034,8 +1043,88 @@ ValidationResult validateKaiFileText(const QString &text)
     }
 
     validateCliPaths(result, root);
+}
+
+} // namespace
+
+ValidationResult validateKaiFileText(const QString &text)
+{
+    ValidationResult result;
+
+    bool ok = false;
+    QString err;
+    const QString jsonText = yamlTextToJsonText(text, &ok, &err);
+    if (!ok) {
+        addError(result, QStringLiteral("(root)"),
+            utils::tr(QStringLiteral("validate.error.parse")).arg(err));
+        return result;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        addError(result, QStringLiteral("(root)"),
+            utils::tr(QStringLiteral("validate.error.parse")).arg(parseError.errorString()));
+        return result;
+    }
+    if (!doc.isObject()) {
+        addError(result, QStringLiteral("(root)"),
+            utils::tr(QStringLiteral("validate.error.root_not_object")));
+        return result;
+    }
+
+    validateRoot(result, doc.object());
+    checkAssets(result, doc.object(), QString(), QString());
 
     return result;
 }
+
+ValidationResult validateProjectBundle(const ProjectLocation &location)
+{
+    ValidationResult result;
+    const BundleReadResult read = readBundle(location);
+    for (const BundleIssue &issue : read.issues) {
+        addError(result, issue.file, issue.message);
+    }
+    if (read.root.isEmpty()) {
+        return result;
+    }
+    ValidationResult merged;
+    validateRoot(merged, read.root);
+    checkAssets(merged, read.root, QString(), location.bundleDir);
+
+    // "commands[i]..." passa a dizer o arquivo (e a linha do "name" do comando) de onde o item veio.
+    static const QRegularExpression commandPath(QStringLiteral(R"(^commands\[(\d+)\])"));
+    const QJsonArray commands = read.root.value(QStringLiteral("commands")).toArray();
+    const QDir bundle(location.bundleDir);
+    for (ValidationIssue issue : std::as_const(merged.issues)) {
+        const QRegularExpressionMatch match = commandPath.match(issue.path);
+        const int index = match.hasMatch() ? match.captured(1).toInt() : -1;
+        if (index >= 0 && index < read.commandFiles.size()) {
+            const QString file = read.commandFiles.at(index);
+            const QString name = commands.at(index).toObject().value(QStringLiteral("name")).toString();
+            int line = 0;
+            QFile source(bundle.absoluteFilePath(file));
+            if (!name.isEmpty() && source.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                const QStringList lines = QString::fromUtf8(source.readAll()).split(QLatin1Char('\n'));
+                for (int i = 0; i < lines.size(); ++i) {
+                    if (lines.at(i).contains(QStringLiteral("name:")) && lines.at(i).contains(name)) {
+                        line = i + 1;
+                        break;
+                    }
+                }
+            }
+            QString field = issue.path.mid(match.capturedLength()); // ".type", ".params[0].name"...
+            if (field.startsWith(QLatin1Char('.'))) field.remove(0, 1);
+            const QString where = line > 0 ? QStringLiteral("%1:%2").arg(file).arg(line) : file;
+            issue.path = field.isEmpty() ? where : where + QLatin1Char(' ') + field;
+        } else {
+            issue.path = QStringLiteral("kai.yml ") + issue.path;
+        }
+        result.issues << issue;
+    }
+    return result;
+}
+
 
 } // namespace kai::core

@@ -411,6 +411,7 @@
         "icon": { "type": "string", "description": "See kai-icons.md." },
         "folder": { "type": "string", "description": "Target subfolder, same convention as a command's \"folder\"." },
         "hidden": { "type": "boolean", "default": false },
+        "local": { "type": "boolean", "default": true, "description": "false = part of the project (.kai folders always are)." },
         "schema": {
           "type": "array",
           "description": "Columns. Omit to use the default [key, value] schema.",

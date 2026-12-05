@@ -14,7 +14,7 @@ inline const QSet<QString> &reservedCliVerbs()
         QStringLiteral("show"), QStringLiteral("help"), QStringLiteral("import"),
         QStringLiteral("validate"), QStringLiteral("ps"), QStringLiteral("attach"),
         QStringLiteral("kill"), QStringLiteral("raise"),
-        QStringLiteral("history"), QStringLiteral("last"), QStringLiteral("init"),
+        QStringLiteral("history"), QStringLiteral("last"), QStringLiteral("init"), QStringLiteral("convert"), QStringLiteral("screenshot"),
         QStringLiteral("completion"), QStringLiteral("__complete"), QStringLiteral("version"), QStringLiteral("store"), QStringLiteral("--version"), QStringLiteral("kip"), QStringLiteral("mcp"),
         QStringLiteral("--help"), QStringLiteral("-h"),
         QStringLiteral("--global"), QStringLiteral("-g"),

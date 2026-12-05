@@ -349,6 +349,16 @@ SettingsData ConfigManager::loadSettings()
     if (root.contains("notify_on_first_error_in_formatted_output")) {
         data.notifyOnFirstErrorInFormattedOutput = root.value("notify_on_first_error_in_formatted_output").toBool();
     }
+    if (root.value("screenshot").isObject()) {
+        data.screenshot = ScreenshotSettings::fromJson(root.value("screenshot").toObject());
+    }
+    {
+        const QJsonObject updates = root.value("updates").toObject();
+        data.updates.autoCheck = updates.value("auto_check").toBool(false);
+        if (updates.contains("include_betas")) {
+            data.updates.includeBetas = updates.value("include_betas").toBool();
+        }
+    }
     if (root.contains("notify_even_when_focused")) {
         data.notifyEvenWhenFocused = root.value("notify_even_when_focused").toBool();
     }
@@ -555,6 +565,16 @@ bool ConfigManager::saveSettings(const SettingsData &data)
         i["php"] = data.interpreters.php;
         root["interpreters"] = i;
     }
+
+    {
+        QJsonObject updates{{"auto_check", data.updates.autoCheck}};
+        if (data.updates.includeBetas) {
+            updates["include_betas"] = *data.updates.includeBetas;
+        }
+        root["updates"] = updates;
+    }
+
+    root["screenshot"] = data.screenshot.clamped().toJson();
 
     return writeJsonAtomic(settingsFilePath(), QJsonDocument(root));
 }

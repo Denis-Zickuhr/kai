@@ -1,0 +1,14 @@
+<h2>Updates</h2>
+<p><b>Check automatically</b> (off by default) looks once a day and only marks the tray icon; it never downloads or installs on its own.</p>
+<p>Otherwise Kai only looks for a new version when you ask: <b>Help &gt; Check for updates…</b>, <b>Settings &gt; General &gt; Check now</b>, or <code>kai version --check</code>.</p>
+<p>The check reads the list of releases on GitHub. GitHub sees your IP address and the Kai version; nothing else is sent.</p>
+<h3>In the dialog</h3>
+<ul>
+<li><b>Install</b> / <b>Download</b> depends on how Kai is installed: Windows installer, portable zip or AppImage. The file is checked before use. A build from source only gets the release page.</li>
+<li><b>Release page</b> opens the download page in your browser.</li>
+<li><b>Skip this version</b> stops announcing it. A newer one shows up again.</li>
+</ul>
+<h3>Channel</h3>
+<p><b>Include betas</b> is on by default when you run a beta, off when you run a stable release.</p>
+<h3>Command line</h3>
+<p><code>kai version --check [--json]</code> exits with 0 when up to date, 10 when there is a newer version and 1 on error.</p>

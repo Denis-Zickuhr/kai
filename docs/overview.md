@@ -1,6 +1,6 @@
 # Kai overview
 
-**Kai** is a native command runner for developers: it keeps the commands you run every day — shell, Python, Node, HTTP requests — one global shortcut away, injects variables per environment, streams the output live and never leaves orphaned processes behind.
+**Kai** is a native command runner for developers: it keeps the commands you run every day — shell, Python, Node, HTTP requests — one global shortcut away, injects variables per environment, streams the output live and never leaves orphaned processes behind. From 1.1.0 it is also a screenshot client (capture, annotate, save or copy), so no separate screenshot app is needed.
 
 ## Typical workflow
 

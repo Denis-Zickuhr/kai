@@ -1,3 +1,4 @@
+#include "core/asset-ref.h"
 #include "ui/shared/icon-picker-widget.h"
 #include "ui/shared/icon-picker-dialog.h"
 #include "ui/shared/lucide-icons.h"
@@ -163,6 +164,7 @@ void IconPickerWidget::handleChooseIconClicked()
 {
     // Diálogo modal em grade no lugar do QComboBox (o popup dele pode crashar sob Wayland).
     IconPickerDialog dialog(m_selectedIconName, this);
+    dialog.setBundleDir(m_bundleDir);
     if (dialog.exec() == QDialog::Accepted) {
         setSelectedIconName(dialog.chosenIconName());
     }
@@ -170,12 +172,19 @@ void IconPickerWidget::handleChooseIconClicked()
 
 void IconPickerWidget::updateButtonDisplay()
 {
-    const QIcon icon = iconForName(m_selectedIconName);
+    QString shown = m_selectedIconName;
+    if (core::isAssetRef(shown)) {
+        const core::AssetResolution asset = core::resolveAsset(m_bundleDir, shown);
+        shown = asset.status == core::AssetResolution::Status::Ok ? QStringLiteral("file:") + asset.path : QString();
+    }
+    const QIcon icon = iconForName(shown);
     m_iconButton->setIcon(icon);
 
     if (m_selectedIconName.isEmpty()) {
         // Placeholder convidativo, distinto de icon_picker.none (o item "limpar" da grade do diálogo).
         m_nameLabel->setText(utils::tr(QStringLiteral("icon_picker.select_placeholder")));
+    } else if (core::isAssetRef(m_selectedIconName)) {
+        m_nameLabel->setText(m_selectedIconName);
     } else if (m_selectedIconName.startsWith(QString::fromLatin1(kCustomIconPrefix))) {
         m_nameLabel->setText(utils::tr(QStringLiteral("icon_picker.custom"))
             .arg(QFileInfo(m_selectedIconName.mid(qstrlen(kCustomIconPrefix))).fileName()));
@@ -187,6 +196,12 @@ void IconPickerWidget::updateButtonDisplay()
 QString IconPickerWidget::selectedIconName() const
 {
     return m_selectedIconName;
+}
+
+void IconPickerWidget::setBundleDir(const QString &bundleDir)
+{
+    m_bundleDir = bundleDir;
+    updateButtonDisplay();
 }
 
 void IconPickerWidget::setSelectedIconName(const QString &iconName)

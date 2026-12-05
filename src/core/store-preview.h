@@ -38,6 +38,10 @@ struct StorePreview {
     // O arquivo é um pacote de configuração (kai_export), não um projeto: lista de categorias presentes.
     bool isExportPackage = false;
     QStringList exportCategories;
+    // Pasta de projeto (.kai): o que vem em assets/ (scripts e executáveis destacados).
+    int assetFiles = 0;
+    qint64 assetBytes = 0;
+    QStringList executableAssets;
 };
 
 StorePreview buildStorePreview(const QJsonObject &kaiFile);

@@ -84,6 +84,14 @@ void TrayMenu::rebuild(const State &s)
     addAction(header);
     addSeparator();
 
+    if (!s.updateVersion.isEmpty()) {
+        auto *update = addAction(iconFor(QStringLiteral("refresh-cw"), t::accent()),
+            utils::tr(QStringLiteral("tray.update_available")).arg(s.updateVersion));
+        update->setObjectName(QStringLiteral("trayUpdateAction"));
+        connect(update, &QAction::triggered, this, &TrayMenu::updateRequested);
+        addSeparator();
+    }
+
     auto *toggle = addAction(iconFor(QStringLiteral("eye"), fg), utils::tr(QStringLiteral("tray.toggle")));
     connect(toggle, &QAction::triggered, this, &TrayMenu::toggleRequested);
 
@@ -94,6 +102,39 @@ void TrayMenu::rebuild(const State &s)
         utils::tr(QStringLiteral("tray.stop_all")));
     stop->setEnabled(s.runningCount > 0);
     connect(stop, &QAction::triggered, this, &TrayMenu::stopAllRequested);
+
+    if (s.screenshotEnabled) {
+        auto *shot = addMenu(iconFor(QStringLiteral("scan"), fg), utils::tr(QStringLiteral("tray.screenshot")));
+        shot->setObjectName(QStringLiteral("trayScreenshotMenu"));
+        const auto add = [this](QMenu *menu, const char *key, const QString &kind, int delay) {
+            auto *action = menu->addAction(utils::tr(QLatin1String(key)));
+            action->setData(kind);
+            connect(action, &QAction::triggered, this, [this, kind, delay]() { emit screenshotRequested(kind, delay); });
+        };
+        add(shot, "tray.screenshot.region", QStringLiteral("gui_current"), -1);
+        add(shot, "tray.screenshot.region_all", QStringLiteral("gui_all"), -1);
+        add(shot, "tray.screenshot.text", QStringLiteral("ocr"), -1);
+        shot->addSeparator();
+        add(shot, "tray.screenshot.screen", QStringLiteral("screen"), -1);
+        add(shot, "tray.screenshot.full", QStringLiteral("full"), -1);
+        auto *delayed = shot->addMenu(utils::tr(QStringLiteral("tray.screenshot.delayed")));
+        for (const int seconds : {3, 5, 10}) {
+            auto *action = delayed->addAction(utils::tr(QStringLiteral("tray.screenshot.seconds")).arg(seconds));
+            connect(action, &QAction::triggered, this,
+                    [this, seconds]() { emit screenshotRequested(QStringLiteral("screen"), seconds); });
+        }
+        shot->addSeparator();
+        if (!s.recentCaptures.isEmpty()) {
+            auto *recent = shot->addMenu(utils::tr(QStringLiteral("tray.recent")));
+            for (const QString &path : s.recentCaptures) {
+                auto *action = recent->addAction(path.section(QLatin1Char('/'), -1));
+                action->setToolTip(path);
+                connect(action, &QAction::triggered, this, [this, path]() { emit screenshotOpenRequested(path); });
+            }
+        }
+        auto *folder = shot->addAction(utils::tr(QStringLiteral("tray.screenshot.folder")));
+        connect(folder, &QAction::triggered, this, &TrayMenu::screenshotFolderRequested);
+    }
 
     if (!s.recentIds.isEmpty()) {
         auto *recentMenu = addMenu(iconFor(QStringLiteral("history"), fg), utils::tr(QStringLiteral("tray.recent")));

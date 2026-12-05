@@ -56,6 +56,20 @@ void ExportDialog::setupUi()
     m_scopeCombo->addItem(utils::tr(QStringLiteral("export.scope.command_picker")));
     layout->addWidget(m_scopeCombo);
 
+    m_formatCombo = new QComboBox(this);
+    m_formatCombo->setObjectName(QStringLiteral("exportFormat"));
+    m_formatCombo->addItem(utils::tr(QStringLiteral("export.format.yaml")));
+    m_formatCombo->addItem(utils::tr(QStringLiteral("export.format.bundle")));
+    m_formatCombo->addItem(utils::tr(QStringLiteral("export.format.zip")));
+    layout->addWidget(m_formatCombo);
+    m_bringFilesField = new QCheckBox(utils::tr(QStringLiteral("export.bring_files")), this);
+    m_bringFilesField->setProperty("kaiRole", QStringLiteral("switch"));
+    m_bringFilesField->setObjectName(QStringLiteral("exportBringFiles"));
+    m_bringFilesField->setChecked(true);
+    layout->addWidget(m_bringFilesField);
+    connect(m_formatCombo, &QComboBox::currentIndexChanged, this, [this](int) { updateFormat(); });
+    connect(m_scopeCombo, &QComboBox::currentIndexChanged, this, [this](int) { updateFormat(); });
+
     m_stack = new QStackedWidget(this);
     // QStackedWidget (QFrame) pinta o próprio frame/fundo por um caminho que o WA_StyledBackground não cobre: precisa de QSS explícito para ficar transparente.
     m_stack->setFrameShape(QFrame::NoFrame);
@@ -238,7 +252,10 @@ void ExportDialog::setupUi()
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     kai::ui::stripDialogButtonIcons(buttons);
-    buttons->button(QDialogButtonBox::Ok)->setText(utils::tr(QStringLiteral("export.to_file")));
+    QPushButton *toFile = buttons->button(QDialogButtonBox::Ok);
+    toFile->setText(utils::tr(QStringLiteral("export.to_file")));
+    // O botão principal do tema é em negrito, que a largura calculada não leva em conta: o rótulo saía cortado.
+    toFile->setMinimumWidth(toFile->fontMetrics().horizontalAdvance(toFile->text()) + 90);
     auto *copyButton = buttons->addButton(utils::tr(QStringLiteral("export.to_clipboard")), QDialogButtonBox::ActionRole);
     copyButton->setObjectName(QStringLiteral("exportCopyToClipboard"));
     copyButton->setToolTip(utils::tr(QStringLiteral("export.to_clipboard.tip")));
@@ -247,6 +264,7 @@ void ExportDialog::setupUi()
         accept();
     });
     layout->addWidget(buttons);
+    updateFormat();
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
@@ -264,7 +282,9 @@ void ExportDialog::setupUi()
     m_commandPickerCombo->setVisible(false);
     updateDependencies();
 
-    resize(480, 560);
+    // Os três botões em português precisam desta largura.
+    setMinimumWidth(640);
+    resize(640, 560);
 }
 
 void ExportDialog::updateDependencies()
@@ -274,6 +294,30 @@ void ExportDialog::updateDependencies()
     if (!collectionsOn) {
         m_collectionEntriesField->setChecked(false);
     }
+}
+
+void ExportDialog::updateFormat()
+{
+    const bool scoped = m_scopeCombo->currentIndex() != 0;
+    m_formatCombo->setVisible(scoped);
+    const bool bundle = selectedFormat() != Format::Yaml;
+    m_bringFilesField->setVisible(bundle);
+    // Uma pasta de projeto não cabe na área de transferência.
+    if (auto *copy = findChild<QPushButton *>(QStringLiteral("exportCopyToClipboard"))) {
+        copy->setVisible(!bundle);
+    }
+    if (m_leanExportField) m_leanExportField->setEnabled(!bundle); // a pasta de projeto é sempre o formato enxuto
+}
+
+ExportDialog::Format ExportDialog::selectedFormat() const
+{
+    if (m_scopeCombo->currentIndex() == 0) return Format::Yaml;
+    return static_cast<Format>(m_formatCombo->currentIndex());
+}
+
+bool ExportDialog::bringFiles() const
+{
+    return selectedFormat() != Format::Yaml && m_bringFilesField->isChecked();
 }
 
 void ExportDialog::refreshScopedPanel()

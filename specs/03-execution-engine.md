@@ -127,7 +127,8 @@
 - Commands with `is_background: true` keep their `ProcessRunner` alive,
   handed off to a long-lived `ProcessManager`.
 - The UI shows a live status badge (Running/Error/Success) and lets you
-  stop the process (`SIGTERM` → 2s timeout → `SIGKILL`).
+  stop the process (Ctrl+C → full graceful stop timeout → `SIGTERM` → up to
+  2s → `SIGKILL`).
 - Every command is started via `setsid` so it becomes the leader of its
   own process group (PGID == its own PID) — `stop()` signals the whole
   group (`kill(-pid, signal)`, negative PGID) rather than just the

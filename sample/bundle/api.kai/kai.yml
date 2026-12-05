@@ -1,0 +1,11 @@
+format: 2
+root: ".."
+project_name: "API sample"
+cli_path: "api"
+env_vars:
+  BASE_URL: "https://httpbin.org"
+commands:
+  - name: "Where am I"
+    type: "command"
+    command: "echo root={{PROJECT_PATH}} bundle={{KAI_BUNDLE}} assets={{KAI_ASSETS}}"
+    cli_path: "where"

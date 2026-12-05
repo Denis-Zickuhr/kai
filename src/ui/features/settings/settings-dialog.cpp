@@ -1,4 +1,6 @@
+#include "ui/features/settings/tabs/screenshot-tab.h"
 #include "ui/features/settings/settings-dialog.h"
+#include "core/update-model.h"
 #include "ui/features/settings/tabs/general-tab.h"
 #include "ui/features/settings/tabs/appearance-tab.h"
 #include "ui/features/settings/tabs/layout-tab.h"
@@ -96,6 +98,9 @@ void SettingsDialog::setupUi(const core::SettingsData &currentSettings, const QS
     bodyLayout->addWidget(m_pages, 1);
 
     m_generalTab = new GeneralTab(currentSettings);
+    connect(m_generalTab, &GeneralTab::checkUpdatesRequested, this, [this]() {
+        emit checkUpdatesRequested(m_generalTab->includeBetasField()->isChecked());
+    });
     m_appearanceTab = new AppearanceTab(currentSettings, availableThemeNames, currentSettings.activeTheme);
     connect(m_appearanceTab, &AppearanceTab::importThemeClicked, this, &SettingsDialog::handleImportThemeClicked);
     m_layoutTab = new LayoutTab(currentSettings);
@@ -110,6 +115,7 @@ void SettingsDialog::setupUi(const core::SettingsData &currentSettings, const QS
     m_originalStoreProviders = core::StoreLocalState(core::ConfigManager().configDirPath()).loadProviders();
     m_storeTab = new StoreTab(m_originalStoreProviders);
     m_actionsTab = new ActionsTab(currentSettings.globalActions, commandsData.commands, commandsData.folders);
+    m_screenshotTab = new ScreenshotTab(currentSettings.screenshot);
     {
         core::ConfigManager config;
         m_originalAi = config.loadAiSettings();
@@ -167,6 +173,8 @@ void SettingsDialog::setupUi(const core::SettingsData &currentSettings, const QS
          wrapPage(m_aiTab)},
         {utils::tr(QStringLiteral("settings.group.store")), QStringLiteral("package"),
          wrapPage(m_storeTab)},
+        {utils::tr(QStringLiteral("settings.group.screenshot")), QStringLiteral("scan"),
+         wrapPage(m_screenshotTab)},
     };
 
     for (const PageDef &d : defs) {
@@ -354,8 +362,30 @@ bool SettingsDialog::storeProvidersChanged() const
     return false;
 }
 
+void SettingsDialog::setScreenshotHotkeyStatus(const QString &id, const QString &text)
+{
+    m_screenshotTab->setHotkeyStatus(id, text);
+}
+
 void SettingsDialog::accept()
 {
+    // A mesma combinação em duas ações (inclusive mostrar/ocultar e paleta) não registraria nenhuma: avisa antes.
+    if (m_screenshotTab->settings().enabled) {
+        QStringList used;
+        QStringList sequences = m_screenshotTab->hotkeys().values();
+        sequences << m_shortcutsTab->hotkeyField()->keySequenceString()
+                  << m_shortcutsTab->paletteHotkeyField()->keySequenceString();
+        for (const QString &sequence : std::as_const(sequences)) {
+            if (sequence.isEmpty()) continue;
+            if (used.contains(sequence)) {
+                QMessageBox::warning(this, utils::tr(QStringLiteral("settings.group.screenshot")),
+                    utils::tr(QStringLiteral("settings.screenshot.hotkey.status.duplicate")) + QStringLiteral(": ")
+                        + sequence);
+                return;
+            }
+            used << sequence;
+        }
+    }
     m_layoutTab->commitGrid();
     QDialog::accept();
 }
@@ -365,11 +395,17 @@ void SettingsDialog::setLayoutModel(const layout::LayoutModel &model)
     m_layoutTab->setLayoutModel(model);
 }
 
+void SettingsDialog::setUpdateStatus(const QString &text)
+{
+    m_generalTab->setUpdateStatus(text);
+}
+
 core::SettingsData SettingsDialog::buildSettings() const
 {
     core::SettingsData settings;
     settings.globalHotkey = m_shortcutsTab->hotkeyField()->keySequenceString();
     settings.paletteHotkey = m_shortcutsTab->paletteHotkeyField()->keySequenceString();
+    settings.screenshot = m_screenshotTab->settings();
     settings.activeTheme = m_appearanceTab->themeField()->currentText().trimmed();
     settings.uiDensity = m_layoutTab->densityField()->currentData().toString();
     settings.uiCornerStyle = m_layoutTab->cornerStyleField()->currentData().toInt();
@@ -447,6 +483,14 @@ core::SettingsData SettingsDialog::buildSettings() const
     settings.kip = m_kipTab->settings();
     settings.identification = m_identificationTab->settings();
     settings.interpreters = m_generalTab->interpreters();
+    // Só grava o canal quando o usuário diverge do padrão da versão (ou já tinha escolhido): quem nunca mexeu continua
+    // seguindo a versão que roda.
+    settings.updates.autoCheck = m_generalTab->autoCheckField()->isChecked();
+    const bool includeBetas = m_generalTab->includeBetasField()->isChecked();
+    if (m_originalSettings.updates.includeBetas
+        || includeBetas != core::defaultIncludeBetas(QStringLiteral(KAI_VERSION_STRING))) {
+        settings.updates.includeBetas = includeBetas;
+    }
     settings.globalActions = m_actionsTab->globalActions();
 
     return settings;

@@ -103,5 +103,22 @@ packages:
     versions:
       - version: "1.0.0"
         manifest: "packages/demo/ship-to-staging/1.0.0/package.yml"
-        sha256: "07031bcd73b1e320dec44f8190bf12889fe25fdc93c4caeffca3ec3bacf55822"
-        requires: ["pipelines"]
+        sha256: "e898abc3e3e5a7e723868287d2c15f7f1ba92a00908635a55c8fe7019588dfc5"
+        kai_min: "1.1.0-beta.1"
+        requires: ["pipelines", "project_bundle"]
+
+  - id: "demo/api-bundle"
+    kind: "project"
+    name: "API bundle"
+    summary:
+      en: "A project folder: commands in files, a script file and assets."
+      pt: "Uma pasta de projeto: comandos em arquivos, um script e assets."
+    category: "demo"
+    tags: ["http", "bundle"]
+    latest: "1.0.0"
+    versions:
+      - version: "1.0.0"
+        manifest: "packages/demo/api-bundle/1.0.0/package.yml"
+        sha256: "2235b3bdc0e2719b61a8a25ac6e480a739f3effb16d0d46d6ce4ede33bcca4b6"
+        kai_min: "1.1.0-beta.1"
+        requires: ["project_bundle"]

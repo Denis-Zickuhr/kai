@@ -5,7 +5,11 @@
 
 namespace kai::cli {
 
-// `kai init [--force]`: cria um kai.yml na pasta atual a partir da detecção do import de projeto
+// `kai convert --bundle [dir] [--keep]`: transforma o kai.yml de `dir` numa pasta `<dir>.kai/`; o kai.yml vira
+// kai.yml.bak (com --keep ele fica).
+int runConvertVerb(const QStringList &args);
+
+// `kai init [--force] [--bundle]`: cria um kai.yml na pasta atual a partir da detecção do import de projeto
 // (package.json, docker-compose.yml, Makefile...); sem nada detectado, um exemplo mínimo.
 int runInitVerb(const QStringList &args);
 

@@ -1,3 +1,4 @@
+#include "core/asset-ref.h"
 #include "ui/features/command-editor/command-tree-widget.h"
 
 #include <QHBoxLayout>
@@ -506,7 +507,7 @@ void CommandTreeWidget::rebuildTabs()
 
 QIcon CommandTreeWidget::folderIconFor(const core::Folder &folder) const
 {
-    QIcon icon = IconPickerWidget::iconForName(folder.icon);
+    QIcon icon = IconPickerWidget::iconForName(core::displayIconName(folder.icon, folder.id, m_folders));
     const auto drift = m_syncDrift.constFind(folder.id);
     if (drift != m_syncDrift.constEnd() && drift.value() != core::SyncDrift::InSync) {
         icon = withDriftBadge(icon);
@@ -535,7 +536,8 @@ QString CommandTreeWidget::syncTooltipFor(const QString &folderId) const
 
 QIcon CommandTreeWidget::noteIconFor(const core::Note &note) const
 {
-    const QIcon icon = IconPickerWidget::iconForName(note.icon.isEmpty() ? QStringLiteral("notebook") : note.icon);
+    const QIcon icon = IconPickerWidget::iconForName(
+        core::displayIconName(note.icon.isEmpty() ? QStringLiteral("notebook") : note.icon, note.folderId, m_folders));
     return m_draftNoteIds.contains(note.id) ? withDraftBadge(icon) : icon;
 }
 
@@ -639,7 +641,8 @@ void CommandTreeWidget::refreshCommandVisuals()
                 const auto commandIt = std::find_if(m_commands.constBegin(), m_commands.constEnd(),
                     [&commandId](const core::Command &c) { return c.id == commandId; });
                 if (commandIt != m_commands.constEnd()) {
-                    item->setIcon(0, IconPickerWidget::iconForName(commandIt->icon));
+                    item->setIcon(0, IconPickerWidget::iconForName(
+                        core::displayIconName(commandIt->icon, commandIt->folderId, m_folders)));
                     applyRunningIndicator(item, m_runningCommandIds.contains(commandId));
                 }
             }

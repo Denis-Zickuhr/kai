@@ -32,7 +32,7 @@
         "min": { "type": "string" },
         "requires": {
           "type": "array",
-          "items": { "enum": ["http", "pipelines", "kip", "folder_actions", "hooks", "cron", "collections", "notes", "responders"] }
+          "items": { "enum": ["http", "pipelines", "kip", "folder_actions", "hooks", "cron", "collections", "notes", "responders", "project_bundle", "screenshot"] }
         }
       }
     },

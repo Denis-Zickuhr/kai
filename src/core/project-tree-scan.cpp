@@ -4,6 +4,8 @@
 #include <QFileInfo>
 #include <QSet>
 
+#include "core/project-location.h"
+
 namespace kai::core {
 
 namespace {
@@ -17,8 +19,10 @@ bool isSkippedDirectoryName(const QString &name)
 
 void scan(const QDir &dir, int depthLeft, QStringList &found)
 {
-    if (QFileInfo(dir.filePath(QStringLiteral("kai.yml"))).isFile()) {
-        found << dir.absolutePath();
+    // Uma pasta de projeto aparece por ela mesma (várias podem conviver no mesmo diretório) e não é varrida por dentro.
+    const QVector<ProjectLocation> projects = locateProjects(dir.absolutePath());
+    for (const ProjectLocation &project : projects) {
+        found << (project.isBundle() ? project.bundleDir : dir.absolutePath());
     }
     if (depthLeft <= 0) {
         return;
@@ -26,7 +30,7 @@ void scan(const QDir &dir, int depthLeft, QStringList &found)
     const QFileInfoList children =
         dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo &child : children) {
-        if (!isSkippedDirectoryName(child.fileName())) {
+        if (!isSkippedDirectoryName(child.fileName()) && !isBundleDirName(child.fileName())) {
             scan(QDir(child.absoluteFilePath()), depthLeft - 1, found);
         }
     }

@@ -59,6 +59,10 @@ void HelpDialog::setupUi()
     connect(m_browser, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
         if (url.scheme() == QStringLiteral("help")) {
             showTopic(url.host().isEmpty() ? url.path().mid(1) : url.host());
+        } else if (url.scheme() == QStringLiteral("kai")) {
+            if (url.path() == QStringLiteral("check-update")) {
+                emit checkUpdatesRequested();
+            }
         } else {
             m_browser->setSource(url);
         }

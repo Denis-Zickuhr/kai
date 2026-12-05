@@ -1,11 +1,14 @@
 #include "ui/features/settings/tabs/general-tab.h"
 #include "ui/features/settings/tabs/settings-form.h"
+#include "core/update-model.h"
 #include "utils/translation-manager.h"
 
 #include <QVBoxLayout>
 #include <QGroupBox>
 #include <QComboBox>
 #include <QCheckBox>
+#include <QLabel>
+#include <QPushButton>
 #include <QLineEdit>
 #include <QSpinBox>
 
@@ -94,7 +97,32 @@ GeneralTab::GeneralTab(const core::SettingsData &currentSettings, QWidget *paren
                  utils::tr(QStringLiteral("settings.languages.php.tip")));
     layout->addWidget(languagesGroup);
 
+    auto *updatesGroup = sf::makeGroup(this, utils::tr(QStringLiteral("settings.group.updates")), &grid);
+    m_autoCheck = sf::addSwitch(grid, updatesGroup, utils::tr(QStringLiteral("updates.settings.auto_check")),
+        currentSettings.updates.autoCheck);
+    m_autoCheck->setObjectName(QStringLiteral("updatesAutoCheckField"));
+    m_includeBetas = sf::addSwitch(grid, updatesGroup, utils::tr(QStringLiteral("updates.settings.include_betas")),
+        currentSettings.updates.includeBetas.value_or(core::defaultIncludeBetas(QStringLiteral(KAI_VERSION_STRING))));
+    m_includeBetas->setObjectName(QStringLiteral("updatesIncludeBetasField"));
+    auto *checkNow = new QPushButton(utils::tr(QStringLiteral("updates.settings.check_now")), updatesGroup);
+    checkNow->setObjectName(QStringLiteral("updatesCheckNowButton"));
+    checkNow->setAutoDefault(false);
+    connect(checkNow, &QPushButton::clicked, this, &GeneralTab::checkUpdatesRequested);
+    m_updateStatus = new QLabel(updatesGroup);
+    m_updateStatus->setObjectName(QStringLiteral("updatesStatusLabel"));
+    m_updateStatus->setProperty("kaiRole", QStringLiteral("caption"));
+    m_updateStatus->setWordWrap(true);
+    const int row = sf::nextRow(grid);
+    grid->addWidget(checkNow, row, 0, Qt::AlignLeft);
+    grid->addWidget(m_updateStatus, row, 1, Qt::AlignVCenter);
+    layout->addWidget(updatesGroup);
+
     layout->addStretch();
+}
+
+void GeneralTab::setUpdateStatus(const QString &text)
+{
+    m_updateStatus->setText(text);
 }
 
 core::InterpreterSettings GeneralTab::interpreters() const

@@ -1,22 +1,9 @@
-package_format: 1
-id: "demo/ship-to-staging"
-kind: "pipeline"
-version: "1.0.0"
-name: "Ship to staging"
+author: "Kai samples"
+category: "demo"
 description:
   en: "Checks, tests, build and deploy as a guided pipeline (fake scripts)."
   pt: "Checagens, testes, build e deploy como pipeline guiado (scripts de mentira)."
-category: "demo"
-tags: ["deploy", "pipeline"]
-author: "Kai samples"
-license: "MIT"
-kai:
-  requires: ["pipelines"]
-needs: ["git"]
-secrets: ["DEPLOY_TOKEN"]
 files:
-  - path: "kai.yml"
-    sha256: "9d87b15de4f7257d425b24acc394742e0312bfdc04cc385d33cb6e58c4c0f02c"
   - path: "scripts/announce.sh"
     sha256: "e31477df591898de90eec6272c4d2e1d64515e92e48d1c2a82feebe991489b38"
   - path: "scripts/build.sh"
@@ -37,3 +24,23 @@ files:
     sha256: "392feafc5860e92991374c03aa56b95c5478a8f8424f29c1c4e3f3f1498d2350"
   - path: "scripts/tests.sh"
     sha256: "25cdb6ee62c5d6feced7241cd1e180c3d9c647685d8d6371177021c61f57f2a3"
+  - path: "staging.kai/kai.yml"
+    sha256: "17e6c2b51aa1b22e849e0f29ae2fa18c1593d901735e7d54f9b76510793a6b21"
+id: "demo/ship-to-staging"
+kai:
+  min: "1.1.0-beta.1"
+  requires:
+    - "pipelines"
+    - "project_bundle"
+kind: "pipeline"
+license: "MIT"
+name: "Ship to staging"
+needs:
+  - "git"
+package_format: 1
+secrets:
+  - "DEPLOY_TOKEN"
+tags:
+  - "deploy"
+  - "pipeline"
+version: "1.0.0"

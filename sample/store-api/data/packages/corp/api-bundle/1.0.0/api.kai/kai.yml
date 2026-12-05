@@ -1,0 +1,6 @@
+format: 2
+root: "."
+project_name: "API bundle"
+icon: "asset:icons/api.svg"
+env_vars:
+  BASE_URL: "https://httpbin.org"

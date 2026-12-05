@@ -469,6 +469,9 @@ struct Folder {
     QString icon;
     std::optional<QString> parentId;
     bool isProject = false;
+    // Pasta de projeto (`.kai`) desta pasta-projeto, RELATIVA à raiz do projeto ("api.kai", "." quando autocontida);
+    // vazio = projeto de arquivo único. Estado local: não vai para o arquivo do projeto.
+    QString projectBundle;
     // Diretório de trabalho herdado pelos filhos (ver WorkingDirMode). Numa pasta-projeto é também a
     // raiz do projeto (onde fica o kai.yml), no formato NATIVO de onde o app enxerga a pasta; a
     // conversão pro alvo de terminal (ex: /home/... no WSL) acontece só na execução.
@@ -579,6 +582,10 @@ struct Collection {
     QString sourcePath;
 
     bool hidden = false;
+
+    // true (padrão): dado pessoal, só neste Kai. false ("Faz parte do projeto"): vai para `collections/` de uma pasta
+    // de projeto (.kai); campos secretos saem vazios.
+    bool local = true;
 
     // Schema default (Key, Value) para coleções criadas sem schema explícito.
     static QVector<CollectionField> defaultSchema();

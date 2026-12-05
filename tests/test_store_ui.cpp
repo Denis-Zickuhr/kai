@@ -101,7 +101,7 @@ private slots:
         host.commands = []() { return core::CommandsData(); };
         StoreWindow window({provider(QStringLiteral("Sample"), QStringLiteral("sample/store/catalog.yml"), core::StoreProviderKind::File)}, host);
         window.show();
-        QTRY_COMPARE_WITH_TIMEOUT(visibleCards(window), 7, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(visibleCards(window), 8, 15000);
         bool greyed = false;
         for (QFrame *f : window.findChildren<QFrame *>(QStringLiteral("storeCard"))) {
             if (!f->toolTip().isEmpty()) greyed = true;

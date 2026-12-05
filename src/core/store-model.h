@@ -8,24 +8,14 @@
 #include <QStringList>
 #include <QVector>
 
+#include "core/semver.h"
+
 namespace kai::core {
 
 // Kai Store (specs/14-store.md): modelo e parse do catálogo (store.yml + index.json) e do package.yml.
 // Puro: sem rede, sem disco, sem UI.
 
 // --- Versões (semver) e capacidades -----------------------------------------------------------------------------
-
-struct SemVer {
-    int major = 0;
-    int minor = 0;
-    int patch = 0;
-    QStringList pre; // identificadores de pré-release ("beta", "3"); vazio = estável
-
-    static std::optional<SemVer> parse(const QString &text);
-};
-
-// <0, 0, >0. Texto inválido vale como "menor que tudo" (nunca lança).
-int compareVersions(const QString &a, const QString &b);
 
 // Capacidades que ESTE Kai oferece; um pacote com `kai.requires` fora desta lista fica cinza.
 QStringList kaiCapabilities();

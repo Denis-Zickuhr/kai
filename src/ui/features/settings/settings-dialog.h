@@ -25,6 +25,7 @@ class IdentificationTab;
 class ActionsTab;
 class AiTab;
 class StoreTab;
+class ScreenshotTab;
 
 // Diálogo de Configurações Globais. Persistência explícita pelo chamador via ConfigManager::saveSettings, usando
 // buildSettings(). Cada aba é uma classe própria em features/settings/tabs/; este diálogo só monta a navegação
@@ -68,7 +69,13 @@ public:
     // OK: confirma o rascunho da grade (Cancelar o descarta).
     void accept() override;
 
+    // Linha da última busca de atualização (aba Geral).
+    void setUpdateStatus(const QString &text);
+    // Situação de um atalho de captura ("screenshot.<id>"), mostrada ao lado do campo.
+    void setScreenshotHotkeyStatus(const QString &id, const QString &text);
+
 signals:
+    void checkUpdatesRequested(bool includeBetas);
     // "Restaurar layout" (aba Layout): quem abriu o diálogo devolve os painéis ao lugar padrão, na hora.
     void restoreLayoutRequested();
     void gridChangeRequested(int cols, int rows, int expansion);
@@ -106,6 +113,7 @@ private:
     AiTab *m_aiTab = nullptr;
     core::AiSettings m_originalAi;
     StoreTab *m_storeTab = nullptr;
+    ScreenshotTab *m_screenshotTab = nullptr;
     QVector<core::StoreProviderConfig> m_originalStoreProviders;
 
     // Preserva os campos que o diálogo não edita (environments, activeEnvironmentId, globalEnvVars legado,

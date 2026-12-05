@@ -1,3 +1,6 @@
+#include "core/asset-ref.h"
+#include "core/project-location.h"
+#include "core/yaml-bridge.h"
 #include "ui/features/collections/project-import-options-dialog.h"
 
 #include "ui/shared/dialog-utils.h"
@@ -6,6 +9,13 @@
 #include "utils/translation-manager.h"
 #include "utils/path-format.h"
 
+#include <QPixmap>
+#include <QLabel>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QIcon>
+#include <QFileInfo>
+#include <QFile>
 #include <QVBoxLayout>
 #include <QLineEdit>
 #include <QComboBox>
@@ -15,6 +25,31 @@
 
 namespace kai::ui {
 namespace tk = utils::tokens;
+
+namespace {
+
+QPixmap projectLogo(const QString &directory)
+{
+    const auto location = core::locateProject(directory);
+    if (!location || !location->isBundle()) {
+        return {};
+    }
+    QFile manifest(location->manifestPath);
+    if (!manifest.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    bool ok = false;
+    const QString json = core::yamlTextToJsonText(QString::fromUtf8(manifest.read(1024 * 1024)), &ok, nullptr);
+    const QString logo = QJsonDocument::fromJson(json.toUtf8()).object().value(QStringLiteral("logo")).toString();
+    const core::AssetResolution asset = core::resolveAsset(
+        location->bundleDir, logo.startsWith(QStringLiteral("assets/")) ? QStringLiteral("asset:") + logo.mid(7) : logo);
+    if (asset.status != core::AssetResolution::Status::Ok || QFileInfo(asset.path).size() > 512 * 1024) {
+        return {};
+    }
+    return QIcon(asset.path).pixmap(64, 64);
+}
+
+} // namespace
 
 ProjectImportOptionsDialog::ProjectImportOptionsDialog(const QString &initialDirectory,
                                                         const QVector<core::Folder> &allFolders,
@@ -29,6 +64,17 @@ ProjectImportOptionsDialog::ProjectImportOptionsDialog(const QString &initialDir
 
     outer->addWidget(layout_helpers::makeHintBanner(this,
         utils::tr(QStringLiteral("project_import_options.hint"))));
+
+    // Pasta de projeto (.kai) com logo: o usuário vê de quem é o pacote antes de importar.
+    const QPixmap logo = projectLogo(initialDirectory);
+    if (!logo.isNull()) {
+        auto *logoLabel = new QLabel(this);
+        logoLabel->setObjectName(QStringLiteral("projectImportLogo"));
+        logoLabel->setPixmap(logo);
+        logoLabel->setAlignment(Qt::AlignCenter);
+        logoLabel->setStyleSheet(QStringLiteral("background: transparent;"));
+        outer->addWidget(logoLabel);
+    }
 
     // Path real usado para abrir o kai.yml; fica oculto (hide() evita janela órfã sem layout).
     m_directoryField = new QLineEdit(initialDirectory, this);

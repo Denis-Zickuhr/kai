@@ -180,7 +180,9 @@ void redirectStdioToFile(const QString &path)
     if (!std::freopen(nativePath.constData(), "a", stdout) || !std::freopen(nativePath.constData(), "a", stderr)) {
         return;
     }
-    std::freopen("/dev/null", "r", stdin);
+    if (!std::freopen("/dev/null", "r", stdin)) {
+        return; // sem stdin: segue só com a saída
+    }
 #endif
 }
 

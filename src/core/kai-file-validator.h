@@ -3,6 +3,8 @@
 #include <QString>
 #include <QVector>
 
+#include "core/project-location.h"
+
 namespace kai::core {
 
 // Validador ESTRUTURAL de kai.yml: avisa ANTES do import sobre typo de chave, campo obrigatório
@@ -32,5 +34,8 @@ struct ValidationResult {
 // Lê YAML (o subconjunto de core::yamlTextToJsonText), o único formato de arquivo. Cobre o kai.yml
 // de projeto e o arquivo de Export/Import Configuration (chave top-level "kai_export").
 ValidationResult validateKaiFileText(const QString &text);
+
+// O mesmo para uma pasta de projeto (.kai): lê todos os arquivos e cada problema diz o arquivo (e a linha).
+ValidationResult validateProjectBundle(const ProjectLocation &location);
 
 } // namespace kai::core

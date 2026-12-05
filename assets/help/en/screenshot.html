@@ -1,0 +1,23 @@
+<h2>Screenshot</h2>
+<p>Capture from the tray (<b>Screenshot</b>), a global shortcut or the terminal. Nothing is uploaded and nothing captures on its own.</p>
+<h3>On a region</h3>
+<ul>
+<li>Drag to select; handles resize, dragging inside moves. Arrows move 1 px; Shift+arrows resize.</li>
+<li><b>Enter</b> or double click runs the main action (Settings). Ctrl+C copies, Ctrl+S saves, Ctrl+Shift+S saves as.</li>
+<li>Right click clears the selection; <b>Esc</b> cancels.</li>
+</ul>
+<h3>Annotate</h3>
+<p>P pencil, L line, A arrow, R rectangle, F filled, E ellipse, M highlighter, T text, N counter, X pixelate, B blur, I invert, S stamp, K pick color.</p>
+<p>The wheel changes thickness; Space opens the panel; Ctrl+Z undoes, Ctrl+Y redoes. To hide a secret for good, use the filled rectangle.</p>
+<p><b>Text:</b> click and type in the box; Ctrl+Enter or a click elsewhere confirms. It can then be dragged, clicked to edit, removed with Delete, and given another font, size and color.</p>
+<p><b>Ctrl+P</b> pins the capture on screen: drag moves, wheel zooms, Ctrl+wheel changes opacity, Esc closes.</p>
+<h3>Capture text (OCR)</h3>
+<p><b>Capture text</b> (tray, palette or shortcut): drag over the text and release. It goes to the clipboard and a notification shows what was copied. In a normal capture, <b>Ctrl+T</b> does the same with the selection.</p>
+<p>All local: Windows uses its own OCR; Linux needs <code>tesseract</code>.</p>
+<h3>Global shortcuts</h3>
+<p>None is set by default: pick them in <b>Settings &gt; Screenshot</b>. On Wayland, create a desktop shortcut running <code>kai screenshot gui</code>.</p>
+<p>To use PrintScreen, press the key in the field. On Windows, first stop the Snipping Tool from using it.</p>
+<h3>Command line</h3>
+<p><code>kai screenshot [gui|screen|full|last]</code>, with <code>--delay</code>, <code>--path</code>, <code>--clipboard</code>, <code>--raw</code> and <code>--format</code>.</p>
+<h3>Where it works</h3>
+<p>Windows, Linux X11 and Wayland (through the desktop portal). Capture is not available under WSLg.</p>

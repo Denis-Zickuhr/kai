@@ -79,6 +79,51 @@ private slots:
 #endif
     }
 
+    // Parar = Ctrl+C: a limpeza que ele dispara tem o tempo de graça INTEIRO, sem um SIGTERM no meio do caminho.
+    void stopLeavesTheWholeGracePeriodForCtrlCCleanup()
+    {
+#if defined(Q_OS_LINUX)
+        ProcessRunner runner;
+        runner.setKillTimeoutMs(3000);
+        QString output;
+        connect(&runner, &ProcessRunner::outputReady, this, [&output](const QString &text, bool) { output += text; });
+        QSignalSpy finishedSpy(&runner, &ProcessRunner::finished);
+
+        // 2s de limpeza: passa da metade do tempo de graça, mas cabe nele.
+        runner.start(QStringLiteral("trap 'sleep 2; echo cleanup-$((40+2)); exit 130' INT; echo ready-$((1+1)); sleep 30"),
+                     QString(), {});
+        QTRY_VERIFY_WITH_TIMEOUT(output.contains(QStringLiteral("ready-2")), 5000);
+        runner.stop();
+
+        QVERIFY(finishedSpy.wait(8000));
+        QTRY_VERIFY2(output.contains(QStringLiteral("cleanup-42")), qPrintable(output));
+#else
+        QSKIP("Linux only");
+#endif
+    }
+
+    // Forçar parada também termina a execução: sem `finished`, o pipeline ficava esperando para sempre.
+    void forceStopStillReportsFinished()
+    {
+#if defined(Q_OS_LINUX)
+        ProcessRunner runner;
+        QSignalSpy finishedSpy(&runner, &ProcessRunner::finished);
+        runner.start(QStringLiteral("sleep 30"), QString(), {});
+        QVERIFY(runner.isRunning());
+
+        runner.forceStop();
+
+        QVERIFY(!runner.isRunning());
+        QVERIFY(finishedSpy.wait(3000));
+        QCOMPARE(finishedSpy.count(), 1);
+        const ProcessResult result = qvariant_cast<ProcessResult>(finishedSpy.at(0).at(0));
+        QVERIFY(result.stoppedByRequest);
+        QCOMPARE(result.exitCode, 137);
+#else
+        QSKIP("Linux only");
+#endif
+    }
+
     void injectedEnvironmentVariableIsVisibleToProcess()
     {
         ProcessRunner runner;

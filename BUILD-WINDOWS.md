@@ -2,9 +2,9 @@
 
 This guide describes how to build Kai and produce a Windows installer.
 The **maintained path is a Docker-based cross-build from Linux** — no
-Windows machine, MSVC, or Inno Setup required. The **official release path
-is GitHub Actions** (`.github/workflows/release-*.yml`), which runs this same
-Docker build; the local build below is for development and testing.
+Windows machine, MSVC, or Inno Setup required. Releases use this same Docker
+build, through [`packaging/release.py`](packaging/release.py); the commands
+below are for development and testing.
 
 Kai's code is portable Qt 6, `assets/` (themes, language packs, help
 content, logo) are resolved at runtime relative to the executable, and

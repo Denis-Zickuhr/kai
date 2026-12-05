@@ -9,4 +9,7 @@ if [ -f "$DIR/heartbeat" ]; then
 fi
 echo "processes   :"
 pgrep -af 'termbridge|stop/remote.sh' | grep -v pgrep || echo "  none"
-docker ps --filter label=com.docker.compose.project=kaistop --format '  container {{.Names}} {{.Status}}' 2>/dev/null
+# Sem Docker (ex.: Kai dentro do container de dev) não há containers a conferir, e isso não é falha.
+if command -v docker >/dev/null; then
+  docker ps --filter label=com.docker.compose.project=kaistop --format '  container {{.Names}} {{.Status}}'
+fi

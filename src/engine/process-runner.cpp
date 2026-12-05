@@ -1145,8 +1145,9 @@ void ProcessRunner::stop()
     }
     // Parar = o que o Ctrl+C faria, e só depois escalar (SIGTERM direto no grupo do shell não alcançava o comando em
     // primeiro plano: o bash -i o ignora e o PTY ficava aberto). 1) Ctrl+C (^C sob PTY; SIGINT ao grupo sem PTY);
-    // 2) metade do tempo de graça: SIGTERM em toda a sessão; 3) fim dele: SIGKILL. 2 e 3 valem enquanto restar qualquer
-    // processo da sessão, não só o líder.
+    // 2) fim do tempo de graça: SIGTERM em toda a sessão; 3) pouco depois: SIGKILL. O tempo de graça é INTEIRO da
+    // limpeza que o Ctrl+C disparou (um SIGTERM no meio a abortava). 2 e 3 valem enquanto restar qualquer processo da
+    // sessão, não só o líder.
     utils::Logger::info(kLogTag,
         QStringLiteral("Solicitando encerramento gracioso (Ctrl+C -> SIGTERM -> SIGKILL) à sessão de processos."));
     // Fotografia da árvore ANTES de qualquer sinal (os descendentes que mudarem de sessão ou forem reparentados ainda
@@ -1160,7 +1161,8 @@ void ProcessRunner::stop()
     } else {
         killProcessGroup(pid, SIGINT);
     }
-    scheduleReap(sid, snapshot, m_killTimeoutMs / 2, m_killTimeoutMs);
+    constexpr int kTermSettleMs = 2000;
+    scheduleReap(sid, snapshot, m_killTimeoutMs, m_killTimeoutMs + std::min(m_killTimeoutMs, kTermSettleMs));
 #endif
 }
 
@@ -1197,6 +1199,14 @@ void ProcessRunner::forceStop()
         int status = 0;
         ::waitpid(static_cast<pid_t>(m_ptyChildPid), &status, 0);
         cleanupPty();
+        // Sem o notificador do PTY ninguém mais veria o término: avisa aqui, no próximo ciclo (como o QProcess, nunca
+        // de dentro do forceStop()).
+        ProcessResult result;
+        result.exitCode = WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+        result.crashed = WIFSIGNALED(status);
+        result.stoppedByRequest = true;
+        result.errorMessage = utils::tr(QStringLiteral("process_runner.error.stopped_by_user"));
+        QTimer::singleShot(0, this, [this, result]() { emit finished(result); });
         return;
     }
     const qint64 pid = processId();

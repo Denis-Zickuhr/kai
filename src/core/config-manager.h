@@ -184,7 +184,7 @@ struct SettingsData {
     // descarta o INÍCIO. Default 1024.
     int outputMaxLogSizeKb = 1024;
 
-    // "Parar" manda SIGTERM e espera ESTE tempo (s) antes de escalar pra SIGKILL; "Forçar parada" é
+    // "Parar" manda Ctrl+C e espera ESTE tempo (s) antes de escalar (SIGTERM e, em seguida, SIGKILL); "Forçar parada" é
     // SIGKILL imediato (ProcessRunner::forceStop). 5s: curto para não travar a UI, longo o bastante
     // para processos com cleanup próprio (servidores, containers).
     int gracefulStopTimeoutSec = 5;

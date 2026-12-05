@@ -10,7 +10,7 @@ namespace kai::core {
 QStringList ScreenshotSettings::hotkeyIds()
 {
     return {QStringLiteral("gui"), QStringLiteral("gui_current"), QStringLiteral("gui_all"), QStringLiteral("screen"),
-            QStringLiteral("full")};
+            QStringLiteral("full"), QStringLiteral("ocr")};
 }
 
 ScreenshotSettings ScreenshotSettings::clamped() const

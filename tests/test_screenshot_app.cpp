@@ -17,6 +17,7 @@
 #include "core/config-manager.h"
 #include "engine/screenshot/annotation-renderer.h"
 #include "engine/screenshot/fake-capture-backend.h"
+#include "engine/screenshot/text-recognizer.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
 #include "ui/features/screenshot/pin-window.h"
@@ -526,6 +527,91 @@ private slots:
         QCOMPARE(outcome->code, ui::ScreenshotOutcome::Cancelled);
         QVERIFY(!controller.isBusy());
     }
+
+    // "Capturar texto": soltar a seleção lê o texto, copia e avisa, sem salvar nada.
+    void textCaptureCopiesWhatItReadsAsSoonAsTheSelectionIsReleased()
+    {
+        core::ScreenshotSettings settings;
+        settings.notify = false;
+        ui::ScreenshotController::Host host;
+        QString copied;
+        QSize read;
+        engine::TextRecognition answer{QStringLiteral("olá mundo"), QString()};
+        host.settings = [&settings]() { return settings; };
+        host.copyText = [&copied](const QString &text) { copied = text; };
+        host.recognizeText = [&](const QImage &image, QObject *,
+                                 const std::function<void(const engine::TextRecognition &)> &done) {
+            read = image.size();
+            done(answer);
+        };
+        ui::ScreenshotController controller(host);
+        controller.setBackendFactory([](QString *) {
+            return std::make_unique<engine::FakeCaptureBackend>(
+                engine::FakeCaptureBackend::fromEnvironment(QString(), QStringLiteral("0,0,800x600@1")));
+        });
+        const auto run = [&]() {
+            std::optional<ui::ScreenshotOutcome> outcome;
+            controller.start(ui::ScreenshotRequest::fromJson({{"kind", "ocr"}}),
+                             [&outcome](const ui::ScreenshotOutcome &o) { outcome = o; });
+            if (!QTest::qWaitFor([&]() { return controller.overlays().size() == 1; })) return outcome;
+            ui::CaptureOverlay *overlay = controller.overlays().first();
+            QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, {100, 100});
+            QTest::mouseMove(overlay, {300, 160});
+            QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, {300, 160});
+            (void)QTest::qWaitFor([&outcome]() { return outcome.has_value(); });
+            return outcome;
+        };
+        auto outcome = run();
+        QVERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Ok);
+        QCOMPARE(copied, QStringLiteral("olá mundo"));
+        QVERIFY(outcome->message.contains(QStringLiteral("olá mundo")));
+        QVERIFY(outcome->alwaysNotify);
+        QVERIFY(outcome->path.isEmpty());
+        QVERIFY(read.width() >= 200 && read.width() <= 202);
+
+        // Sem texto: avisa e não mexe na área de transferência.
+        copied.clear();
+        answer = {};
+        outcome = run();
+        QVERIFY(outcome.has_value());
+        QCOMPARE(outcome->code, ui::ScreenshotOutcome::Unavailable);
+        QVERIFY(outcome->alwaysNotify);
+        QVERIFY(copied.isEmpty());
+    }
+
+#ifdef Q_OS_LINUX
+    // O motor de verdade chama o tesseract do PATH, com a imagem pela entrada padrão.
+    void textIsReadByTheInstalledEngine()
+    {
+        QTemporaryDir bin;
+        const QByteArray path = qgetenv("PATH");
+        const auto recognize = [](QObject *context) {
+            std::optional<engine::TextRecognition> result;
+            QImage image(40, 20, QImage::Format_RGB32);
+            image.fill(Qt::white);
+            engine::recognizeTextAsync(image, context,
+                                       [&result](const engine::TextRecognition &r) { result = r; });
+            (void)QTest::qWaitFor([&result]() { return result.has_value(); });
+            return result.value_or(engine::TextRecognition{QString(), QStringLiteral("timeout")});
+        };
+        QObject context;
+        qputenv("PATH", bin.path().toUtf8());
+        QCOMPARE(recognize(&context).errorKey, QStringLiteral("screenshot.ocr.error.no_engine"));
+
+        QFile script(bin.filePath(QStringLiteral("tesseract")));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "if [ \"$1\" = --list-langs ]; then printf 'List:\\neng\\nosd\\npor\\n'; exit 0; fi\n"
+                     "printf '%s %s ' \"$3\" \"$4\"; /usr/bin/head -c 4 | /usr/bin/tail -c 3; printf '\\n\\n'\n");
+        script.close();
+        script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const engine::TextRecognition read = recognize(&context);
+        qputenv("PATH", path);
+        QCOMPARE(read.errorKey, QString());
+        QCOMPARE(read.text, QStringLiteral("-l por+eng PNG"));
+    }
+#endif
 
     // Texto é um objeto vivo: caixa visível, fonte e tamanho, mover, editar e apagar depois de posto.
     void placedTextCanBeMovedEditedAndRestyled()

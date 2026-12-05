@@ -19,7 +19,7 @@ class QPainter;
 namespace kai::ui {
 
 // O que o usuário pediu para fazer com a seleção.
-enum class CaptureAction { Primary, Copy, Save, SaveAs, Pin, Open };
+enum class CaptureAction { Primary, Copy, Save, SaveAs, Pin, Open, Ocr };
 
 // Estado compartilhado pelos overlays de uma captura (um por tela): imagem congelada e seleção, no canvas.
 class CaptureSession : public QObject {
@@ -43,6 +43,10 @@ public:
     void pointerEntered(int screenIndex);
     int pickedScreen() const { return m_picked; }
     bool hasPickedScreen() const { return m_hasPicked; }
+
+    // Modo "capturar texto": soltar a seleção já lê o texto.
+    void setTextCapture(bool on) { m_textCapture = on; }
+    bool textCapture() const { return m_textCapture; }
 
     // --- anotação ---
     engine::AnnotationDocument &document() { return m_document; }
@@ -104,6 +108,7 @@ private:
     bool m_waitingScreen = false;
     int m_picked = 0;
     bool m_hasPicked = false;
+    bool m_textCapture = false;
     engine::AnnotationDocument m_document;
     engine::AnnotationTool m_tool = engine::AnnotationTool::Select;
     QColor m_color;

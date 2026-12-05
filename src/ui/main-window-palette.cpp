@@ -277,6 +277,7 @@ void MainWindow::showCommandPalette(bool standalone)
         entries.append({QStringLiteral("capture_region"), utils::tr(QStringLiteral("tray.screenshot.region")), QString(), Kind::Action});
         entries.append({QStringLiteral("capture_screen"), utils::tr(QStringLiteral("palette.capture_screen")), QString(), Kind::Action});
         entries.append({QStringLiteral("capture_all"), utils::tr(QStringLiteral("palette.capture_all")), QString(), Kind::Action});
+        entries.append({QStringLiteral("capture_text"), utils::tr(QStringLiteral("tray.screenshot.text")), QString(), Kind::Action});
     }
     if (m_storeAvailable) {
         entries.append({QStringLiteral("view_store"), utils::tr(QStringLiteral("layout.view.store")), QString(), Kind::Action});
@@ -461,6 +462,7 @@ void MainWindow::runPaletteAction(const QString &actionId)
         {QStringLiteral("capture_region"), [](MainWindow *w) { w->startScreenshot(QStringLiteral("gui_current"), -1); }},
         {QStringLiteral("capture_screen"), [](MainWindow *w) { w->startScreenshot(QStringLiteral("screen"), -1); }},
         {QStringLiteral("capture_all"), [](MainWindow *w) { w->startScreenshot(QStringLiteral("full"), -1); }},
+        {QStringLiteral("capture_text"), [](MainWindow *w) { w->startScreenshot(QStringLiteral("ocr"), -1); }},
         {QStringLiteral("maximize_panel"), [](MainWindow *w) { w->m_layoutController->toggleMaximizeFocused(); }},
         {QStringLiteral("rearrange_panels"), [](MainWindow *w) { w->m_dock->setEditMode(!w->m_dock->editMode()); }},
         {QStringLiteral("restore_layout"), [](MainWindow *w) { w->restoreDefaultLayout(); }},

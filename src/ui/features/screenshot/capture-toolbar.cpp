@@ -141,6 +141,8 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
     connect(copy, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Copy); });
     auto *save = button(QStringLiteral("save"), QStringLiteral("screenshot.tool.save"), QStringLiteral("captureSave"));
     connect(save, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Save); });
+    auto *ocr = button(QStringLiteral("scan-line"), QStringLiteral("screenshot.tool.ocr"), QStringLiteral("captureOcr"));
+    connect(ocr, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Ocr); });
     auto *pin = button(QStringLiteral("pin"), QStringLiteral("screenshot.tool.pin"), QStringLiteral("capturePin"));
     connect(pin, &QToolButton::clicked, this, [this]() { m_session->request(CaptureAction::Pin); });
     auto *open = button(QStringLiteral("external-link"), QStringLiteral("screenshot.tool.open"), QStringLiteral("captureOpen"));

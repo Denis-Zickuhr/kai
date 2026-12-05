@@ -37,7 +37,7 @@ public:
 
 signals:
     void toggleRequested();
-    // "gui", "gui_current", "gui_all", "screen" ou "full"; delaySec -1 = o das configurações.
+    // "gui", "gui_current", "gui_all", "screen", "full" ou "ocr"; delaySec -1 = o das configurações.
     void screenshotRequested(const QString &kind, int delaySec);
     void screenshotFolderRequested();
     void screenshotOpenRequested(const QString &path);

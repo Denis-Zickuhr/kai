@@ -48,7 +48,9 @@ ScreenshotRequest ScreenshotRequest::fromJson(const QJsonObject &obj)
 {
     ScreenshotRequest r;
     const QString kind = obj.value(QStringLiteral("kind")).toString();
-    r.kind = kind == QLatin1String("gui") ? Kind::Interactive : kind == QLatin1String("full") ? Kind::Full : Kind::Screen;
+    r.ocr = kind == QLatin1String("ocr");
+    r.kind = r.ocr || kind == QLatin1String("gui") ? Kind::Interactive
+        : kind == QLatin1String("full") ? Kind::Full : Kind::Screen;
     r.mode = obj.value(QStringLiteral("mode")).toString();
     r.screen = obj.value(QStringLiteral("screen")).toString();
     r.delaySec = obj.value(QStringLiteral("delay")).toInt(-1);
@@ -62,7 +64,8 @@ ScreenshotRequest ScreenshotRequest::fromJson(const QJsonObject &obj)
 QJsonObject ScreenshotRequest::toJson() const
 {
     return QJsonObject{
-        {QStringLiteral("kind"), kind == Kind::Interactive ? QStringLiteral("gui")
+        {QStringLiteral("kind"), ocr ? QStringLiteral("ocr")
+             : kind == Kind::Interactive ? QStringLiteral("gui")
              : kind == Kind::Full ? QStringLiteral("full") : QStringLiteral("screen")},
         {QStringLiteral("mode"), mode}, {QStringLiteral("screen"), screen}, {QStringLiteral("delay"), delaySec},
         {QStringLiteral("path"), path}, {QStringLiteral("clipboard"), clipboard}, {QStringLiteral("raw"), raw},
@@ -255,6 +258,7 @@ void ScreenshotController::openOverlays(const engine::CaptureResult &result)
     }, Qt::QueuedConnection);
     connect(m_session.get(), &CaptureSession::actionRequested, this, &ScreenshotController::runAction,
             Qt::QueuedConnection);
+    m_session->setTextCapture(m_request.ocr);
     if (!m_backend->pointerKnown() && m_request.mode == QLatin1String("current") && result.screens.size() > 1) {
         m_session->waitForScreen();
         connect(m_session.get(), &CaptureSession::screenPicked, this, [this](int picked) {
@@ -399,6 +403,8 @@ void ScreenshotController::runAction(CaptureAction action)
 {
     if (!m_session || m_exporting) return;
     m_session->commitDraft();
+    // No modo de texto, Enter e duplo clique leem em vez de salvar.
+    if (m_request.ocr && action == CaptureAction::Primary) action = CaptureAction::Ocr;
     core::ScreenshotSettings settings = m_host.settings();
     QString primary = settings.primaryAction;
     bool copy = m_request.clipboard;
@@ -415,6 +421,7 @@ void ScreenshotController::runAction(CaptureAction action)
     case CaptureAction::SaveAs: saveAs = true; break;
     case CaptureAction::Pin: copy = m_request.clipboard; break;
     case CaptureAction::Open: break;
+    case CaptureAction::Ocr: break;
     }
 
     engine::ImageExportRequest job;
@@ -494,6 +501,12 @@ void ScreenshotController::runAction(CaptureAction action)
             showOverlays(utils::tr(exported.error) + QStringLiteral(" — Ctrl+Shift+S"));
             return;
         }
+        // O texto é lido da imagem já anotada: o que foi borrado ou coberto não vaza.
+        if (action == CaptureAction::Ocr) {
+            m_exporting = true;
+            recognize(exported.image);
+            return;
+        }
         ScreenshotOutcome outcome;
         outcome.path = exported.path;
         outcome.size = exported.image.size();
@@ -511,6 +524,30 @@ void ScreenshotController::runAction(CaptureAction action)
             : utils::tr(QStringLiteral("screenshot.done.copied"));
         finish(outcome);
     });
+}
+
+void ScreenshotController::recognize(const QImage &image)
+{
+    const auto done = [this](const engine::TextRecognition &result) {
+        constexpr int kPreview = 200;
+        ScreenshotOutcome outcome;
+        outcome.alwaysNotify = true;
+        if (!result.errorKey.isEmpty()) {
+            outcome.code = ScreenshotOutcome::Unavailable;
+            outcome.message = utils::tr(result.errorKey);
+        } else if (result.text.isEmpty()) {
+            outcome.code = ScreenshotOutcome::Unavailable;
+            outcome.message = utils::tr(QStringLiteral("screenshot.ocr.empty"));
+        } else {
+            if (m_host.copyText) m_host.copyText(result.text);
+            const QString preview = result.text.size() > kPreview ? result.text.left(kPreview) + QChar(0x2026)
+                                                                  : result.text;
+            outcome.message = utils::tr(QStringLiteral("screenshot.ocr.copied")) + QLatin1Char('\n') + preview;
+        }
+        finish(outcome);
+    };
+    if (m_host.recognizeText) m_host.recognizeText(image, this, done);
+    else engine::recognizeTextAsync(image, this, done);
 }
 
 void ScreenshotController::exportAndFinish(const engine::CaptureResult &result, const QString &screenLabel)

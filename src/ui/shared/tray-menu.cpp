@@ -113,6 +113,7 @@ void TrayMenu::rebuild(const State &s)
         };
         add(shot, "tray.screenshot.region", QStringLiteral("gui_current"), -1);
         add(shot, "tray.screenshot.region_all", QStringLiteral("gui_all"), -1);
+        add(shot, "tray.screenshot.text", QStringLiteral("ocr"), -1);
         shot->addSeparator();
         add(shot, "tray.screenshot.screen", QStringLiteral("screen"), -1);
         add(shot, "tray.screenshot.full", QStringLiteral("full"), -1);

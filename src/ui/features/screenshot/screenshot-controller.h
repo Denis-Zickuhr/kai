@@ -13,6 +13,7 @@
 
 #include "core/screenshot-settings.h"
 #include "engine/screenshot/capture-backend.h"
+#include "engine/screenshot/text-recognizer.h"
 
 class QWidget;
 
@@ -34,6 +35,7 @@ struct ScreenshotRequest {
     bool clipboard = false;
     bool raw = false; // devolve o PNG num arquivo temporário do usuário
     QString format;   // "" = o das configurações
+    bool ocr = false; // interativo que só lê o texto da seleção
 
     static ScreenshotRequest fromJson(const QJsonObject &obj);
     QJsonObject toJson() const;
@@ -48,6 +50,7 @@ struct ScreenshotOutcome {
     QString message; // já traduzida, para o terminal ou a notificação
     QSize size{};    // do que foi salvo (histórico)
     QString mode{};  // "current" | "all"
+    bool alwaysNotify = false; // avisa mesmo com as notificações desligadas (o texto copiado não fica escondido)
 
     QJsonObject toJson() const;
 };
@@ -67,6 +70,10 @@ public:
         std::function<void(bool hidden)> setKaiHidden;
         // "Salvar como": caminho escolhido a partir do sugerido; vazio = cancelado.
         std::function<QString(const QString &suggested)> pickSaveFile;
+        std::function<void(const QString &text)> copyText;
+        // OCR; vazio = engine::recognizeTextAsync (os testes trocam).
+        std::function<void(const QImage &, QObject *, const std::function<void(const engine::TextRecognition &)> &)>
+            recognizeText;
         QString configDir;
     };
     using Done = std::function<void(const ScreenshotOutcome &)>;
@@ -88,6 +95,7 @@ public:
 private:
     void capture();
     void handleCaptured(const engine::CaptureResult &result);
+    void recognize(const QImage &image);
     void exportAndFinish(const engine::CaptureResult &result, const QString &screenLabel);
     void openOverlays(const engine::CaptureResult &result);
     void closeOverlays();

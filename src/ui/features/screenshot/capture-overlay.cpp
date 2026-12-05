@@ -377,7 +377,10 @@ void CaptureOverlay::paintEvent(QPaintEvent *)
         paintChip(painter, m_thicknessText, mapFromGlobal(QCursor::pos()) + QPointF(16, -30));
     }
     const QString hint = !m_message.isEmpty() ? m_message
-        : settings.showHints && selection.isEmpty() ? utils::tr(QStringLiteral("screenshot.overlay.hint")) : QString();
+        : settings.showHints && selection.isEmpty()
+        ? utils::tr(m_session->textCapture() ? QStringLiteral("screenshot.overlay.hint_ocr")
+                                             : QStringLiteral("screenshot.overlay.hint"))
+        : QString();
     if (!hint.isEmpty()) {
         const QFontMetrics metrics(painter.font());
         paintChip(painter, hint, QPointF((width() - metrics.horizontalAdvance(hint)) / 2.0, height() - 48));
@@ -561,6 +564,7 @@ void CaptureOverlay::mouseReleaseEvent(QMouseEvent *event)
         m_session->notifyChanged();
         return;
     }
+    const bool selecting = !m_drawing;
     if (m_drawing) {
         m_drawing = false;
         auto &draft = m_session->draft();
@@ -574,6 +578,10 @@ void CaptureOverlay::mouseReleaseEvent(QMouseEvent *event)
     }
     m_session->selection().release();
     m_session->notifyChanged();
+    const QRect area = m_session->selection().rect();
+    if (selecting && m_session->textCapture() && area.width() > 3 && area.height() > 3) {
+        m_session->request(CaptureAction::Ocr);
+    }
 }
 
 void CaptureOverlay::mouseDoubleClickEvent(QMouseEvent *event)
@@ -599,6 +607,10 @@ bool CaptureOverlay::handleToolKey(QKeyEvent *event)
         }
         if (event->key() == Qt::Key_P) {
             m_session->request(CaptureAction::Pin);
+            return true;
+        }
+        if (event->key() == Qt::Key_T) {
+            m_session->request(CaptureAction::Ocr);
             return true;
         }
         if (event->key() == Qt::Key_Y) {

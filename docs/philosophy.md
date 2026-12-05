@@ -115,6 +115,8 @@ already lives — the tray and a global shortcut. The rules that keep it in line
 
 - **Kai's own tool, not a clone.** Region/screen capture, annotation (shapes, arrows, text, counters, blur,
   Kai's icons), colour picker and save/copy are re-implemented natively; no third-party screenshot code or branding.
+- **Capture text** reads the text of a region with the system's own OCR (Windows; `tesseract` on Linux), offline, and
+  puts it on the normal clipboard, saying what it copied. Kai bundles no OCR engine or model.
 - **Explicit.** A capture happens only on the user's shortcut, tray click or `kai screenshot`. Nothing is captured,
   uploaded or shared on its own; upload, if it ever exists, is opt-in and off by default.
 - **Zero idle cost.** Nothing of it loads until the first capture; it can be switched off entirely.

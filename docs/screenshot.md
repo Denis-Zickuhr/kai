@@ -93,6 +93,17 @@ field also records it). On Windows, turn off "Use the Print screen key to open
 screen capture" first.
 A shortcut already taken by the system shows **In use by the system**.
 
+## Capture text (OCR)
+
+**Capture text** (tray, command palette or its own shortcut): drag over the
+text and release. The text goes to the clipboard and a notification shows what
+was copied, even with notifications off. In a normal capture, the **Copy text**
+button (Ctrl+T) reads the selection.
+
+Recognition runs on your machine. Windows uses its built-in OCR with your
+profile languages; Linux needs `tesseract` installed (Portuguese and English
+are used when present). What you covered or blurred is not read.
+
 ## Where it works
 
 | Session | Capture | Global shortcut |

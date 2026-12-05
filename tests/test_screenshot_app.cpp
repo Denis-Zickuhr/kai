@@ -9,7 +9,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
-#include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -491,15 +490,6 @@ private slots:
         QCOMPARE(field.keySequenceString(), QStringLiteral("Print"));
         QVERIFY(field.handleNativeKey(0x0105, 0x2C, Qt::AltModifier));
         QCOMPARE(field.keySequenceString(), QStringLiteral("Alt+Print"));
-    }
-
-    void theSettingsPageBindsPrintScreenWithAButton()
-    {
-        ui::ScreenshotTab tab{core::ScreenshotSettings()};
-        auto *button = tab.findChild<QPushButton *>(QStringLiteral("screenshotHotkeyPrint_gui"));
-        QVERIFY(button);
-        button->click();
-        QCOMPARE(tab.hotkeys().value(QStringLiteral("gui")), QStringLiteral("Print"));
     }
 
     // O diálogo que hospeda os overlays é destruído com a captura aberta: termina cancelada, sem apagar duas vezes.

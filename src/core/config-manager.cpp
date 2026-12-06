@@ -200,6 +200,27 @@ bool ConfigManager::savePersistedDynamicVars(const QMap<QString, QMap<QString, Q
     return writeJsonAtomic(dynamicVarsFilePath(), QJsonDocument(root));
 }
 
+QStringList ConfigManager::loadSecretDynamicVarKeys()
+{
+    const QString path = QDir(configDirPath()).filePath(QStringLiteral("dynamic-vars-secrets.json"));
+    QStringList keys;
+    if (!QFile::exists(path)) {
+        return keys;
+    }
+    for (const QJsonValue &v : readJsonWithRecovery(path).value(QStringLiteral("keys")).toArray()) {
+        keys << v.toString();
+    }
+    return keys;
+}
+
+bool ConfigManager::saveSecretDynamicVarKeys(const QStringList &keys)
+{
+    QJsonObject root;
+    root[QStringLiteral("keys")] = QJsonArray::fromStringList(keys);
+    return writeJsonAtomic(QDir(configDirPath()).filePath(QStringLiteral("dynamic-vars-secrets.json")),
+                           QJsonDocument(root));
+}
+
 QString ConfigManager::collectionFiltersFilePath() const
 {
     return QDir(configDirPath()).filePath(QString::fromLatin1(kCollectionFiltersFileName));

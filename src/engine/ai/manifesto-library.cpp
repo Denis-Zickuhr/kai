@@ -18,7 +18,7 @@ ManifestoLibrary::ManifestoLibrary(const QString &directory)
 QStringList ManifestoLibrary::documents()
 {
     return {QStringLiteral("kai"), QStringLiteral("kip"), QStringLiteral("icons"), QStringLiteral("schema"),
-            QStringLiteral("store")};
+            QStringLiteral("store"), QStringLiteral("screenshot")};
 }
 
 QString ManifestoLibrary::readFile(const QString &name) const
@@ -98,6 +98,8 @@ const QVector<ManifestoLibrary::Section> &ManifestoLibrary::sections(const QStri
         result = parseMarkdown(readFile(QStringLiteral("kip-manifesto.md")));
     } else if (document == QLatin1String("store")) {
         result = parseMarkdown(readFile(QStringLiteral("store-manifesto.md")));
+    } else if (document == QLatin1String("screenshot")) {
+        result = parseMarkdown(readFile(QStringLiteral("screenshot-manifesto.md")));
     } else if (document == QLatin1String("icons")) {
         result = parseMarkdown(readFile(QStringLiteral("kai-icons.md")));
     } else if (document == QLatin1String("schema")) {

@@ -313,6 +313,7 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
             m_ignoreExitCodeField->setChecked(existingCommand->ignoreExitCode);
             m_interactiveTerminalField->setChecked(existingCommand->interactiveTerminal);
             m_formattedOutputField->setChecked(existingCommand->formattedOutput);
+            m_terminalActionsField->setChecked(existingCommand->terminalActions);
             m_kipWindowField->setChecked(existingCommand->kipOpenInWindow);
             m_kipAutoCloseField->setChecked(existingCommand->kipAutoCloseWindow);
             m_kipAutoCloseDelayField->setValue(existingCommand->kipAutoCloseDelaySec);
@@ -598,6 +599,7 @@ core::Command CommandEditorDialog::buildCommand() const
         command.ignoreExitCode = m_ignoreExitCodeField->isChecked();
         command.interactiveTerminal = m_interactiveTerminalField->isChecked();
         command.formattedOutput = m_formattedOutputField->isChecked();
+        command.terminalActions = m_terminalActionsField->isChecked();
         command.terminalTarget = m_terminalTargetField->currentData().toString();
         command.kip = m_kipField->isChecked();
         command.kipOpenInWindow = command.kip && m_kipWindowField->isChecked();
@@ -613,6 +615,7 @@ core::Command CommandEditorDialog::buildCommand() const
             command.openLastLink = false;
             command.interactiveTerminal = false;
             command.formattedOutput = false;
+            command.terminalActions = false;
         }
     }
 

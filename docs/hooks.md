@@ -12,6 +12,19 @@ and the main command never runs. If a **post-hook** fails, the pipeline is
 marked as unsuccessful. **Cleanup** hooks always run — success, failure,
 manual stop, or reset — to tear down whatever the command brought up.
 
+## The Hooks tab
+
+The list shows each hook's name and phase chips (Before, After, Cleanup); drag to set the order. **Add** and the pencil
+open the form: the command, its phases, **Hidden** and **Show execution**.
+
+While a command with hooks runs, a hook button sits over the Output; it opens a box with each hook, its time and a
+button that opens its output. The box starts collapsed. It opens by itself when a hook is interactive or seems to be
+waiting for input, or is marked **Show execution**; those also get a **Skip hook** button, which stops the hook and
+carries on. It collapses again 3 seconds after the hooks finish. **Hidden** hooks don't show at all. Cleanup hooks run
+detached, so they have no time.
+
+A hook that prints [terminal actions](terminal-actions.md) shows them in the **Actions** box, marked with the hook's name.
+
 ## Classic case (auth + token)
 
 1. An HTTP pre-hook authenticates and **extracts the token** (Env Extractor

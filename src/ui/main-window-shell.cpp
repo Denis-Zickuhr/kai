@@ -104,6 +104,7 @@ void MainWindow::setupTrayIcon()
         state.themes = availableThemeNames();
         state.activeTheme = settings.activeTheme;
         state.updateVersion = m_availableUpdate;
+        state.aiChatEnabled = m_aiConfigured;
         state.screenshotEnabled = settings.screenshot.enabled;
         if (settings.screenshot.enabled && settings.screenshot.historySize > 0) {
             // Arquivo pequeno e local, lido ao abrir o menu.
@@ -130,6 +131,7 @@ void MainWindow::setupTrayIcon()
     });
     connect(menu, &TrayMenu::updateRequested, this, [this]() { showUpdateDialog(); });
     connect(menu, &TrayMenu::importRequested, this, &MainWindow::handleImportRequested);
+    connect(menu, &TrayMenu::aiChatRequested, this, &MainWindow::showAiChatFromAnywhere);
     connect(menu, &TrayMenu::quitRequested, qApp, &QCoreApplication::quit);
     // Configurações, importar e a busca rápida abrem sozinhos: a janela principal só aparece por "Mostrar/Ocultar".
     connect(menu, &TrayMenu::quickRunRequested, this, &MainWindow::showQuickRunFromTray);
@@ -297,6 +299,8 @@ void MainWindow::setupGlobalHotkey()
             toggleVisibility();
         } else if (id == QLatin1String("app.palette")) {
             showCommandPaletteFromHotkey();
+        } else if (id == QLatin1String("app.ai_chat")) {
+            showAiChatFromAnywhere();
         } else if (id.startsWith(QLatin1String("screenshot."))) {
             startScreenshot(id.mid(11), -1);
         }

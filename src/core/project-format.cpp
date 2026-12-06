@@ -141,6 +141,8 @@ ProjectFormatContent convertProjectFormat(const QJsonObject &root, const QString
         hooks.pre = resolveHookNames(hooksObj.value("pre").toArray());
         hooks.post = resolveHookNames(hooksObj.value("post").toArray());
         hooks.cleanup = resolveHookNames(hooksObj.value("cleanup").toArray());
+        hooks.hidden = resolveHookNames(hooksObj.value("hidden").toArray());
+        hooks.expanded = resolveHookNames(hooksObj.value("expanded").toArray());
         out.commands[i].hooks = hooks;
     }
 
@@ -195,6 +197,8 @@ ProjectFormatContent convertProjectFormat(const QJsonObject &root, const QString
         hooks.pre = resolveHookNames(obj.value("pre").toArray());
         hooks.post = resolveHookNames(obj.value("post").toArray());
         hooks.cleanup = resolveHookNames(obj.value("cleanup").toArray());
+        hooks.hidden = resolveHookNames(obj.value("hidden").toArray());
+        hooks.expanded = resolveHookNames(obj.value("expanded").toArray());
         return hooks;
     };
     for (core::Folder &sub : out.subFolders) {

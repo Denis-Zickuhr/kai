@@ -31,7 +31,7 @@ bool commandFromAiJson(const QJsonObject &input, const QString &folderId, const 
     static const QSet<QString> known = {
         "id", "folder_id", "folder", "name", "description", "type", "icon", "command", "language", "interpreter",
         "working_dir", "is_background", "compact_output", "hide_on_run", "ignore_exit_code", "hidden", "capture_env",
-        "declared_env_vars", "open_last_link", "interactive_terminal", "formatted_output", "kip", "kip_window",
+        "declared_env_vars", "open_last_link", "interactive_terminal", "formatted_output", "terminal_actions", "kip", "kip_window",
         "kip_auto_close", "kip_auto_close_delay_sec", "terminal_target", "auto_run", "auto_run_delay_sec",
         "cron_expression", "cron_notify_on_run", "order", "http_config", "params", "hooks", "execution_conditions",
         "condition_combinator", "condition_skip_behavior", "responders", "last_param_values", "kip_last_values",
@@ -66,7 +66,7 @@ bool commandFromAiJson(const QJsonObject &input, const QString &folderId, const 
     // Hooks: nomes (ou ids) -> ids.
     if (obj.contains(QStringLiteral("hooks"))) {
         QJsonObject hooks = obj.value(QStringLiteral("hooks")).toObject();
-        for (const QString &stage : {QStringLiteral("pre"), QStringLiteral("post"), QStringLiteral("cleanup")}) {
+        for (const QString &stage : {QStringLiteral("pre"), QStringLiteral("post"), QStringLiteral("cleanup"), QStringLiteral("hidden"), QStringLiteral("expanded")}) {
             if (!hooks.contains(stage)) continue;
             QJsonArray ids;
             for (const QJsonValue &v : hooks.value(stage).toArray()) {
@@ -196,6 +196,8 @@ QJsonObject commandToAiJson(const Command &c, const QVector<Command> &allCommand
         if (!c.hooks.pre.isEmpty()) hooks[QStringLiteral("pre")] = names(c.hooks.pre);
         if (!c.hooks.post.isEmpty()) hooks[QStringLiteral("post")] = names(c.hooks.post);
         if (!c.hooks.cleanup.isEmpty()) hooks[QStringLiteral("cleanup")] = names(c.hooks.cleanup);
+        if (!c.hooks.hidden.isEmpty()) hooks[QStringLiteral("hidden")] = names(c.hooks.hidden);
+        if (!c.hooks.expanded.isEmpty()) hooks[QStringLiteral("expanded")] = names(c.hooks.expanded);
         o[QStringLiteral("hooks")] = hooks;
     }
     return o;

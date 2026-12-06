@@ -34,6 +34,14 @@ class OutputTabsBar : public QWidget {
     Q_OBJECT
 
 public:
+    // Lado da saída em que a barra fica (Configurações → Saída). À esquerda ou à direita as guias empilham.
+    enum class Edge { Top, Bottom, Left, Right };
+    void setEdge(Edge edge);
+    Edge edge() const { return m_edge; }
+    // Largura nas laterais: ajustável arrastando a borda voltada para a saída.
+    void setSideWidth(int width);
+    int sideWidth() const { return m_sideWidth; }
+
     // Puxar a guia para virar painel só vale quando isto retorna true (modo reorganizar).
     void setExternalDragAllowed(std::function<bool()> allowed) { m_externalDragAllowed = std::move(allowed); }
     explicit OutputTabsBar(QWidget *parent = nullptr);
@@ -79,6 +87,7 @@ public:
     static QString statusText(OutputTabStatus status);
 
 signals:
+    void sideWidthChanged(int width); // ao soltar a borda
     void tabActivated(const QString &id);
     void tabCloseRequested(const QString &id);
     void tabContextRequested(const QString &id, const QPoint &globalPos);
@@ -104,8 +113,8 @@ private:
     struct Layout {
         QVector<QRect> tabs;    // em coordenadas do widget (já com a rolagem)
         QVector<QRect> closes;
-        int contentWidth = 0;
-        int viewportWidth = 0;
+        int contentLength = 0;   // no eixo das guias: largura na horizontal, altura na vertical
+        int viewportLength = 0;
     };
     Layout computeLayout() const;
     int indexOf(const QString &id) const;
@@ -116,8 +125,14 @@ private:
     void clampScroll();
     void paintTabs(QPainter &painter, const Layout &layout) const;
     bool isOverflowing() const;
-    int leadingWidth() const;
-    int usableWidth() const;
+    int leadingLength() const;
+    int usableLength() const;
+    bool isVertical() const { return m_edge == Edge::Left || m_edge == Edge::Right; }
+    int along(const QPoint &pos) const { return isVertical() ? pos.y() : pos.x(); }
+    int rowHeight() const;
+    int textWidth(const OutputTabInfo &tab, const QRect &rect, const QString &elapsed) const;
+    void applySizeConstraints();
+    bool onResizeHandle(const QPoint &pos) const;
     void updateVisibility();
     void updateTimer();
     void updateDrag(const QPoint &pos);
@@ -132,6 +147,11 @@ private:
     mutable QHash<QString, int> m_elapsedWidth;
     int m_scroll = 0;
     int m_barHeight = 28;
+    Edge m_edge = Edge::Top;
+    int m_sideWidth = 150;
+    bool m_resizing = false;
+    int m_resizeStartX = 0;
+    int m_resizeStartWidth = 0;
     int m_hover = -1;
     int m_pressed = -1;
     bool m_hoverClose = false;
@@ -144,7 +164,7 @@ private:
     // Arrastar guias para reordenar: começa ao mover o mouse com uma guia pressionada.
     QPoint m_pressPos;
     int m_dragGrab = 0;       // distância do mouse à borda esquerda da guia no momento do clique
-    int m_dragX = 0;          // borda esquerda atual da guia arrastada (acompanha o mouse)
+    int m_dragX = 0;          // início atual (no eixo das guias) da guia arrastada (acompanha o mouse)
     int m_dragOrigin = -1;    // posição da guia ao começar o arrasto
     bool m_dragActive = false;
     std::function<bool()> m_externalDragAllowed;

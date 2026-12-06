@@ -20,7 +20,7 @@ public:
     // `directory` vazio = a pasta de assets do app (utils::assetDir("manifesto")).
     explicit ManifestoLibrary(const QString &directory = QString());
 
-    static QStringList documents(); // kai, kip, icons, schema
+    static QStringList documents(); // kai, kip, icons, schema, store, screenshot
 
     // Seções do documento (cache). Documento desconhecido/ilegível = lista vazia.
     const QVector<Section> &sections(const QString &document);

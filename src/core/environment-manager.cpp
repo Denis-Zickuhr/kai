@@ -43,6 +43,35 @@ void EnvironmentManager::setDynamicVarInScope(const QString &scopeKey, const QSt
     m_dynamicVarsByScope[scopeKey][name] = value;
 }
 
+void EnvironmentManager::setDynamicVarSecret(const QString &scopeKey, const QString &name, bool secret)
+{
+    const QString key = scopeKey + QLatin1Char('\n') + name;
+    if (secret) {
+        m_secretDynamicVars.insert(key);
+    } else {
+        m_secretDynamicVars.remove(key);
+    }
+}
+
+bool EnvironmentManager::isDynamicVarSecret(const QString &scopeKey, const QString &name) const
+{
+    return m_secretDynamicVars.contains(scopeKey + QLatin1Char('\n') + name);
+}
+
+QStringList EnvironmentManager::secretDynamicVarKeys() const
+{
+    QStringList keys(m_secretDynamicVars.cbegin(), m_secretDynamicVars.cend());
+    keys.sort();
+    return keys;
+}
+
+void EnvironmentManager::seedSecretDynamicVarKeys(const QStringList &keys)
+{
+    for (const QString &key : keys) {
+        m_secretDynamicVars.insert(key);
+    }
+}
+
 void EnvironmentManager::seedPersistedDynamicVars(const QMap<QString, QMap<QString, QString>> &data)
 {
     // Funde (não substitui).

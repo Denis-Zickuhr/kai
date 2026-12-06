@@ -23,3 +23,8 @@ Tokens with a `$` prefix are resolved **at execution time**.
 ```
 
 Unknown tokens fall back safely (empty string + a log warning).
+
+## Secret values
+
+An extractor or declared variable marked **Secret** (or a variable marked so in the dynamic variables panel) is shown
+masked, with an eye to reveal it. Masking is for the screen; the value is still stored on this machine.

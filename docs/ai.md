@@ -43,7 +43,7 @@ The prompt carries the relevant sections of the Kai manifesto, so the model know
 
 ## 3. Chat
 
-**View → AI chat** (or the **AI assistant** shortcut, unset by default — Settings → Shortcuts) opens the chat — a [panel](layout.md) docked on the right (move, float or close it like any other; it only exists while a provider is configured):
+**View → AI chat** (or the **AI assistant** shortcut, unset by default — Settings → Shortcuts; there is also a **global** one in the same tab that brings Kai to the chat from any app, and an **AI chat** item in the tray menu — both only exist while a provider is configured) opens the chat — a [panel](layout.md) docked on the right (move, float or close it like any other; it only exists while a provider is configured):
 
 - a list of **conversations** on the left (saved, deletable one by one);
 - the **provider picker** at the top, with a **Local / Remote** badge (remote means what the assistant reads is sent to that host) and a *Secrets hidden* badge when that is on;
@@ -82,6 +82,13 @@ Kai's whole configuration is reachable through a small set of generic tools, in 
 | `kai_run_profile_set` | Create or update by `name` (only the given fields change; a new one needs `template`; `default: true` takes the default from the others; `rename_to` renames). | card |
 | `kai_run_profile_delete` | Delete a profile. Refused while a command or folder still uses it. | danger card |
 
+### Reference tools: manifestos, Kai Store and screenshots
+
+`read_manifesto` (no approval) reads the guides the assistant needs to write correct files: `kai` (the `kai.yml` format, hooks, conditions, [terminal actions](terminal-actions.md)), `kip`, `icons`, `schema`, **`store`** (how to create a [Kai Store](store.md)) and **`screenshot`**. Without `section` it lists the sections; long ones are paged with `offset`.
+
+- **Kai Store.** After reading the `store` guide, an agent can build a store inside a project folder with `write_project_file` (approval), then check it with `store_validate` (no approval; package folder: `package.yml`, payload files, `sha256`, `kai.yml`), refresh hashes with `store_pack` (approval; rewrites `package.yml`) and generate the index with `store_index` (approval; writes `index.json` or one catalog file, no signing). Writing is limited to the project's folders. It never publishes anything: pushing to Git or uploading is yours to do. Installing a package from a store is always your action in **File → Store…**; hooks in a package are never installed.
+- **Screenshots.** No tool captures the screen: choosing the area is a human act, so an agent never sees your screen unless you give it a file. The `screenshot` guide explains the client, the `kai screenshot` command-line (usable from a command in your `kai.yml`) and where the settings are (**Settings → Screenshot**, not reachable by `kai_settings_*`).
+
 `ops` of `kai_layout_apply`: `place` (`view`, `zone`, `index?`), `close`, `open` (`view`, `zone?`), `float` (`view`, `x`, `y`, `w`, `h`, `always_on_top?`), `activate`, `maximize` (empty `view` restores), `grid` (`cols`, `rows`, `expansion`: `vertical`/`horizontal`; 1 to 5 each), `zone_size` (`zone`, `size`), `line_size` (`line`, `size`) with sizes as fractions from 0.02 to 1, `collapse` (`zone`, `collapsed`), `split` (`zone`, `split`), `tabs_always` (`on`). Shrinking the grid never loses a panel: they move to the nearest cell.
 
 - Not reachable here, on purpose: **AI provider profiles, API keys and the MCP token** (they stay in `ai.json`; a key-like name is refused with a clear message), **environments and secret values** (use the environment tools), and anything outside `settings.json` and `layout.json`.
@@ -104,7 +111,7 @@ Each conversation is one JSON file in `ai-conversations/` plus an index, capped 
 ```
 
 - The client starts `kai mcp`, a small bridge that talks to **the running Kai** over a local socket authenticated by a token kept in `ai.json`. Kai must be open; `kai mcp` never opens it.
-- The tools are the same as in the chat (without the question tool). Reads are answered; **every change or run opens a card in an *External agent* window** for you to Allow or Deny — there is no "allow always" for external agents. Recent changes are listed there with **Undo**.
+- The tools are the same as in the chat (without the question tool), including `read_manifesto` with the `store` and `screenshot` guides and the `store_*` tools; the server's own instructions tell the agent to read the guides first. Reads are answered; **every change or run opens a card in an *External agent* window** for you to Allow or Deny — there is no "allow always" for external agents. Recent changes are listed there with **Undo**.
 - Secret variables are hidden from external agents by default (switch it in the same card).
 - **Disconnect all agents** renews the token and drops every connection. Turning the option off closes the socket.
 - The tools that change things are **not** verbs of the public CLI socket (which has no authentication, and scripts run by Kai can reach it).

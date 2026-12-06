@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QMap>
+#include <QSet>
+#include <QStringList>
 #include <QString>
 #include <QStringList>
 
@@ -39,6 +41,12 @@ public:
     void setDynamicVarInScope(const QString &scopeKey, const QString &name, const QString &value);
 
     // Restaura, no boot, as dinâmicas com EnvExtractor::persist (ConfigManager::loadPersistedDynamicVars).
+    // Dinâmicas SECRETAS: mascaradas na tela e escondidas da IA. Chave: escopo + '\n' + nome (só nomes, nunca valores).
+    void setDynamicVarSecret(const QString &scopeKey, const QString &name, bool secret);
+    bool isDynamicVarSecret(const QString &scopeKey, const QString &name) const;
+    QStringList secretDynamicVarKeys() const;
+    void seedSecretDynamicVarKeys(const QStringList &keys);
+
     void seedPersistedDynamicVars(const QMap<QString, QMap<QString, QString>> &data);
 
     // Dinâmicas de TODOS os escopos (scopeKey -> {var: valor}); resolvedEnv() só reflete o ATUAL.
@@ -96,6 +104,7 @@ private:
     // scopeKey -> {var: valor}. "" = Global. Ver setDynamicVarScope.
     QMap<QString, QMap<QString, QString>> m_dynamicVarsByScope;
     QString m_currentDynamicScope;
+    QSet<QString> m_secretDynamicVars;
     QMap<QString, QString> m_paramVars;
 };
 

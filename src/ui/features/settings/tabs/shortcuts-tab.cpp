@@ -51,6 +51,9 @@ ShortcutsTab::ShortcutsTab(const core::SettingsData &currentSettings, QWidget *p
     m_paletteHotkeyField = new ShortcutCaptureField(currentSettings.paletteHotkey, globalGroup);
     sf::addField(grid, globalGroup, utils::tr(QStringLiteral("settings.shortcut.palette")), m_paletteHotkeyField,
                  utils::tr(QStringLiteral("settings.shortcut.palette.hint")));
+    m_aiChatHotkeyField = new ShortcutCaptureField(currentSettings.aiChatHotkey, globalGroup);
+    sf::addField(grid, globalGroup, utils::tr(QStringLiteral("settings.shortcut.ai_chat_global")), m_aiChatHotkeyField,
+                 utils::tr(QStringLiteral("settings.shortcut.ai_chat_global.hint")));
     layout->addWidget(globalGroup);
 
     // Tabela sempre à mostra: recolhida por padrão a busca filtrava linhas invisíveis.
@@ -66,6 +69,7 @@ ShortcutsTab::ShortcutsTab(const core::SettingsData &currentSettings, QWidget *p
         m_shortcutsManager->resetToDefaults();
         m_hotkeyField->setKeySequenceString(core::SettingsData().globalHotkey);
         m_paletteHotkeyField->setKeySequenceString(core::SettingsData().paletteHotkey);
+        m_aiChatHotkeyField->setKeySequenceString(core::SettingsData().aiChatHotkey);
     });
     layout->addWidget(appGroup, 1);
     // Sem wrapPage: a tabela já rola (SettingsDialog adiciona esta aba direto ao QStackedWidget).

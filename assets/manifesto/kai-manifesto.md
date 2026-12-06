@@ -214,6 +214,8 @@ the comment above it. Many combinations are exclusive (a KIP command cannot also
   interactive_terminal: true
   # Render each JSON log line as a card; non-JSON lines stay text. Default: false.
   formatted_output: true
+  # Turn `[KAI:run|link|copy Label|value]` lines of the output into buttons (§9.6). Default: false.
+  terminal_actions: true
   # Run as a KIP session: the program draws native screens (see the KIP manifesto). Default: false.
   kip: true
   # With kip: open the KIP view in its own window. Default: false.
@@ -292,6 +294,7 @@ means the same as absent.
   `responders`, `capture_env`, `is_background`, `cron_expression`, `auto_run`; a KIP command also
   cannot be used as a hook. `kip_window`, `kip_auto_close*` need `kip: true`.
 - `interactive_terminal` and `formatted_output`: pick one.
+- `terminal_actions` is for non-interactive shell commands; with `kip: true` or `interactive_terminal: true` it does nothing.
 - `language: "python"|"node"|"php"` → `capture_env` has no effect; `{{VAR}}` is **not** replaced in the code (§5).
 - `interpreter` only with a non-native language.
 - `cron_expression` is evaluated in **UTC**; an invalid expression never fires.
@@ -917,6 +920,42 @@ commands:
     type: command
     command: ./rollback.sh
     hidden: true
+```
+
+### 9.6 Terminal actions (`terminal_actions`)
+
+A command can offer buttons from its own output. With `terminal_actions: true`, a line made only of a marker leaves the
+Output and becomes a button in the **Actions** box over it. Nothing runs until the user clicks.
+
+```
+[KAI:run Approve|echo approved]
+[KAI:link Open the report|/tmp/report.txt]
+[KAI:copy Copy the token|abc123]
+```
+
+| Verb | Click does |
+|---|---|
+| `run` | runs the text after `\|` as a new command, in the folder, working directory and environment of the command that printed it (no hooks, no actions of its own) |
+| `link` | opens an `http(s)` URL, `mailto:` or a file/folder (a relative path starts at the command's working directory); any other scheme is refused |
+| `copy` | copies the text |
+
+Rules: one marker per line; the label comes first, then `|`, then the value (it may contain `[` `]`, e.g. `[ -f a ]`); `{{VAR}}`
+is filled in when the button is clicked (and, inside the command's own text, as usual). A marker that is unknown, empty or
+unclosed stays as plain text. The same marker twice is one button; buttons clear on the next run. Output of a command
+**without** `terminal_actions: true` never becomes buttons, so only the author of a command decides it — never turn it on for a
+command that prints content you do not control (a downloaded file, a web response) unless you accept that content can add buttons.
+
+A **hook** with `terminal_actions: true` shows its buttons in the same box of the command it runs for, labelled
+`Label (hook Name)`. Do not use this for full screens or forms: that is [KIP](kip-manifesto.md).
+
+```yaml
+- name: "Package"
+  type: "command"
+  terminal_actions: true
+  command: |
+    ./build.sh
+    echo "[KAI:link Open the package folder|./dist]"
+    echo "[KAI:run Sign it|./sign.sh dist/app.zip]"
 ```
 
 ---

@@ -1,5 +1,6 @@
 
 
+#include "ui/shared/top-utility-bar.h"
 #include "ui/shared/global-hotkey-registry.h"
 #include "ui/main-window.h"
 #include "ui/features/updates/update-auto-check.h"
@@ -142,6 +143,12 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
         m_commandTree->refreshRowMarks();
     }
     m_inlineActions = newSettings.inlineActions;
+    m_outputHideFinished = newSettings.outputHideFinished;
+    m_outputTabsPosition = newSettings.outputTabsPosition;
+    m_terminalDrawer->setTabsPosition(newSettings.outputTabsPosition);
+    m_treeTabsPosition = newSettings.treeTabsPosition;
+    m_commandTree->setTabsPosition(m_treeTabsPosition);
+    refreshOutputTabs();
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
     if (m_documentPanel) {
         m_documentPanel->setAutoLoadRemoteImages(newSettings.autoLoadRemoteImages);
@@ -149,9 +156,7 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
     core::setKipSettings(newSettings.kip);
     if (!(newSettings.identification == old.identification)) {
         core::setIdentificationSettings(newSettings.identification);
-        m_restoredSelectionId = m_commandTree->currentSelectionId();
         m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
-        m_restoredSelectionId.clear();
     }
     if (newSettings.activeTheme != old.activeTheme && !m_themeManager->loadTheme(newSettings.activeTheme)) {
         utils::Logger::warning(kLogTag, QStringLiteral("Tema '%1' não pôde ser carregado (pedido da IA).").arg(newSettings.activeTheme));
@@ -248,6 +253,12 @@ void MainWindow::handleSettingsRequested()
     refreshDocSources();
     m_commandTree->setOutputMarksEnabled(!m_smartFocus);
     m_inlineActions = newSettings.inlineActions;
+    m_outputHideFinished = newSettings.outputHideFinished;
+    m_outputTabsPosition = newSettings.outputTabsPosition;
+    m_terminalDrawer->setTabsPosition(newSettings.outputTabsPosition);
+    m_treeTabsPosition = newSettings.treeTabsPosition;
+    m_commandTree->setTabsPosition(m_treeTabsPosition);
+    refreshOutputTabs();
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
     if (m_documentPanel) {
         m_documentPanel->setAutoLoadRemoteImages(newSettings.autoLoadRemoteImages);
@@ -275,9 +286,7 @@ void MainWindow::handleSettingsRequested()
     rebuildActionCommands();
     m_commandTree->setGlobalActions(m_globalActions);
     if (identificationChanged) {
-        m_restoredSelectionId = m_commandTree->currentSelectionId();
         m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
-        m_restoredSelectionId.clear();
     }
 
     if (newSettings.activeTheme != currentSettings.activeTheme) {
@@ -376,9 +385,12 @@ bool MainWindow::anyStoreProviderEnabled() const
 void MainWindow::refreshStoreAvailability()
 {
     m_storeAvailable = anyStoreProviderEnabled();
-    // Sem provedor o painel da Store deixa de existir.
-    if (m_dock) {
-        m_dock->revalidate();
+    // Sem provedor o item "Loja" some e a janela aberta se fecha.
+    if (m_topBar) {
+        m_topBar->setStoreVisible(m_storeAvailable);
+    }
+    if (m_storeWindow && !m_storeAvailable) {
+        m_storeWindow->close();
     }
     if (m_storeWindow) {
         m_storeWindow->setProviders(core::StoreLocalState(m_configManager.configDirPath()).loadProviders());
@@ -390,7 +402,19 @@ void MainWindow::showStore()
     if (!m_storeAvailable) {
         return;
     }
-    m_layoutController->focusView(layout::view_id::kStore);
+    if (!m_storeWindow) {
+        StoreWindow::Host host;
+        host.configDir = m_configManager.configDirPath();
+        host.install = [this](const core::StoreInstallRequest &request, QString &message) {
+            return installStorePackage(request, message);
+        };
+        host.uninstall = [this](const QString &folderId, QString &message) { return uninstallStorePackage(folderId, message); };
+        host.commands = [this]() { return m_commandsData; };
+        m_storeWindow = new StoreWindow(core::StoreLocalState(m_configManager.configDirPath()).loadProviders(), host, this);
+    }
+    m_storeWindow->show();
+    m_storeWindow->raise();
+    m_storeWindow->activateWindow();
 }
 
 void MainWindow::refreshAiAvailability()
@@ -416,6 +440,15 @@ void MainWindow::showAiChat()
         return;
     }
     m_layoutController->focusView(layout::view_id::kAiChat);
+}
+
+void MainWindow::showAiChatFromAnywhere()
+{
+    if (!m_aiConfigured) {
+        return;
+    }
+    showAndRaise("ai chat");
+    showAiChat();
 }
 
 void MainWindow::handleEnvironmentSelected(const QString &environmentId)

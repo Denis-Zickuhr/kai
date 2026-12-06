@@ -30,6 +30,9 @@ enum class PipelineStage {
     PostHooks
 };
 
+// Andamento de um hook, para a interface. Detached: cleanup disparado fora do pipeline (sem fim observável).
+enum class HookState { Pending, Running, Done, Failed, Detached, Skipped };
+
 // Resultado final de uma execução completa do pipeline.
 struct PipelineResult {
     bool success = false;
@@ -116,6 +119,8 @@ public:
                              int timeoutMs, std::function<void(const ScriptCaptureResult &)> done);
 
     // Runner do comando shell em execução (nullptr se nenhum ou se for HTTP); o Terminal Drawer usa para stdin.
+    // Encerra o hook em execução e segue a cadeia como se ele tivesse terminado. Sem efeito se não está rodando.
+    void skipHook(const QString &hookId);
     ProcessRunner *activeProcessRunner() const;
 
     // Runner de um comando ESPECÍFICO (nullptr se não houver): fonte para roteamento de stdin e Stop.
@@ -165,7 +170,7 @@ signals:
     // HTTP pulado por Execution Condition com conditionSkipBehavior == "success" (o de falha usa o fluxo de erro).
     void commandSkippedByCondition(const QString &commandId, const QString &reasonLabel);
     // Repassa HttpRunner::dynamicVarPersistRequested; o MainWindow grava em dynamic-vars.json.
-    void dynamicVarPersistRequested(const QString &scopeKey, const QString &name, const QString &value);
+    void dynamicVarPersistRequested(const QString &scopeKey, const QString &name, const QString &value, bool secret);
     // Uma sessão KIP nasceu para `commandId` (a UI conecta a view a ela).
     void kipSessionStarted(const QString &commandId, kai::engine::KipSession *session);
     // O programa KIP pediu uma notificação do SO (`notify`).
@@ -174,6 +179,11 @@ signals:
     // Respostas de prompts KIP aceitas, a persistir em Command::kipLastValues.
     void kipAnswersRemembered(const QString &commandId, const QJsonObject &remembered);
     void stageStarted(const QString &commandId, PipelineStage stage);
+    // Nova execução de `mainId`: esquecer os hooks da anterior.
+    void hooksReset(const QString &mainId);
+    // Só hooks que não foram marcados como ocultos.
+    void hookStateChanged(const QString &mainId, const QString &hookId, kai::engine::PipelineStage stage,
+                          kai::engine::HookState state, bool expand);
     void pipelineFinished(const PipelineResult &result);
 
     // Comando is_background=true iniciou: o pipeline não espera e considera sucesso. O receptor deve chamar
@@ -188,6 +198,7 @@ private:
     struct Chain {
         core::Command main;
         QSet<QString> ids;
+        quint64 generation = 0; // run() mais novo do mesmo comando invalida esta cadeia
     };
     using ChainPtr = std::shared_ptr<Chain>;
     void runQueue(QStringList queue, PipelineStage stage, std::function<void()> onAllSucceeded, ChainPtr chain = {});
@@ -201,6 +212,9 @@ private:
     // Avalia as condições do comando (conditionCombinator "and"/"or") via m_envManager->evaluateCondition(); lista
     // vazia sempre passa. Chamado no topo de runSingleCommand(), por onde passam principal e hooks.
     ConditionEvalResult evaluateConditions(const core::Command &command) const;
+    QSet<QString> m_runningHooks;
+    QSet<QString> m_skippedHooks; // pulados pelo usuário, aguardando o processo encerrar
+    void reportHook(const core::Command &main, const QString &hookId, PipelineStage stage, HookState state);
 
     // Captura de ambiente por hook: imprime todo o ambiente após um sentinela único, parseia KEY=VALUE e injeta cada
     // uma como variável dinâmica para o principal e hooks seguintes.
@@ -233,6 +247,10 @@ private:
     // Guarda de idempotência do cleanup, por comando: no Stop manual a UI e o abort() disparavam os mesmos hooks (cleanup
     // rodava duas vezes). Por comando porque os de background terminam fora do fluxo do pipeline.
     QSet<QString> m_cleanupFiredFor;
+    QHash<QString, quint64> m_runGeneration;
+    // Cleanup do fim de uma cadeia: nada se ela foi substituída por um run() novo do mesmo comando (o cleanup velho
+    // consumiria a guarda do novo e seria mostrado na lista dele); background fica para o término real do processo.
+    void finishChainCleanup(const Chain &chain, bool aborted = false);
     core::EnvironmentManager *m_envManager = nullptr;
     core::Command m_mainCommand;
     // Ids de todos os comandos desta cadeia (principal + seus hooks), montado no início de run(); abort() só encerra

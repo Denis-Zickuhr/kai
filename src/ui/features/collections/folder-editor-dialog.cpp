@@ -267,7 +267,7 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     // Aba "Hooks": comandos que rodam antes/depois/ao terminar de TODO comando desta pasta e das subpastas (ver
     // core/hook-resolve.h). Quem não quiser precisa dizer: a pasta filha (interruptor abaixo) ou o comando (aba Hooks dele).
     auto *hooksLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("command.tab.hooks")), QStringLiteral("link-2"));
+        utils::tr(QStringLiteral("command.tab.hooks")), QStringLiteral("hook"));
     const int hooksNavRow = tabsHost.nav->count() - 1;
     auto *hooksCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.hooks")), this);
     hooksCard->setAlwaysShowBody(true);
@@ -309,6 +309,8 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     }
     hooksBodyLayout->addWidget(m_hooksEditor);
     hooksCard->setBody(hooksBody);
+    hooksCard->setActionButtonText(utils::tr(QStringLiteral("hooks_editor.add")));
+    connect(hooksCard, &CollapsibleSectionCard::actionTriggered, m_hooksEditor, &HooksEditorWidget::handleAddRowClicked);
     hooksCard->setCount(m_hooksEditor->totalCount());
     auto bindHooksNavItemCount = [this, hooksCard, nav = tabsHost.nav, hooksNavRow]() {
         const int count = m_hooksEditor->totalCount();

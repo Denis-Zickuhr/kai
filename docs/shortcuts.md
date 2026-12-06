@@ -7,6 +7,7 @@ Everything below can be changed (or removed) in **Settings → Shortcuts**, whic
 |   |   |
 |---|---|
 | `Ctrl+Shift+B` | Show / hide Kai — **global**, works even when another app is focused |
+| *(unset)* | **AI chat, global**: brings Kai straight to the [AI chat](ai.md) from anywhere (Settings → Shortcuts → Global; also in the tray menu). Needs an AI provider |
 | `Ctrl+K` | [Command palette](organizing.md#command-palette): find and open anything |
 | *(unset)* | [AI assistant](ai.md) chat — assign one in Settings → Shortcuts |
 | `Ctrl+F` | Find item: go to a command, folder or note and open its actions (runs nothing) |

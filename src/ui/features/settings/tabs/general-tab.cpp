@@ -78,7 +78,29 @@ GeneralTab::GeneralTab(const core::SettingsData &currentSettings, QWidget *paren
     m_remoteImagesField = sf::addSwitch(grid, treeGroup, utils::tr(QStringLiteral("settings.remote_images.label")),
         currentSettings.autoLoadRemoteImages, utils::tr(QStringLiteral("settings.remote_images.hint")));
     m_remoteImagesField->setObjectName(QStringLiteral("remoteImagesField"));
+    m_treeTabsPosition = new QComboBox(treeGroup);
+    m_treeTabsPosition->setObjectName(QStringLiteral("treeTabsPositionField"));
+    for (const char *position : {"top", "bottom", "left", "right"}) {
+        const QString value = QString::fromLatin1(position);
+        m_treeTabsPosition->addItem(utils::tr(QStringLiteral("settings.output.tabs_position.") + value), value);
+    }
+    m_treeTabsPosition->setCurrentIndex(qMax(0, m_treeTabsPosition->findData(currentSettings.treeTabsPosition)));
+    sf::addField(grid, treeGroup, utils::tr(QStringLiteral("settings.tree.tabs_position")), m_treeTabsPosition);
     layout->addWidget(treeGroup);
+
+    auto *outputGroup = sf::makeGroup(this, utils::tr(QStringLiteral("settings.group.output")), &grid);
+    m_outputTabsPosition = new QComboBox(outputGroup);
+    m_outputTabsPosition->setObjectName(QStringLiteral("outputTabsPositionField"));
+    for (const char *position : {"top", "bottom", "left", "right"}) {
+        const QString value = QString::fromLatin1(position);
+        m_outputTabsPosition->addItem(utils::tr(QStringLiteral("settings.output.tabs_position.") + value), value);
+    }
+    m_outputTabsPosition->setCurrentIndex(qMax(0, m_outputTabsPosition->findData(currentSettings.outputTabsPosition)));
+    sf::addField(grid, outputGroup, utils::tr(QStringLiteral("settings.output.tabs_position")), m_outputTabsPosition);
+    m_outputHideFinished = sf::addSwitch(grid, outputGroup, utils::tr(QStringLiteral("settings.output.hide_finished")),
+        currentSettings.outputHideFinished);
+    m_outputHideFinished->setObjectName(QStringLiteral("outputHideFinishedField"));
+    layout->addWidget(outputGroup);
 
     auto *languagesGroup = sf::makeGroup(this, utils::tr(QStringLiteral("settings.group.languages")), &grid);
     languagesGroup->setToolTip(utils::tr(QStringLiteral("settings.languages.hint")));

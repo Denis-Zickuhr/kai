@@ -150,6 +150,8 @@ struct EnvExtractor {
     // Sobrevive a reiniciar o app. Persistido em dynamic-vars.json (ConfigManager), não em kai.yml:
     // é o VALOR capturado que persiste.
     bool persist = false;
+    // O valor capturado entra como variável dinâmica secreta (mascarada na tela).
+    bool secret = false;
 
     // Escopo de destino: "project" grava no escopo dinâmico atual (o projeto selecionado, se houver);
     // "global" força o escopo Global, para valores reaproveitáveis em qualquer projeto.
@@ -167,6 +169,8 @@ struct DeclaredEnvVar {
     QString name;
     // Mesma semântica de EnvExtractor::persist/scope.
     bool persist = false;
+    // O valor capturado entra como variável dinâmica secreta (mascarada na tela).
+    bool secret = false;
     QString scope = QStringLiteral("project"); // "project" | "global"
 
     QJsonObject toJson() const;
@@ -270,6 +274,10 @@ struct Hooks {
     // desmontar o que o comando subiu quando matar o processo não basta. Independentes entre si: um
     // cleanup que falha não impede os outros nem reinicia o pipeline.
     QStringList cleanup;
+    // Hooks que rodam sem aparecer no quadro de andamento da Saída (só a exibição; a execução é a mesma).
+    QStringList hidden;
+    // Hooks que abrem o quadro de andamento ao rodar (por padrão ele nasce recolhido).
+    QStringList expanded;
 
     bool isEmpty() const { return pre.isEmpty() && post.isEmpty() && cleanup.isEmpty(); }
 
@@ -378,6 +386,10 @@ struct Command {
     // Cada linha JSON (level/severity, message/msg, time/timestamp) vira um card colapsável; linha que
     // não é objeto JSON cai pro texto cru. Ver ui::LogLineView.
     bool formattedOutput = false;
+
+    // Interpreta `[KAI:run|link|copy Rótulo|valor]` na saída como botões de ação (ver core::TerminalActionScanner).
+    // Desligado por padrão: a saída de terceiros nunca vira botão sem o autor do comando pedir.
+    bool terminalActions = false;
 
     // KIP (specs/11-kip-protocol.md): roda como SESSÃO KIP (JSON Lines por stdout/stdin, renderizada com
     // componentes nativos). O Kai nunca reescreve a string do comando (quem escreve `--kip` é o autor).

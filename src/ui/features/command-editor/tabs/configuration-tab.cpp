@@ -78,6 +78,8 @@ void CommandEditorDialog::buildConfigurationTab()
         QStringLiteral("command_editor.interactive_terminal.tip"));
     m_formattedOutputField = makeFlag(QStringLiteral("command_editor.formatted_output"),
         QStringLiteral("command_editor.formatted_output.tip"));
+    m_terminalActionsField = makeFlag(QStringLiteral("command_editor.terminal_actions"),
+        QStringLiteral("command_editor.terminal_actions.tip"));
     m_ignoreExitCodeField = makeFlag(QStringLiteral("command_editor.ignore_exit_code"),
         QStringLiteral("command_editor.ignore_exit_code.tip"));
         
@@ -89,6 +91,7 @@ void CommandEditorDialog::buildConfigurationTab()
     executionGrid->addWidget(m_interactiveTerminalField, 0, 1);
     executionGrid->addWidget(m_formattedOutputField, 1, 0);
     executionGrid->addWidget(m_ignoreExitCodeField, 1, 1);
+    executionGrid->addWidget(m_terminalActionsField, 2, 0);
     
     makeSectionCard(shellLayout, QStringLiteral("command_editor.advanced_settings.section.execution"), executionBody);
 
@@ -195,7 +198,7 @@ void CommandEditorDialog::updateKipExclusions()
     const QString reason = utils::tr(QStringLiteral("command_editor.kip.excluded_tip"));
     const QString exportReason = utils::tr(QStringLiteral("command_editor.language.export_excluded_tip"));
     const QVector<QWidget *> excluded = {
-        m_backgroundField, m_interactiveTerminalField, m_formattedOutputField,
+        m_backgroundField, m_interactiveTerminalField, m_formattedOutputField, m_terminalActionsField,
         m_captureEnvField, m_openLastLinkField, m_autoRunField, m_autoRunDelayField,
         m_cronExpressionField, m_cronNotifyOnRunField,
     };

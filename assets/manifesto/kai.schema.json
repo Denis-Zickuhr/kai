@@ -129,6 +129,7 @@
         "open_last_link": { "type": "boolean", "default": false, "description": "Shell only." },
         "interactive_terminal": { "type": "boolean", "default": false, "description": "Shell only. Mutually distinct from formatted_output — pick one." },
         "formatted_output": { "type": "boolean", "default": false, "description": "Shell only. Mutually distinct from interactive_terminal — pick one." },
+        "terminal_actions": { "type": "boolean", "default": false, "description": "Shell only. Turns `[KAI:run Label|command]`, `[KAI:link Label|url-or-path]` and `[KAI:copy Label|text]` lines in the output into buttons in the Actions box over the Output (they run only on click). Actions emitted by this command's hooks show there too. See docs/terminal-actions.md." },
         "kip": { "type": "boolean", "default": false, "description": "Shell only. Runs the command as a KIP session (Kai Interface Protocol): the program speaks JSON Lines over stdout/stdin and Kai renders native screens. Kai never rewrites the command — add `--kip` yourself when the tool needs it. Mutually exclusive with interactive_terminal, formatted_output, compact_output, open_last_link, responders, capture_env, is_background, cron_expression and auto_run (those are ignored), and a KIP command cannot be used as a hook. See docs/kip.md." },
         "kip_window": { "type": "boolean", "default": false, "description": "Only with kip: true. Opens the KIP view in its own window instead of the docked output panel." },
         "kip_auto_close": { "type": "boolean", "default": false, "description": "Only with kip: true. When the KIP view is in its own window (kip_window, or kai -gw), closes that window by itself after the session finishes SUCCESSFULLY — for quick scripts started from the CLI. A failure or a cancel keeps the window open." },
@@ -173,6 +174,7 @@
       "properties": {
         "name": { "type": "string" },
         "persist": { "type": "boolean", "default": false },
+        "secret": { "type": "boolean", "default": false, "description": "Captured value is masked on screen." },
         "scope": { "type": "string", "enum": ["project", "global"], "default": "project" }
       },
       "additionalProperties": false
@@ -264,6 +266,7 @@
         "json_path": { "type": "string" },
         "env_var": { "type": "string" },
         "persist": { "type": "boolean", "default": false },
+        "secret": { "type": "boolean", "default": false, "description": "Captured value is masked on screen." },
         "scope": { "type": "string", "enum": ["project", "global"], "default": "project" }
       },
       "additionalProperties": false
@@ -398,7 +401,9 @@
       "properties": {
         "pre": { "type": "array", "items": { "type": "string" } },
         "post": { "type": "array", "items": { "type": "string" } },
-        "cleanup": { "type": "array", "items": { "type": "string" } }
+        "cleanup": { "type": "array", "items": { "type": "string" } },
+        "hidden": { "type": "array", "items": { "type": "string" }, "description": "Hooks that run without showing in the output's hook progress box." },
+        "expanded": { "type": "array", "items": { "type": "string" }, "description": "Hooks that open the progress box when they run (it starts collapsed otherwise)." }
       },
       "additionalProperties": false
     },

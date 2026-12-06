@@ -88,6 +88,9 @@ void TopUtilityBar::setupUi()
             this, &TopUtilityBar::importRequested);
     connect(addIconAction(fileMenu, QStringLiteral("folder-output"), utils::tr(QStringLiteral("menu.file.export_config"))), &QAction::triggered,
             this, &TopUtilityBar::exportRequested);
+    m_storeAction = addIconAction(fileMenu, QStringLiteral("shopping-cart"), utils::tr(QStringLiteral("menu.file.store")));
+    m_storeAction->setVisible(false);
+    connect(m_storeAction, &QAction::triggered, this, &TopUtilityBar::storeRequested);
     fileMenu->addSeparator();
     connect(addIconAction(fileMenu, QStringLiteral("history"), utils::tr(QStringLiteral("menu.file.run_history"))), &QAction::triggered,
             this, &TopUtilityBar::runHistoryRequested);
@@ -200,6 +203,11 @@ void TopUtilityBar::mouseDoubleClickEvent(QMouseEvent *event)
         emit maximizeRestoreRequested();
     }
     QWidget::mouseDoubleClickEvent(event);
+}
+
+void TopUtilityBar::setStoreVisible(bool visible)
+{
+    m_storeAction->setVisible(visible);
 }
 
 } // namespace kai::ui

@@ -6,6 +6,7 @@
 #include "ui/shared/lucide-icons.h"
 #include "ui/shared/search-line-edit.h"
 #include "ui/shared/dialog-utils.h"
+#include "core/config-manager.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
@@ -132,6 +133,12 @@ void DynamicVarsInspectorWidget::setupUi()
     connect(m_list, &VariableListView::deleteRequested, this, [this](int i) {
         if (i >= 0 && i < m_shown.size()) removeVarAt(m_shown.at(i));
     });
+    connect(m_list, &VariableListView::revealToggled, this, [this](int i) {
+        if (i < 0 || i >= m_shown.size()) return;
+        const QString key = m_shown.at(i).scopeKey + QLatin1Char('\n') + m_shown.at(i).varName;
+        if (!m_revealed.remove(key)) m_revealed.insert(key);
+        rebuildTable();
+    });
     layout->addWidget(m_list, 1);
 }
 
@@ -214,6 +221,7 @@ QVector<DynamicVarsInspectorWidget::RowInfo> DynamicVarsInspectorWidget::collect
             row.varName = varIt.key();
             row.value = varIt.value();
             row.persisted = persistedInScope.contains(varIt.key());
+            row.secret = m_envManager.isDynamicVarSecret(row.scopeKey, row.varName);
             rows << row;
         }
     }
@@ -235,7 +243,7 @@ void DynamicVarsInspectorWidget::rebuildTable()
             continue;
         }
         if (!filter.isEmpty() && !row.varName.contains(filter, Qt::CaseInsensitive)
-            && !row.value.contains(filter, Qt::CaseInsensitive)) {
+            && (row.secret || !row.value.contains(filter, Qt::CaseInsensitive))) {
             continue;
         }
         filtered << row;
@@ -248,6 +256,8 @@ void DynamicVarsInspectorWidget::rebuildTable()
         spec.key = row.varName;
         spec.value = row.value;
         spec.persisted = row.persisted;
+        spec.secret = row.secret;
+        spec.revealed = m_revealed.contains(row.scopeKey + QLatin1Char('\n') + row.varName);
         spec.pill = row.scopeLabel;
         spec.pillColor = colorForScope(row.scopeKey);
         specs.append(spec);
@@ -284,6 +294,13 @@ void DynamicVarsInspectorWidget::editRowViaForm(const RowInfo &row)
 
     auto *valueField = new QLineEdit(row.value, &dialog);
     form->addRow(utils::tr(QStringLiteral("dynamic_vars.field.value")), valueField);
+    auto *secretField = new QCheckBox(utils::tr(QStringLiteral("dynamic_vars.field.secret")), &dialog);
+    secretField->setChecked(row.secret);
+    valueField->setEchoMode(row.secret ? QLineEdit::Password : QLineEdit::Normal);
+    connect(secretField, &QCheckBox::toggled, valueField, [valueField](bool on) {
+        valueField->setEchoMode(on ? QLineEdit::Password : QLineEdit::Normal);
+    });
+    form->addRow(QString(), secretField);
 
     // Escopo informativo: é decidido pela cadeia de pastas do comando que capturou a variável (setDynamicVarScope).
     auto *scopeLabel = new QLabel(row.scopeLabel, &dialog);
@@ -324,6 +341,11 @@ void DynamicVarsInspectorWidget::editRowViaForm(const RowInfo &row)
     }
 
     m_envManager.setDynamicVarInScope(row.scopeKey, newName, newValue);
+    if (newName != row.varName) {
+        m_envManager.setDynamicVarSecret(row.scopeKey, row.varName, false);
+    }
+    m_envManager.setDynamicVarSecret(row.scopeKey, newName, secretField->isChecked());
+    core::ConfigManager().saveSecretDynamicVarKeys(m_envManager.secretDynamicVarKeys());
 
     if (newPersist) {
         persistSet(row.scopeKey, newName, newValue);

@@ -110,6 +110,8 @@ struct SettingsData {
     QString globalHotkey = QStringLiteral("Ctrl+Shift+B");
     // Atalho global OPCIONAL que abre só a paleta (Ctrl+K) de fora do Kai, sem trazer a janela. Vazio = desligado.
     QString paletteHotkey;
+    // Atalho global OPCIONAL que traz o Kai direto no chat de IA, de qualquer lugar. Vazio = desligado; sem provedor de IA não faz nada.
+    QString aiChatHotkey;
 
     // Iniciar visível: override da decisão de boot, independente do atalho global (cujo registro pode
     // falhar em WSL/WSLg ou por colisão, abrindo visível sem o usuário pedir). Default true; desligar
@@ -202,6 +204,13 @@ struct SettingsData {
     // árvore, logo depois do nome, conforme o estado dele. Desligado (padrão): só pelo grupo Execução e pelo menu.
     bool inlineActions = false;
 
+    // Saída: lado das guias ("top", "bottom", "left", "right") e ocultar sozinhas as guias concluídas sem foco.
+    QString outputTabsPosition = QStringLiteral("right");
+    bool outputHideFinished = false;
+    // Abas das pastas-raiz da árvore de comandos: "top", "bottom", "left" ou "right".
+    QString treeTabsPosition = QStringLiteral("top");
+    int outputTabsWidth = 150; // largura das guias nas laterais
+
     // Imagens http(s) dos documentos são baixadas sozinhas ao abrir o documento (padrão). Desligado: só pelo botão do leitor.
     bool autoLoadRemoteImages = true;
 
@@ -280,6 +289,9 @@ public:
     // scopeKey -> {var: valor}. Arquivo ausente/corrompido -> mapa vazio (nunca falha o boot).
     QMap<QString, QMap<QString, QString>> loadPersistedDynamicVars();
     bool savePersistedDynamicVars(const QMap<QString, QMap<QString, QString>> &data);
+    // Quais dinâmicas são secretas (EnvironmentManager::secretDynamicVarKeys), em arquivo à parte dos valores.
+    QStringList loadSecretDynamicVarKeys();
+    bool saveSecretDynamicVarKeys(const QStringList &keys);
 
     // ai.json: perfis de IA COM as chaves de API (modo 0600), fora do settings.json de propósito:
     // nenhuma exportação nem sincronização o lê.

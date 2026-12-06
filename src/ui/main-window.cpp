@@ -1,5 +1,7 @@
 
 
+#include "ui/features/output/hook-progress-overlay.h"
+#include "ui/features/output/actions-overlay.h"
 #include "ui/features/docs/document-panel.h"
 
 #include "ui/main-window.h"
@@ -77,6 +79,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_outputMaxLogSizeChars = qMax(1, initialSettings.outputMaxLogSizeKb) * 1024;
     m_globalActions = initialSettings.globalActions;
     m_smartFocus = initialSettings.smartFocus;
+    m_outputHideFinished = initialSettings.outputHideFinished;
     m_inlineActions = initialSettings.inlineActions;
 
     setupUi();
@@ -158,6 +161,32 @@ MainWindow::~MainWindow()
 
 void MainWindow::connectPipelineAuxSignals(engine::ExecutionPipeline *pipeline)
 {
+    HookProgressOverlay *hookOverlay = m_terminalDrawer->hookOverlay();
+    connect(pipeline, &engine::ExecutionPipeline::hooksReset, hookOverlay, &HookProgressOverlay::reset);
+    ActionsOverlay *actionsOverlay = m_terminalDrawer->actionsOverlay();
+    connect(pipeline, &engine::ExecutionPipeline::hooksReset, this, [this, actionsOverlay](const QString &mainId) {
+        actionsOverlay->reset(mainId);
+        m_actionScanners.remove(mainId);
+    });
+    connect(actionsOverlay, &ActionsOverlay::actionTriggered, this, &MainWindow::runTerminalAction);
+    connect(pipeline, &engine::ExecutionPipeline::hookStateChanged, this,
+            [this, hookOverlay](const QString &mainId, const QString &hookId, engine::PipelineStage stage,
+                                engine::HookState state, bool expand) {
+        const auto it = m_commandsById.constFind(hookId);
+        const bool known = it != m_commandsById.constEnd();
+        if (state == engine::HookState::Running) {
+            m_commandLogs[hookId].clear(); // "abrir" mostra a saída desta rodada
+            m_hookMainIds.insert(hookId, mainId);
+            m_actionScanners.remove(hookId);
+        } else if (state != engine::HookState::Pending) {
+            m_hookMainIds.remove(hookId);
+        }
+        hookOverlay->setHookState(mainId, hookId, known ? it->name : hookId, stage, state,
+                                  known && it->interactiveTerminal, expand);
+    });
+    connect(hookOverlay, &HookProgressOverlay::skipRequested, pipeline, &engine::ExecutionPipeline::skipHook);
+    connect(pipeline, &engine::ExecutionPipeline::pipelineFinished, hookOverlay,
+            [hookOverlay](const engine::PipelineResult &result) { hookOverlay->finishRun(result.mainCommandId); });
     connect(pipeline, &engine::ExecutionPipeline::httpRequestStarted, this,
             [this](const QString &commandId, int timeoutSec) {
         const HttpWait wait{QDateTime::currentDateTime(), timeoutSec};
@@ -197,7 +226,11 @@ void MainWindow::connectPipelineAuxSignals(engine::ExecutionPipeline *pipeline)
     });
     // EnvExtractor::persist: write-through em dynamic-vars.json (arquivo pequeno, evento raro).
     connect(pipeline, &engine::ExecutionPipeline::dynamicVarPersistRequested, this,
-            [this](const QString &scopeKey, const QString &name, const QString &value) {
+            [this](const QString &scopeKey, const QString &name, const QString &value, bool secret) {
+        if (secret) { // a ação de pasta roda com uma cópia do ambiente: a marca precisa chegar ao principal
+            m_envManager.setDynamicVarSecret(scopeKey, name, true);
+            m_configManager.saveSecretDynamicVarKeys(m_envManager.secretDynamicVarKeys());
+        }
         QMap<QString, QMap<QString, QString>> all = m_configManager.loadPersistedDynamicVars();
         all[scopeKey][name] = value;
         if (!m_configManager.savePersistedDynamicVars(all)) {
@@ -243,6 +276,8 @@ void MainWindow::setupUi()
         QToolTip::showText(QCursor::pos(), utils::tr(QStringLiteral("http.cookies.cleared")));
     });
     connect(m_topBar, &TopUtilityBar::settingsRequested, this, &MainWindow::handleSettingsRequested);
+    connect(m_topBar, &TopUtilityBar::storeRequested, this, &MainWindow::showStore);
+    m_topBar->setStoreVisible(anyStoreProviderEnabled());
     connect(m_topBar, &TopUtilityBar::runHistoryRequested, this, &MainWindow::handleRunHistoryRequested);
     connect(m_topBar, &TopUtilityBar::helpRequested, this, &MainWindow::handleHelpRequested);
     connect(m_topBar, &TopUtilityBar::checkUpdatesRequested, this, [this]() { showUpdateDialog(); });
@@ -389,7 +424,7 @@ void MainWindow::setupUi()
     connect(m_commandTree, &CommandTreeWidget::selectionChanged, this,
         [this](const QString &itemId, bool isFolder) {
             if (isNoteId(itemId)) {
-                if (itemId == m_restoredSelectionId) {
+                if (m_commandTree->isRefreshing()) {
                     handleCommandSelectionChanged(itemId, true); // só as barras: a nota não vem para a frente
                 } else {
                     handleNoteSelected(itemId);
@@ -472,6 +507,17 @@ void MainWindow::setupUi()
     });
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabActivated, this, &MainWindow::activateOutputTab);
     m_terminalDrawer->outputTabs()->setQuickRunVisible(true);
+    const core::SettingsData outputSettings = m_configManager.loadSettings();
+    m_outputTabsPosition = outputSettings.outputTabsPosition;
+    m_terminalDrawer->setTabsPosition(m_outputTabsPosition);
+    m_treeTabsPosition = outputSettings.treeTabsPosition;
+    m_commandTree->setTabsPosition(m_treeTabsPosition);
+    m_terminalDrawer->outputTabs()->setSideWidth(outputSettings.outputTabsWidth);
+    connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::sideWidthChanged, this, [this](int width) {
+        core::SettingsData settings = m_configManager.loadSettings();
+        settings.outputTabsWidth = width;
+        m_configManager.saveSettings(settings);
+    });
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::quickRunRequested, this, &MainWindow::showQuickRun);
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabCloseRequested, this, &MainWindow::closeOutputTab);
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabMoved, this, [this](const QString &id, int newIndex) {
@@ -536,6 +582,7 @@ void MainWindow::setupUi()
         m_terminalDrawer->setViewOptions(o);
     }
     connectPipelineAuxSignals(m_pipeline);
+    connect(m_terminalDrawer->hookOverlay(), &HookProgressOverlay::openRequested, this, &MainWindow::activateOutputTab);
     connect(m_terminalDrawer, &TerminalDrawer::closeRequested, this, &MainWindow::handleTerminalCloseRequested);
     // O colapso da Saída (só a tela de boas-vindas e o modo foco o usam) não é lembrado entre sessões.
     connect(m_terminalDrawer, &TerminalDrawer::expandedChanged, this,

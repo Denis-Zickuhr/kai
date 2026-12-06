@@ -15,6 +15,7 @@ public:
     struct State {
         int runningCount = 0;
         bool screenshotEnabled = false;
+        bool aiChatEnabled = false; // só com provedor de IA configurado
         QStringList recentCaptures; // caminhos, a mais nova primeiro
         QString updateVersion; // versão nova conhecida pela busca automática; vazio = sem item
         bool notificationsEnabled = false;
@@ -43,6 +44,7 @@ signals:
     void screenshotOpenRequested(const QString &path);
     void updateRequested();
     void quickRunRequested();
+    void aiChatRequested();
     void stopAllRequested();
     void recentCommandChosen(const QString &commandId);
     void notificationsHistoryRequested();

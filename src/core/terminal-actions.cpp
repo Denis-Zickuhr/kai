@@ -1,0 +1,123 @@
+#include "core/terminal-actions.h"
+
+namespace kai::core {
+namespace {
+
+constexpr int kMaxMarkerLength = 4096;
+const QString kPrefix = QStringLiteral("[KAI:");
+
+// Posição do `]` que fecha o `[` em `open`, contando colchetes aninhados (`[ -f x ]` dentro de um run); -1 se a
+// linha acaba antes.
+int matchingBracket(const QString &text, int open)
+{
+    int depth = 0;
+    for (int i = open; i < text.size(); ++i) {
+        const QChar c = text.at(i);
+        if (c == QLatin1Char('\n')) {
+            return -1;
+        }
+        if (c == QLatin1Char('[')) {
+            ++depth;
+        } else if (c == QLatin1Char(']') && --depth == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+} // namespace
+
+bool TerminalActionScanner::parseMarker(const QString &inner, TerminalAction &out)
+{
+    const QString body = inner.trimmed();
+    const int space = body.indexOf(QLatin1Char(' '));
+    if (space <= 0) {
+        return false;
+    }
+    const QString verb = body.left(space).toLower();
+    const int bar = body.indexOf(QLatin1Char('|'), space);
+    if (bar < 0) {
+        return false;
+    }
+    TerminalAction action;
+    if (verb == QLatin1String("run")) {
+        action.kind = TerminalAction::Kind::Run;
+    } else if (verb == QLatin1String("link")) {
+        action.kind = TerminalAction::Kind::Link;
+    } else if (verb == QLatin1String("copy")) {
+        action.kind = TerminalAction::Kind::Copy;
+    } else {
+        return false;
+    }
+    action.label = body.mid(space + 1, bar - space - 1).trimmed();
+    action.payload = body.mid(bar + 1).trimmed();
+    if (action.label.isEmpty() || action.payload.isEmpty()) {
+        return false;
+    }
+    out = action;
+    return true;
+}
+
+QString TerminalActionScanner::feed(const QString &chunk, QVector<TerminalAction> &found)
+{
+    const QString text = m_pending + chunk;
+    m_pending.clear();
+    QString shown;
+    int from = 0;
+    while (from < text.size()) {
+        const int start = text.indexOf(kPrefix, from);
+        if (start < 0) {
+            // Final do pedaço pode ser o começo de um prefixo ("[KA"): retém para a próxima.
+            int keep = 0;
+            for (int n = qMin(kPrefix.size() - 1, text.size() - from); n > 0; --n) {
+                if (kPrefix.startsWith(text.mid(text.size() - n))) {
+                    keep = n;
+                    break;
+                }
+            }
+            shown += text.mid(from, text.size() - from - keep);
+            m_pending = text.right(keep);
+            return shown;
+        }
+        shown += text.mid(from, start - from);
+        const int end = matchingBracket(text, start);
+        if (end < 0) {
+            const int newline = text.indexOf(QLatin1Char('\n'), start);
+            if (newline < 0 && text.size() - start < kMaxMarkerLength) {
+                m_pending = text.mid(start); // marcador cortado: espera o resto da linha
+                return shown;
+            }
+            // Passou da linha (ou do limite) sem fechar: é texto comum.
+            const int stop = newline < 0 ? text.size() : newline;
+            shown += text.mid(start, stop - start);
+            from = stop;
+            continue;
+        }
+        TerminalAction action;
+        if (parseMarker(text.mid(start + kPrefix.size(), end - start - kPrefix.size()), action)) {
+            found.append(action);
+            // Linha que só tinha o marcador some inteira, sem deixar linha em branco.
+            from = end + 1;
+            const bool lineStart = shown.isEmpty() || shown.endsWith(QLatin1Char('\n'));
+            if (lineStart && from < text.size() && text.at(from) == QLatin1Char('\n')) {
+                ++from;
+            } else if (lineStart && from + 1 < text.size() && text.at(from) == QLatin1Char('\r')
+                       && text.at(from + 1) == QLatin1Char('\n')) {
+                from += 2;
+            }
+        } else {
+            shown += text.mid(start, end + 1 - start);
+            from = end + 1;
+        }
+    }
+    return shown;
+}
+
+QString TerminalActionScanner::flush()
+{
+    const QString rest = m_pending;
+    m_pending.clear();
+    return rest;
+}
+
+} // namespace kai::core

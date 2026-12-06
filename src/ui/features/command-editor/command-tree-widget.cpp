@@ -11,6 +11,7 @@
 
 #include "ui/shared/draggable-tree-widget.h"
 #include "ui/shared/overflow-indicator.h"
+#include "ui/shared/flat-tab-bar.h"
 #include "ui/shared/tab-bar-style.h"
 #include "ui/shared/tab-strip-background.h"
 
@@ -34,8 +35,32 @@ void CommandTreeWidget::setTabBarHeight(int height)
     m_tabBarHeight = height;
     forFollowers([height](CommandTreeWidget *f) { f->setTabBarHeight(height); });
     if (m_tabWidget) {
-        m_tabWidget->tabBar()->setStyleSheet(flatTabBarQss(height));
+        m_tabWidget->tabBar()->setStyleSheet(flatTabBarQss(height, m_tabWidget->tabPosition()));
     }
+}
+
+void CommandTreeWidget::setTabsPosition(const QString &position)
+{
+    forFollowers([&position](CommandTreeWidget *f) { f->setTabsPosition(position); });
+    if (!m_tabWidget) {
+        return;
+    }
+    QTabWidget::TabPosition pos = QTabWidget::North;
+    if (position == QLatin1String("bottom")) {
+        pos = QTabWidget::South;
+    } else if (position == QLatin1String("left")) {
+        pos = QTabWidget::West;
+    } else if (position == QLatin1String("right")) {
+        pos = QTabWidget::East;
+    }
+    m_tabsPosition = position;
+    m_tabWidget->setTabPosition(pos);
+    m_tabWidget->tabBar()->setStyleSheet(flatTabBarQss(m_tabBarHeight > 0 ? m_tabBarHeight : standardTabBarHeight(), pos));
+    // A faixa de overflow é só da barra horizontal no topo; nas outras posições as abas rolam pelos botões.
+    if (m_tabOverflow) {
+        m_tabOverflow->setSuppressed(pos != QTabWidget::North);
+    }
+    updateRunningOnlyHint();
 }
 
 void CommandTreeWidget::setupUi()
@@ -43,7 +68,7 @@ void CommandTreeWidget::setupUi()
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    m_tabWidget = new QTabWidget(this);
+    m_tabWidget = new FlatTabWidget(this);
     // Abas rolam lateralmente quando há muitas; nomes longos ganham reticências.
     m_tabWidget->setUsesScrollButtons(true);
     m_tabWidget->setElideMode(Qt::ElideRight);
@@ -56,6 +81,7 @@ void CommandTreeWidget::setupUi()
                                               OverflowIndicator::scrollToForTabBar(rootTabBar));
     tabOverflow->setAnchor(rootTabBar);
     tabOverflow->setBottomInset(1); // 1px de respiro abaixo da barra
+    m_tabOverflow = tabOverflow;
 
     setTabBarHeight(standardTabBarHeight());
 
@@ -163,6 +189,7 @@ void CommandTreeWidget::addFollower(CommandTreeWidget *follower)
     if (m_tabBarHeight > 0) {
         follower->setTabBarHeight(m_tabBarHeight);
     }
+    follower->setTabsPosition(m_tabsPosition);
     follower->setTreeConnectorStyle(m_treeConnectorStyle, m_treeConnectorLineColor);
     follower->setExplorerLook(m_explorerLook);
     follower->setGlobalActions(m_globalActions);
@@ -345,6 +372,7 @@ void CommandTreeWidget::rebuildTabs()
         explicit RebuildGuard(bool &f) : flag(f) { flag = true; }
         ~RebuildGuard() { flag = false; }
     } rebuildGuard(m_rebuilding);
+    m_refreshing = !m_treesByRootId.isEmpty();
     QString activeRootId;
     if (m_tabWidget->currentIndex() >= 0) {
         activeRootId = m_tabWidget->tabBar()->tabData(m_tabWidget->currentIndex()).toString();

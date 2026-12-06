@@ -43,6 +43,9 @@ constexpr int kVerticalInset = 3; // folga acima/abaixo da guia dentro da barra
 constexpr int kOverflowWidth = 24;
 constexpr int kToggleWidth = 26;   // largura do botão "+" no começo
 constexpr int kFade = 14;          // faixa em que a guia cortada pela borda esmaece
+constexpr int kMinSideWidth = 110;
+constexpr int kMaxSideWidth = 480;
+constexpr int kResizeHandle = 5;   // faixa de arraste da largura, na borda voltada para a saída
 } // namespace
 
 OutputTabsBar::OutputTabsBar(QWidget *parent)
@@ -50,8 +53,7 @@ OutputTabsBar::OutputTabsBar(QWidget *parent)
 {
     setObjectName(QStringLiteral("outputTabsBar"));
     setMouseTracking(true);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    setFixedHeight(m_barHeight);
+    applySizeConstraints();
 
     m_timer = new QTimer(this);
     m_timer->setInterval(1000);
@@ -207,8 +209,69 @@ void OutputTabsBar::updateTimer()
 void OutputTabsBar::setBarHeight(int height)
 {
     m_barHeight = std::max(20, height);
-    setFixedHeight(m_barHeight);
+    applySizeConstraints();
     update();
+}
+
+void OutputTabsBar::setEdge(Edge edge)
+{
+    if (m_edge == edge) {
+        return;
+    }
+    m_edge = edge;
+    m_scroll = 0;
+    applySizeConstraints();
+    ensureCurrentVisible();
+    update();
+}
+
+void OutputTabsBar::applySizeConstraints()
+{
+    setMinimumSize(0, 0);
+    setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    if (isVertical()) {
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Ignored);
+        setFixedWidth(m_sideWidth);
+    } else {
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setFixedHeight(m_barHeight);
+    }
+}
+
+int OutputTabsBar::rowHeight() const
+{
+    return std::max(10, m_barHeight - 1 - 2 * kVerticalInset);
+}
+
+void OutputTabsBar::setSideWidth(int width)
+{
+    m_sideWidth = std::clamp(width, kMinSideWidth, kMaxSideWidth);
+    if (isVertical()) {
+        setFixedWidth(m_sideWidth);
+        update();
+    }
+}
+
+bool OutputTabsBar::onResizeHandle(const QPoint &pos) const
+{
+    if (!isVertical()) {
+        return false;
+    }
+    return m_edge == Edge::Left ? pos.x() >= width() - kResizeHandle : pos.x() < kResizeHandle;
+}
+
+// Largura do nome numa guia: na lateral é o que sobra da linha; na horizontal, o texto até o teto.
+int OutputTabsBar::textWidth(const OutputTabInfo &tab, const QRect &rect, const QString &elapsed) const
+{
+    const QFontMetrics metrics(font());
+    if (!isVertical()) {
+        return metrics.horizontalAdvance(metrics.elidedText(tab.title, Qt::ElideRight, kMaxTextWidth));
+    }
+    int room = rect.width() - kPadX - kDot - 2 * kInnerGap - kClose - kPadX / 2;
+    if (!elapsed.isEmpty()) {
+        room -= kInnerGap + metrics.horizontalAdvance(elapsed);
+    }
+    return std::max(0, room);
 }
 
 void OutputTabsBar::refreshStyle()
@@ -232,32 +295,38 @@ OutputTabsBar::Layout OutputTabsBar::computeLayout() const
 {
     Layout layout;
     const QFontMetrics metrics(font());
-    const int tabHeight = std::max(10, height() - 1 - 2 * kVerticalInset);
-    int x = kMargin + leadingWidth() - m_scroll;
+    const bool vertical = isVertical();
+    const int tabHeight = vertical ? rowHeight() : std::max(10, height() - 1 - 2 * kVerticalInset);
+    int at = (vertical ? kVerticalInset : kMargin) + leadingLength() - m_scroll;
     for (const OutputTabInfo &tab : m_tabs) {
-        const QString text = metrics.elidedText(tab.title, Qt::ElideRight, kMaxTextWidth);
         const QString elapsed = elapsedText(tab);
-        int width = kPadX + kDot + kInnerGap + metrics.horizontalAdvance(text);
-        if (!elapsed.isEmpty()) {
-            int &widest = m_elapsedWidth[tab.id];
-            widest = std::max(widest, metrics.horizontalAdvance(elapsed));
-            width += kInnerGap + widest;
+        QRect rect;
+        if (vertical) {
+            rect = QRect(kVerticalInset, at, width() - 1 - 2 * kVerticalInset, tabHeight);
+        } else {
+            const QString text = metrics.elidedText(tab.title, Qt::ElideRight, kMaxTextWidth);
+            int length = kPadX + kDot + kInnerGap + metrics.horizontalAdvance(text);
+            if (!elapsed.isEmpty()) {
+                int &widest = m_elapsedWidth[tab.id];
+                widest = std::max(widest, metrics.horizontalAdvance(elapsed));
+                length += kInnerGap + widest;
+            }
+            length += kInnerGap + kClose + kPadX / 2;
+            rect = QRect(at, kVerticalInset, length, tabHeight);
         }
-        width += kInnerGap + kClose + kPadX / 2;
-        const QRect rect(x, kVerticalInset, width, tabHeight);
         layout.tabs.append(rect);
         layout.closes.append(QRect(rect.right() - kPadX / 2 - kClose + 1, rect.top() + (tabHeight - kClose) / 2, kClose, kClose));
-        x += width + kTabGap;
+        at += (vertical ? rect.height() : rect.width()) + kTabGap;
     }
-    layout.contentWidth = x + m_scroll + kMargin - kTabGap;
-    layout.viewportWidth = usableWidth() - (layout.contentWidth > usableWidth() ? kOverflowWidth : 0);
+    layout.contentLength = at + m_scroll + (vertical ? kVerticalInset : kMargin) - kTabGap;
+    layout.viewportLength = usableLength() - (layout.contentLength > usableLength() ? kOverflowWidth : 0);
     return layout;
 }
 
 void OutputTabsBar::clampScroll()
 {
     const Layout layout = computeLayout();
-    const int maxScroll = std::max(0, layout.contentWidth - layout.viewportWidth);
+    const int maxScroll = std::max(0, layout.contentLength - layout.viewportLength);
     m_scroll = std::clamp(m_scroll, 0, maxScroll);
 }
 
@@ -269,30 +338,32 @@ void OutputTabsBar::ensureCurrentVisible()
     }
     const Layout layout = computeLayout();
     const QRect rect = layout.tabs.at(index);
+    const int start = along(rect.topLeft());
+    const int end = along(rect.bottomRight());
     // Dentro da faixa em que as guias esmaecem, para a atual (e o "×" dela) aparecer inteira.
-    const int firstX = leadingWidth() + kFade;
-    const int lastX = layout.viewportWidth - kFade;
-    if (rect.left() < firstX) {
-        m_scroll -= firstX - rect.left();
-    } else if (rect.right() > lastX) {
-        // Uma guia mais larga que a faixa mostra o começo dela (o nome), não o fim.
-        m_scroll += std::min(rect.right() - lastX, rect.left() - firstX);
+    const int first = leadingLength() + kFade;
+    const int last = layout.viewportLength - kFade;
+    if (start < first) {
+        m_scroll -= first - start;
+    } else if (end > last) {
+        // Uma guia maior que a faixa mostra o começo dela (o nome), não o fim.
+        m_scroll += std::min(end - last, start - first);
     }
     clampScroll();
 }
 
-int OutputTabsBar::leadingWidth() const
+int OutputTabsBar::leadingLength() const
 {
     if (!m_quickRunVisible) {
         return 0;
     }
-    // O "+" (execução rápida), a partir de kMargin/2.
-    return kMargin / 2 + (kToggleWidth - kMargin / 2);
+    // O "+" (execução rápida), no começo da barra.
+    return isVertical() ? rowHeight() + kVerticalInset : kToggleWidth;
 }
 
-int OutputTabsBar::usableWidth() const
+int OutputTabsBar::usableLength() const
 {
-    return width();
+    return isVertical() ? height() : width();
 }
 
 void OutputTabsBar::setQuickRunVisible(bool visible)
@@ -310,12 +381,15 @@ QRect OutputTabsBar::quickRunRect() const
     if (!m_quickRunVisible) {
         return QRect();
     }
+    if (isVertical()) {
+        return QRect(kResizeHandle, kVerticalInset, kToggleWidth - kMargin / 2, rowHeight());
+    }
     return QRect(kMargin / 2, kVerticalInset, kToggleWidth - kMargin / 2, std::max(10, height() - 1 - 2 * kVerticalInset));
 }
 
 bool OutputTabsBar::isOverflowing() const
 {
-    return computeLayout().contentWidth > usableWidth();
+    return computeLayout().contentLength > usableLength();
 }
 
 QRect OutputTabsBar::overflowRect() const
@@ -323,7 +397,10 @@ QRect OutputTabsBar::overflowRect() const
     if (!isOverflowing()) {
         return QRect();
     }
-    return QRect(usableWidth() - kOverflowWidth, kVerticalInset, kOverflowWidth - kMargin / 2, std::max(10, height() - 1 - 2 * kVerticalInset));
+    if (isVertical()) {
+        return QRect(kVerticalInset, usableLength() - kOverflowWidth, width() - 1 - 2 * kVerticalInset, kOverflowWidth - kMargin / 2);
+    }
+    return QRect(usableLength() - kOverflowWidth, kVerticalInset, kOverflowWidth - kMargin / 2, std::max(10, height() - 1 - 2 * kVerticalInset));
 }
 
 void OutputTabsBar::resizeEvent(QResizeEvent *)
@@ -338,7 +415,7 @@ int OutputTabsBar::indexAt(const QPoint &pos) const
 {
     const Layout layout = computeLayout();
     for (int i = 0; i < layout.tabs.size(); ++i) {
-        if (layout.tabs.at(i).contains(pos) && pos.x() >= leadingWidth() && pos.x() < layout.viewportWidth) {
+        if (layout.tabs.at(i).contains(pos) && along(pos) >= leadingLength() && along(pos) < layout.viewportLength) {
             return i;
         }
     }
@@ -373,14 +450,14 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
     const QColor muted(tk::mutedFg());
     const int radius = tk::radiusSm();
 
-    if (m_tabs.isEmpty()) {
+    const bool vertical = isVertical();
+    if (m_tabs.isEmpty() && !vertical) { // nas laterais a coluna vazia fica limpa
         QColor hint = muted;
         hint.setAlpha(170);
         painter.setPen(hint);
-        painter.drawText(QRect(kMargin + kPadX + leadingWidth(), 0, usableWidth() - 2 * kMargin - kPadX - leadingWidth(), height() - 1),
-                         Qt::AlignVCenter | Qt::AlignLeft,
-                         metrics.elidedText(utils::tr(QStringLiteral("output_tabs.empty")), Qt::ElideRight,
-                                            std::max(0, usableWidth() - 2 * kMargin - kPadX - leadingWidth())));
+        const int room = std::max(0, width() - 2 * kMargin - kPadX - leadingLength());
+        painter.drawText(QRect(kMargin + kPadX + leadingLength(), 0, room, height() - 1), Qt::AlignVCenter | Qt::AlignLeft,
+                         metrics.elidedText(utils::tr(QStringLiteral("output_tabs.empty")), Qt::ElideRight, room));
     }
 
     const QRect quickRun = quickRunRect();
@@ -398,11 +475,13 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
 
     // As guias rolam entre os botões das pontas. Onde ainda há guia escondida a faixa esmaece, em vez de a guia cortada
     // ficar colada no ícone; sem nada escondido, só se recorta.
-    const QRect strip(leadingWidth(), 0, std::max(0, layout.viewportWidth - leadingWidth()), height());
-    const bool fadeLeft = m_scroll > 0;
-    const bool fadeRight = m_scroll < std::max(0, layout.contentWidth - layout.viewportWidth);
-    if (strip.width() > 0) {
-        if (!fadeLeft && !fadeRight) {
+    const int stripLength = std::max(0, layout.viewportLength - leadingLength());
+    const QRect strip = vertical ? QRect(0, leadingLength(), width(), stripLength)
+                                 : QRect(leadingLength(), 0, stripLength, height());
+    const bool fadeStart = m_scroll > 0;
+    const bool fadeEnd = m_scroll < std::max(0, layout.contentLength - layout.viewportLength);
+    if (stripLength > 0 && !strip.isEmpty()) {
+        if (!fadeStart && !fadeEnd) {
             painter.save();
             painter.setClipRect(strip);
             paintTabs(painter, layout);
@@ -415,16 +494,17 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
             {
                 QPainter inner(&image);
                 inner.setRenderHint(QPainter::Antialiasing, true);
-                inner.translate(-strip.left(), 0);
+                inner.setFont(font());
+                inner.translate(-strip.left(), -strip.top());
                 paintTabs(inner, layout);
                 inner.resetTransform();
                 inner.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-                const qreal edge = std::min<qreal>(kFade, strip.width() / 2.0) / strip.width();
-                QLinearGradient mask(0, 0, strip.width(), 0);
-                mask.setColorAt(0, fadeLeft ? QColor(0, 0, 0, 0) : QColor(0, 0, 0, 255));
+                const qreal edge = std::min<qreal>(kFade, stripLength / 2.0) / stripLength;
+                QLinearGradient mask(0, 0, vertical ? 0 : stripLength, vertical ? stripLength : 0);
+                mask.setColorAt(0, fadeStart ? QColor(0, 0, 0, 0) : QColor(0, 0, 0, 255));
                 mask.setColorAt(edge, QColor(0, 0, 0, 255));
                 mask.setColorAt(1 - edge, QColor(0, 0, 0, 255));
-                mask.setColorAt(1, fadeRight ? QColor(0, 0, 0, 0) : QColor(0, 0, 0, 255));
+                mask.setColorAt(1, fadeEnd ? QColor(0, 0, 0, 0) : QColor(0, 0, 0, 255));
                 inner.fillRect(QRect(QPoint(0, 0), strip.size()), mask);
             }
             painter.drawImage(strip.topLeft(), image);
@@ -445,10 +525,13 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
         LucideIcons::icon(QStringLiteral("chevron-down"), m_hoverOverflow ? fg : muted, kIconSide).paint(&painter, iconRect);
     }
 
-    // Linha separadora embaixo, como a do container de ações.
-    painter.setRenderHint(QPainter::Antialiasing, false);
-    painter.setPen(QColor(tk::borderColor()));
-    painter.drawLine(0, height() - 1, width(), height() - 1);
+    // Linha separadora do lado da saída, como a do container de ações. Nas laterais não há: o painel já tem moldura.
+    if (!vertical) {
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        painter.setPen(QColor(tk::borderColor()));
+        const int y = m_edge == Edge::Top ? height() - 1 : 0;
+        painter.drawLine(0, y, width(), y);
+    }
 }
 
 // As guias, em coordenadas do widget (o chamador recorta/esmaece). A arrastada é pintada por último e acompanha o mouse.
@@ -473,11 +556,12 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
         QRect rect = layout.tabs.at(i);
         QRect closeArea = layout.closes.at(i);
         if (dragging && i == m_pressed) {
-            const int dx = m_dragX - rect.left();
-            rect.translate(dx, 0);
-            closeArea.translate(dx, 0);
+            const int delta = m_dragX - along(rect.topLeft());
+            const QPoint offset = isVertical() ? QPoint(0, delta) : QPoint(delta, 0);
+            rect.translate(offset);
+            closeArea.translate(offset);
         }
-        if (rect.right() < 0 || rect.left() > layout.viewportWidth) {
+        if (along(rect.bottomRight()) < 0 || along(rect.topLeft()) > layout.viewportLength) {
             continue;
         }
         const bool current = tab.id == m_current;
@@ -494,7 +578,13 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
         }
         if (current) {
             painter.setPen(QPen(QColor(tk::accent()), 2, Qt::SolidLine, Qt::RoundCap));
-            painter.drawLine(rect.left() + radius, rect.bottom(), rect.right() - radius, rect.bottom());
+            // O traço de foco fica na borda voltada para a saída.
+            switch (m_edge) {
+            case Edge::Top: painter.drawLine(rect.left() + radius, rect.bottom(), rect.right() - radius, rect.bottom()); break;
+            case Edge::Bottom: painter.drawLine(rect.left() + radius, rect.top(), rect.right() - radius, rect.top()); break;
+            case Edge::Left: painter.drawLine(rect.right(), rect.top() + radius, rect.right(), rect.bottom() - radius); break;
+            case Edge::Right: painter.drawLine(rect.left(), rect.top() + radius, rect.left(), rect.bottom() - radius); break;
+            }
         }
 
         int x = rect.left() + kPadX;
@@ -504,13 +594,13 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
         painter.drawEllipse(QRectF(x, centerY - kDot / 2.0, kDot, kDot));
         x += kDot + kInnerGap;
 
-        const QString text = metrics.elidedText(tab.title, Qt::ElideRight, kMaxTextWidth);
+        const QString elapsed = elapsedText(tab);
+        const QString text = metrics.elidedText(tab.title, Qt::ElideRight, textWidth(tab, rect, elapsed));
         painter.setPen(current || hovered ? fg : muted);
         painter.drawText(QRect(x, rect.top(), metrics.horizontalAdvance(text) + 2, rect.height()),
                          Qt::AlignVCenter | Qt::AlignLeft, text);
         x += metrics.horizontalAdvance(text);
 
-        const QString elapsed = elapsedText(tab);
         if (!elapsed.isEmpty()) {
             x += kInnerGap;
             QColor dim = muted;
@@ -541,6 +631,12 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
 
 void OutputTabsBar::mousePressEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::LeftButton && onResizeHandle(event->position().toPoint())) {
+        m_resizing = true;
+        m_resizeStartX = int(event->globalPosition().x());
+        m_resizeStartWidth = m_sideWidth;
+        return;
+    }
     m_pressedQuickRun = quickRunRect().contains(event->position().toPoint());
     m_pressedOverflow = overflowRect().contains(event->position().toPoint());
     m_pressed = indexAt(event->position().toPoint());
@@ -550,7 +646,7 @@ void OutputTabsBar::mousePressEvent(QMouseEvent *event)
         const Layout layout = computeLayout();
         m_pressedClose = layout.closes.at(m_pressed).contains(event->position().toPoint());
         m_pressPos = event->position().toPoint();
-        m_dragGrab = m_pressPos.x() - layout.tabs.at(m_pressed).left();
+        m_dragGrab = along(m_pressPos) - along(layout.tabs.at(m_pressed).topLeft());
         m_dragOrigin = m_pressed;
     }
     if (m_pressed < 0 && !m_pressedOverflow && !m_pressedQuickRun) {
@@ -560,6 +656,11 @@ void OutputTabsBar::mousePressEvent(QMouseEvent *event)
 
 void OutputTabsBar::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_resizing) {
+        m_resizing = false;
+        emit sideWidthChanged(m_sideWidth);
+        return;
+    }
     if (m_dragActive) {
         // Soltou depois de arrastar: a ordem final vale (não é um clique na guia).
         m_dragActive = false;
@@ -614,21 +715,21 @@ void OutputTabsBar::updateDrag(const QPoint &pos)
 {
     const Layout first = computeLayout();
     // Perto das bordas, rola a faixa para dar espaço de soltar nas guias escondidas.
-    if (pos.x() < leadingWidth() + 24) {
+    if (along(pos) < leadingLength() + 24) {
         m_scroll -= 10;
-    } else if (pos.x() > first.viewportWidth - 24) {
+    } else if (along(pos) > first.viewportLength - 24) {
         m_scroll += 10;
     }
     clampScroll();
-    m_dragX = pos.x() - m_dragGrab;
+    m_dragX = along(pos) - m_dragGrab;
     for (;;) {
         const Layout layout = computeLayout();
         const QRect mine = layout.tabs.at(m_pressed);
-        const int center = m_dragX + mine.width() / 2;
-        if (m_pressed > 0 && center < layout.tabs.at(m_pressed - 1).center().x()) {
+        const int center = m_dragX + (isVertical() ? mine.height() : mine.width()) / 2;
+        if (m_pressed > 0 && center < along(layout.tabs.at(m_pressed - 1).center())) {
             m_tabs.swapItemsAt(m_pressed, m_pressed - 1);
             --m_pressed;
-        } else if (m_pressed + 1 < m_tabs.size() && center > layout.tabs.at(m_pressed + 1).center().x()) {
+        } else if (m_pressed + 1 < m_tabs.size() && center > along(layout.tabs.at(m_pressed + 1).center())) {
             m_tabs.swapItemsAt(m_pressed, m_pressed + 1);
             ++m_pressed;
         } else {
@@ -670,10 +771,30 @@ void OutputTabsBar::startExternalDrag()
 void OutputTabsBar::mouseMoveEvent(QMouseEvent *event)
 {
     const QPoint pos = event->position().toPoint();
+    if (m_resizing) {
+        const int delta = int(event->globalPosition().x()) - m_resizeStartX;
+        int wanted = m_resizeStartWidth + (m_edge == Edge::Left ? delta : -delta);
+        if (parentWidget()) {
+            wanted = std::min(wanted, parentWidget()->width() - 200); // a saída não some
+        }
+        setSideWidth(wanted);
+        return;
+    }
+    if (m_pressed < 0 && onResizeHandle(pos)) {
+        setCursor(Qt::SizeHorCursor);
+        m_hover = -1;
+        update();
+        return;
+    }
+    if (cursor().shape() == Qt::SizeHorCursor) {
+        unsetCursor();
+    }
     constexpr int kDragOutMargin = 18;
+    const int across = isVertical() ? pos.x() : pos.y();
+    const int thickness = isVertical() ? width() : height();
     if (m_pressed >= 0 && !m_pressedClose && (event->buttons() & Qt::LeftButton)
         && m_externalDragAllowed && m_externalDragAllowed()
-        && (pos.y() < -kDragOutMargin || pos.y() > height() + kDragOutMargin)) {
+        && (across < -kDragOutMargin || across > thickness + kDragOutMargin)) {
         startExternalDrag();
         return;
     }
@@ -778,7 +899,7 @@ void OutputTabsBar::showOverflowMenu()
         action->setToolTip(tab.tooltip);
         group->addAction(action);
     }
-    if (QAction *chosen = menu.exec(mapToGlobal(QPoint(overflowRect().left(), height())))) {
+    if (QAction *chosen = menu.exec(mapToGlobal(isVertical() ? overflowRect().topRight() : QPoint(overflowRect().left(), height())))) {
         emit tabActivated(chosen->data().toString());
     }
 }

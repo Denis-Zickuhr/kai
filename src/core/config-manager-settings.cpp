@@ -73,6 +73,9 @@ SettingsData ConfigManager::loadSettings()
     if (root.contains("palette_hotkey")) {
         data.paletteHotkey = root.value("palette_hotkey").toString();
     }
+    if (root.contains("ai_chat_hotkey")) {
+        data.aiChatHotkey = root.value("ai_chat_hotkey").toString();
+    }
     if (root.contains("start_visible")) {
         data.startVisible = root.value("start_visible").toBool(data.startVisible);
     }
@@ -223,6 +226,10 @@ SettingsData ConfigManager::loadSettings()
         data.autostart = root.value("autostart").toBool(false);
     }
     data.smartFocus = root.value("smart_focus").toBool(data.smartFocus);
+    data.outputTabsPosition = root.value("output_tabs_position").toString(data.outputTabsPosition);
+    data.treeTabsPosition = root.value("tree_tabs_position").toString(data.treeTabsPosition);
+    data.outputHideFinished = root.value("output_hide_finished").toBool(data.outputHideFinished);
+    data.outputTabsWidth = root.value("output_tabs_width").toInt(data.outputTabsWidth);
     data.inlineActions = root.value("inline_actions").toBool(data.inlineActions);
     data.autoLoadRemoteImages = root.value("auto_load_remote_images").toBool(data.autoLoadRemoteImages);
     if (root.contains("language")) {
@@ -421,6 +428,7 @@ bool ConfigManager::saveSettings(const SettingsData &data)
     root["detached_window_height"] = data.detachedWindowHeight;
     root["global_hotkey"] = data.globalHotkey;
     root["palette_hotkey"] = data.paletteHotkey;
+    root["ai_chat_hotkey"] = data.aiChatHotkey;
     root["start_visible"] = data.startVisible;
     root["next_tab_shortcut"] = data.nextTabShortcut;
     root["previous_tab_shortcut"] = data.previousTabShortcut;
@@ -479,6 +487,10 @@ bool ConfigManager::saveSettings(const SettingsData &data)
     root["graceful_stop_timeout_sec"] = data.gracefulStopTimeoutSec;
     root["autostart"] = data.autostart;
     root["smart_focus"] = data.smartFocus;
+    root["output_tabs_position"] = data.outputTabsPosition;
+    root["tree_tabs_position"] = data.treeTabsPosition;
+    root["output_hide_finished"] = data.outputHideFinished;
+    root["output_tabs_width"] = data.outputTabsWidth;
     root["inline_actions"] = data.inlineActions;
     root["auto_load_remote_images"] = data.autoLoadRemoteImages;
     root["language"] = data.language;

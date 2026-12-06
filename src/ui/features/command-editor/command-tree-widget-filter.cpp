@@ -146,10 +146,25 @@ void CommandTreeWidget::updateRunningOnlyHint()
         connect(m_tabWidget, &QTabWidget::currentChanged, this, [this]() { updateRunningOnlyHint(); });
     }
     const QTabBar *tabBar = m_tabWidget->tabBar();
-    const int top = tabBar->geometry().bottom() + 1;
-    m_runningOnlyHint->setGeometry(utils::tokens::space(4), top,
-                                   qMax(0, m_tabWidget->width() - 2 * utils::tokens::space(4)),
-                                   qMax(0, m_tabWidget->height() - top));
+    const int margin = utils::tokens::space(4);
+    QRect area(0, 0, m_tabWidget->width(), m_tabWidget->height());
+    switch (m_tabWidget->tabPosition()) {
+    case QTabWidget::South:
+        area.setBottom(tabBar->geometry().top() - 1);
+        break;
+    case QTabWidget::West:
+        area.setLeft(tabBar->geometry().right() + 1);
+        break;
+    case QTabWidget::East:
+        area.setRight(tabBar->geometry().left() - 1);
+        break;
+    case QTabWidget::North:
+    default:
+        area.setTop(tabBar->geometry().bottom() + 1);
+        break;
+    }
+    m_runningOnlyHint->setGeometry(area.left() + margin, area.top(), qMax(0, area.width() - 2 * margin),
+                                   qMax(0, area.height()));
     m_runningOnlyHint->show();
     m_runningOnlyHint->raise();
 }

@@ -203,6 +203,7 @@ private:
     QCheckBox *m_ignoreExitCodeField = nullptr;
     QCheckBox *m_interactiveTerminalField = nullptr;
     QCheckBox *m_formattedOutputField = nullptr;
+    QCheckBox *m_terminalActionsField = nullptr;
     // KIP (spec 11 §2/§15): liga a sessão KIP e, quando ligada, desabilita tudo
     // que compete com o stdin/stdout do protocolo.
     QCheckBox *m_kipField = nullptr;

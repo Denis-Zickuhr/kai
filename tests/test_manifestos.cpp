@@ -117,7 +117,7 @@ QString lintTypes(const QJsonValue &value, const QString &path = QString())
     static const QSet<QString> flags = {
         QStringLiteral("is_background"), QStringLiteral("hidden"), QStringLiteral("hide_on_run"),
         QStringLiteral("compact_output"), QStringLiteral("ignore_exit_code"), QStringLiteral("capture_env"),
-        QStringLiteral("open_last_link"), QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
+        QStringLiteral("open_last_link"), QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"), QStringLiteral("terminal_actions"),
         QStringLiteral("kip"), QStringLiteral("kip_window"),
         QStringLiteral("kip_auto_close"), QStringLiteral("auto_run"), QStringLiteral("cron_notify_on_run"),
         QStringLiteral("optional"), QStringLiteral("required"), QStringLiteral("multi_select"),

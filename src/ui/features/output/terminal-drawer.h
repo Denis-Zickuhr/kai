@@ -22,6 +22,8 @@ namespace kai::engine { class KipSession; }
 namespace kai::ui {
 
 class OutputPanel;
+class HookProgressOverlay;
+class ActionsOverlay;
 class OutputTabsBar;
 
 // Estado de execução exibido no cabeçalho da Saída. Background: o processo continua vivo e pode ser reconectado
@@ -94,7 +96,12 @@ public:
     void setCurrentCommandId(const QString &commandId);
     QString currentCommandId() const { return m_currentCommandId; }
     // A barra de guias das saídas (acima do painel).
+    // Lado das guias: "top" (padrão), "bottom", "left" ou "right".
+    void setTabsPosition(const QString &position);
     OutputTabsBar *outputTabs() const { return m_tabsBar; }
+    // Caixa flutuante com o andamento dos hooks, sobre o painel embutido.
+    HookProgressOverlay *hookOverlay() const { return m_hookOverlay; }
+    ActionsOverlay *actionsOverlay() const { return m_actionsOverlay; }
     // Diretório de execução do comando conectado (o prompt exibe "user@<caminho>").
     void setWorkingDirectory(const QString &dir);
     // A janela destacada é um monitor fixo do comando pelo qual foi destacada, não segue a seleção.
@@ -248,6 +255,8 @@ private:
 
     QToolButton *m_detachButton = nullptr;
     OutputTabsBar *m_tabsBar = nullptr;
+    HookProgressOverlay *m_hookOverlay = nullptr;
+    ActionsOverlay *m_actionsOverlay = nullptr;
 
     // Buffer coalescido de saída (~16ms) para não saturar o event loop.
     struct Chunk {

@@ -149,6 +149,8 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/utils/action-shortcuts.cpp
     src/core/models.h
     src/core/models.cpp
+    src/core/terminal-actions.h
+    src/core/terminal-actions.cpp
     src/core/pipeline-model.h
     src/core/pipeline-model.cpp
     src/core/semver.h
@@ -161,6 +163,8 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/install-kind.cpp
     src/core/store-model.h
     src/core/store-model.cpp
+    src/core/store-html.h
+    src/core/store-html.cpp
     src/core/screenshot-settings.h
     src/core/screenshot-settings.cpp
     src/core/screenshot-filename.h
@@ -469,6 +473,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/output/code-output-view.cpp
     src/ui/features/output/output-panel.h
     src/ui/features/output/output-panel.cpp
+    src/ui/features/output/hook-progress-overlay.cpp
+    src/ui/features/output/actions-overlay.cpp
     src/ui/features/output/output-panel-views.h
     src/ui/features/output/output-panel-views.cpp
     src/ui/features/output/output-panel-content.cpp
@@ -581,6 +587,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/output/run-mirror-panel.h
     src/ui/features/output/run-mirror-panel.cpp
     src/ui/features/output/terminal-drawer.h
+    src/ui/features/output/hook-progress-overlay.h
+    src/ui/features/output/actions-overlay.h
     src/ui/features/output/terminal-drawer.cpp
     src/ui/features/collections/project-selector.h
     src/ui/features/collections/project-selector.cpp
@@ -875,6 +883,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/shared/overflow-indicator.cpp
     src/ui/shared/panel-frame.h
     src/ui/shared/panel-frame.cpp
+    src/ui/shared/flat-tab-bar.h
+    src/ui/shared/flat-tab-bar.cpp
     src/ui/shared/tab-strip-background.h
     src/ui/shared/tab-strip-background.cpp
     src/ui/shared/item-actions-bar.h

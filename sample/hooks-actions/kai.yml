@@ -1,0 +1,96 @@
+project_name: "Hooks & Actions"
+icon: "mouse-pointer-click"
+commands:
+  # 1. The simplest case: a command prints markers, the Actions box turns them into buttons.
+  - name: "1. Actions: run, link, copy"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "Report generated."
+      OUT="${TMPDIR:-/tmp}/kai-demo-report.txt"
+      echo "kai demo report" > "$OUT"
+      echo "[KAI:link Open the report|$OUT]"
+      echo "[KAI:link Kai documentation|https://github.com]"
+      echo "[KAI:copy Copy the checksum|$(cksum "$OUT" | cut -d' ' -f1)]"
+      echo "[KAI:run Say hello|echo hello from an action]"
+      echo "Done. The markers above are not in the output: they became buttons."
+
+  # 2. A decision: the script offers choices, each one is a command that runs only when clicked.
+  - name: "2. Approve or reject"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "Release 1.4.2 is ready for review."
+      echo "[KAI:run Approve|echo approved: releasing 1.4.2 && sleep 1 && echo released]"
+      echo "[KAI:run Reject|echo rejected: nothing was released]"
+      echo "[KAI:run Postpone one hour|echo postponed to $(date -d '+1 hour' +%H:%M 2>/dev/null || date +%H:%M)]"
+
+  # 3. Interpolation: the payload sees the same variables as any command ({{TARGET}} is a parameter).
+  - name: "3. Actions with variables"
+    type: "command"
+    terminal_actions: true
+    params:
+      - default: "staging"
+        label: "Target"
+        name: "TARGET"
+        options:
+          - "dev"
+          - "staging"
+          - "production"
+        type: "select"
+    command: |
+      echo "Deployed to {{TARGET}}."
+      echo "[KAI:run Smoke test {{TARGET}}|echo checking https://{{TARGET}}.example.dev/health && echo ok]"
+      echo "[KAI:copy Copy the URL|https://{{TARGET}}.example.dev]"
+
+  # 4. Hooks and actions together: the box of hooks shows the run, the Actions box shows what the hooks offered
+  #    (marked "(hook Name)") next to the command's own.
+  - name: "4. Hooks + actions"
+    type: "command"
+    terminal_actions: true
+    hooks:
+      pre: ["Preflight"]
+      post: ["Notify"]
+      cleanup: ["Remove temp files"]
+    command: |
+      echo "Packaging..."
+      sleep 1
+      echo "[KAI:link Open the package folder|${TMPDIR:-/tmp}]"
+      echo "Package ready."
+  - name: "Preflight"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "Checking tools..."
+      sleep 1
+      echo "[KAI:run Show tool versions|bash --version | head -1]"
+      echo "ok"
+  - name: "Notify"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "Sending the notification..."
+      sleep 1
+      echo "[KAI:copy Copy the release note|Release 1.4.2: packaging finished]"
+  - name: "Remove temp files"
+    type: "command"
+    command: "echo cleaning up"
+
+  # 5. A marker split over several writes still becomes one button.
+  - name: "5. Marker in pieces"
+    type: "command"
+    terminal_actions: true
+    command: |
+      printf '[KAI:run Slow'
+      sleep 1
+      printf ' button|echo it was split'
+      sleep 1
+      printf ']\n'
+      echo "One button, not three."
+
+  # 6. Safety: without "Terminal actions" the same markers stay plain text and nothing becomes a button.
+  - name: "6. Markers ignored (option off)"
+    type: "command"
+    command: |
+      echo "This command did not ask for actions, so output from outside it can never add buttons:"
+      echo "[KAI:run Not a button|echo you should never see this]"

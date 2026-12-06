@@ -19,7 +19,7 @@ namespace kai::ui {
 // comandos para marcar precisa ficar visível; sem botão de ação no cabeçalho (só marcar/desmarcar).
 void CommandEditorDialog::buildHooksTab()
 {
-    auto *hooksLayout = addNavPage(utils::tr(QStringLiteral("command.tab.hooks")), QStringLiteral("link-2"));
+    auto *hooksLayout = addNavPage(utils::tr(QStringLiteral("command.tab.hooks")), QStringLiteral("hook"));
     const int hooksNavRow = m_sideNav->count() - 1;
     auto *hooksCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.hooks")), this);
     hooksCard->setAlwaysShowBody(true);
@@ -42,6 +42,8 @@ void CommandEditorDialog::buildHooksTab()
     m_hooksEditor = new HooksEditorWidget(hooksBody);
     hooksBodyLayout->addWidget(m_hooksEditor);
     hooksCard->setBody(hooksBody);
+    hooksCard->setActionButtonText(utils::tr(QStringLiteral("hooks_editor.add")));
+    connect(hooksCard, &CollapsibleSectionCard::actionTriggered, m_hooksEditor, &HooksEditorWidget::handleAddRowClicked);
     connect(m_inheritHooksField, &QCheckBox::toggled, this, [this]() { refreshInheritedHooks(); });
     connect(m_hooksEditor, &HooksEditorWidget::changed, this, [this, hooksCard, hooksNavRow]() {
         const int count = m_hooksEditor->totalCount();

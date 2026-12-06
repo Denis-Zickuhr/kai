@@ -110,9 +110,9 @@ void MainWindow::handleCommandSelectionChanged(const QString &itemId, bool isFol
     }
     syncExtraBars();
     syncPrimaryBars();
-    // Sem o foco inteligente, navegar só muda o alvo das ações. O mesmo vale para o item que a árvore reconstruída
-    // selecionou de novo (ver m_restoredSelectionId).
-    if (!m_smartFocus || (hasSelection && itemId == m_restoredSelectionId)) {
+    // Sem o foco inteligente, navegar só muda o alvo das ações. O mesmo vale para a seleção refeita por uma
+    // recarga dos dados (editar, mover, excluir).
+    if (!m_smartFocus || m_commandTree->isRefreshing()) {
         return;
     }
 
@@ -279,15 +279,25 @@ void MainWindow::updateRunningCommandStatus()
 
 void MainWindow::reloadCommandTree()
 {
+    // Um comando apagado que ainda roda continua conhecido: a guia dele segue com nome e pode ser focada.
+    QVector<core::Command> stillRunning;
+    for (const QString &id : std::as_const(m_outputTabOrder)) {
+        if (const auto found = m_commandsById.constFind(id); found != m_commandsById.constEnd() && isCommandRunning(id)) {
+            stillRunning.append(*found);
+        }
+    }
     m_commandsById.clear();
     for (const core::Command &command : m_commandsData.commands) {
         m_commandsById[command.id] = command;
     }
     rebuildActionCommands();
+    for (const core::Command &command : std::as_const(stillRunning)) {
+        if (!m_commandsById.contains(command.id)) {
+            m_commandsById.insert(command.id, command);
+        }
+    }
     m_commandTree->setGlobalActions(m_globalActions);
-    m_restoredSelectionId = m_commandTree->currentSelectionId();
     m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
-    m_restoredSelectionId.clear();
     refreshDocSources();
     if (m_environmentsPanel) {
         m_environmentsPanel->setFolders(m_commandsData.folders);
@@ -312,6 +322,7 @@ void MainWindow::reloadCommandTree()
             m_dock->refreshTabs();
         }
     }
+    refreshOutputTabs();
     updateRunningCommandStatus();
     updateWelcomeScreenVisibility();
 }

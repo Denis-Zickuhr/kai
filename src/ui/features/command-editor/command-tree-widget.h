@@ -155,6 +155,8 @@ public:
     bool showRunningOnly() const { return m_showRunningOnly; }
 
     QString currentSelectionId() const;
+    // Os dados estão sendo recarregados (editar, mover, excluir): a seleção que muda agora não é navegação.
+    bool isRefreshing() const { return m_rebuilding && m_refreshing; }
     bool currentSelectionIsFolder() const;
     bool currentSelectionIsCollection() const;
     bool currentSelectionIsNote() const;
@@ -171,6 +173,8 @@ public:
     // abas (ver ui/shared/tab-bar-style.h): mesma altura/recuo/fonte das abas da
     // Saída. Chamado no boot e quando o tema/aparência muda.
     void setTabBarHeight(int height);
+    // Lado das abas das pastas-raiz: "top", "bottom", "left" ou "right". Vale também para as seguidoras.
+    void setTabsPosition(const QString &position);
 
     // Linhas de conexão: 0=nativa, 1=nenhuma, 2=contínua (estilo `tree -d`). Vale para as árvores
     // existentes e futuras; `lineColor` opcional recolore com a cor do tema.
@@ -351,6 +355,8 @@ private:
     std::optional<core::TreeViewDef> m_view; // árvore extra: o que ela mostra
     core::TreeData m_raw;                    // árvore extra: o conjunto completo (m_folders... guardam o filtrado)
     int m_tabBarHeight = 0;
+    QString m_tabsPosition = QStringLiteral("top");
+    class OverflowIndicator *m_tabOverflow = nullptr;
     // Guardados para aplicar também às árvores criadas depois (createTreeForRoot).
     int m_treeConnectorStyle = 0;
     bool m_explorerLook = false;
@@ -377,6 +383,7 @@ private:
     QString m_shownCommandId;
     bool m_outputMarks = false;
     QMap<QString, core::Command> m_commandIndex; // id -> comando, pra montar as ações sem varrer a lista a cada pintura
+    bool m_refreshing = false;                   // a reconstrução em curso não é a primeira carga
     bool m_rebuilding = false;                   // rebuildTabs em curso: restaurar a seleção não desfoca
     QVector<FolderActionIcon> folderActionIcons(const QString &folderId) const;
     void refreshActionViews();

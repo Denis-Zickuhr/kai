@@ -35,9 +35,12 @@ public:
 
     // O menu Exibir (painéis e layout): populado pela MainWindow quando abre.
     QMenu *viewMenu() const { return m_viewMenu; }
+    // "Loja" no menu Arquivo: só existe com um provedor habilitado.
+    void setStoreVisible(bool visible);
 
 signals:
     // Menu único de importação: a fonte (pasta vs arquivo) e o tipo (OpenAPI vs Configuração) são decididos dentro do ImportDialog.
+    void storeRequested();
     void importRequested();
     void logsRequested();
     void clearCookiesRequested();
@@ -73,6 +76,7 @@ private:
 
     QMenuBar *m_menuBar = nullptr;
     QMenu *m_viewMenu = nullptr;
+    QAction *m_storeAction = nullptr;
     QVector<QPair<QAction *, QString>> m_menuIcons;   // ação + nome do ícone Lucide
     QToolButton *m_minimizeButton = nullptr;
     QToolButton *m_maximizeButton = nullptr;

@@ -374,7 +374,8 @@ void SettingsDialog::accept()
         QStringList used;
         QStringList sequences = m_screenshotTab->hotkeys().values();
         sequences << m_shortcutsTab->hotkeyField()->keySequenceString()
-                  << m_shortcutsTab->paletteHotkeyField()->keySequenceString();
+                  << m_shortcutsTab->paletteHotkeyField()->keySequenceString()
+                  << m_shortcutsTab->aiChatHotkeyField()->keySequenceString();
         for (const QString &sequence : std::as_const(sequences)) {
             if (sequence.isEmpty()) continue;
             if (used.contains(sequence)) {
@@ -405,6 +406,7 @@ core::SettingsData SettingsDialog::buildSettings() const
     core::SettingsData settings;
     settings.globalHotkey = m_shortcutsTab->hotkeyField()->keySequenceString();
     settings.paletteHotkey = m_shortcutsTab->paletteHotkeyField()->keySequenceString();
+    settings.aiChatHotkey = m_shortcutsTab->aiChatHotkeyField()->keySequenceString();
     settings.screenshot = m_screenshotTab->settings();
     settings.activeTheme = m_appearanceTab->themeField()->currentText().trimmed();
     settings.uiDensity = m_layoutTab->densityField()->currentData().toString();
@@ -450,6 +452,9 @@ core::SettingsData SettingsDialog::buildSettings() const
     settings.autostart = m_generalTab->autostartField()->isChecked();
     settings.smartFocus = m_generalTab->smartFocusField()->isChecked();
     settings.inlineActions = m_generalTab->inlineActionsField()->isChecked();
+    settings.treeTabsPosition = m_generalTab->treeTabsPositionField()->currentData().toString();
+    settings.outputTabsPosition = m_generalTab->outputTabsPositionField()->currentData().toString();
+    settings.outputHideFinished = m_generalTab->outputHideFinishedField()->isChecked();
     settings.autoLoadRemoteImages = m_generalTab->remoteImagesField()->isChecked();
     settings.gracefulStopTimeoutSec = m_generalTab->gracefulStopTimeoutField()->value();
     // Campos não editados neste diálogo são preservados do estado original.
@@ -458,6 +463,7 @@ core::SettingsData SettingsDialog::buildSettings() const
     settings.activeEnvironmentId = m_originalSettings.activeEnvironmentId;
     settings.terminalCollapsed = m_originalSettings.terminalCollapsed;
     settings.commandsCollapsed = m_originalSettings.commandsCollapsed;
+    settings.outputTabsWidth = m_originalSettings.outputTabsWidth;
     // "Mostrar ocultos" é um toggle da barra de Exibição, não deste diálogo.
     settings.showHiddenCommands = m_originalSettings.showHiddenCommands;
     // buildSettings() parte de um SettingsData default; as opções de exibição da Saída são editadas no menu do painel

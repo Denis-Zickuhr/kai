@@ -1,0 +1,17 @@
+store_format: 1
+name: "Kai Official Store"
+description:
+  en: "Official Kai tools and clients."
+  pt: "Ferramentas e clientes oficiais do Kai."
+homepage: "https://github.com/Denis-Zickuhr/kai"
+categories:
+  - id: tools
+    name:
+      en: "Tools"
+      pt: "Ferramentas"
+    icon: "wrench"
+  - id: clients
+    name:
+      en: "Clients"
+      pt: "Clientes"
+    icon: "plug"

@@ -1,0 +1,23 @@
+author: "Kai"
+category: "tools"
+description:
+  en: "Paste a JWT and read its header and payload as JSON. Offline; the signature is **not** verified."
+  pt: "Cole um JWT e veja o header e o payload em JSON. Offline; a assinatura **não** é verificada."
+files:
+  - path: "kai.yml"
+    sha256: "8688b3a2b5e1da0f5608c982e6baadcfcb4b8d0502b88310d83ca75f99d4b81b"
+id: "kai/jwt-decoder"
+kai:
+  min: "1.1.0-beta.1"
+  requires:
+    - "kip"
+kind: "command"
+license: "Apache-2.0"
+name: "JWT Decoder"
+needs:
+  - "python3"
+package_format: 1
+tags:
+  - "jwt"
+  - "auth"
+version: "1.0.0"

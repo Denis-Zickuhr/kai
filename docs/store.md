@@ -6,7 +6,7 @@ Installing is an **import**: it creates ordinary folders and commands, and nothi
 
 ## Turn it on
 
-No provider comes with Kai. Until you add one, there is no **Store** panel and Kai never contacts anything for the Store.
+No provider comes with Kai. Until you add one, there is no **Store** entry and Kai never contacts anything for the Store.
 
 **Settings → Store → + Add**:
 
@@ -30,7 +30,7 @@ Packages are code. Add only providers you trust.
 
 ## Install
 
-The **Store** panel (View → Store, shopping-cart icon; it only appears with an enabled provider) has a category rail, a search box and a grid. Opening a card shows the description, versions (incompatible ones are greyed out with the reason), what the package needs and the secrets it declares.
+The **Store** is a window of its own (File → Store; it only appears with an enabled provider). A sidebar has the provider, search, filters and the package list; each package opens in a tab on the right, which shows the description, versions (incompatible ones are greyed out with the reason), what the package needs and the secrets it declares.
 
 **Install** downloads the files, checks every `sha256`, validates the `kai.yml` and then shows a **preview before anything is written**:
 
@@ -46,7 +46,7 @@ The **Store** panel (View → Store, shopping-cart icon; it only appears with an
 | `auto_run` | Asked per command, **off** by default |
 | `secrets` | Variables created empty and marked secret; you fill them in |
 
-The grid has filters for type and status (not installed, installed, with updates). The **Installed** tab lists everything the Store installed, with details, **Uninstall** (one or several at once) and **Remove from list** for entries whose folder is gone, or for environment and profile packs (what they imported stays).
+The list has filters for type and status (not installed, installed, with updates). The **Installed** tab lists everything the Store installed, with details, **Uninstall** (one or several at once) and **Remove from list** for entries whose folder is gone, or for environment and profile packs (what they imported stays).
 
 Updates are checked only when the Store is open or when you click **Refresh**. **Update** replaces the installed folder; if you edited it, Kai offers **Install as a copy** instead (there is no merge). **Uninstall** removes only the folder the install created.
 
@@ -55,7 +55,7 @@ Updates are checked only when the Store is open or when you click **Refresh**. *
 - Network providers need HTTPS (plain `http` only for `localhost`). Redirects to another host are refused.
 - Each file is checked against its `sha256`; paths that escape the package folder are rejected; there are limits on size and file count.
 - An index can be **signed** (ed25519). A provider that declares a key and serves a missing or wrong signature **blocks installs**. The signature covers each `package.yml` hash, which in turn covers its files.
-- Descriptions are rendered as Markdown without HTML. Icons are raster images only.
+- Descriptions are Markdown or simple HTML, cleaned to a fixed list of formatting tags: no scripts, styles, frames or event handlers. Icons are raster images only.
 
 A package whose commands call `kai screenshot` declares `kai.requires: [screenshot]`.
 
@@ -105,7 +105,11 @@ out) and refuses symbolic links. The usual limits apply (500 files, 25 MB).
 store_format: 1
 name: Acme Kai Store
 categories:
-  - { id: deploy, name: { en: Deploy, pt: Deploy }, icon: rocket }
+  - id: deploy
+    name:
+      en: Deploy
+      pt: Deploy
+    icon: rocket
 signing: { algorithm: ed25519, key: "<base64 public key>" }   # optional
 ```
 

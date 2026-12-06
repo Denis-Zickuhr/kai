@@ -7,10 +7,8 @@
 #include <QDir>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QMap>
@@ -18,7 +16,6 @@
 #include <QRegularExpression>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QTabBar>
@@ -28,6 +25,7 @@
 #include <QTextDocument>
 #include <QVBoxLayout>
 
+#include "core/store-html.h"
 #include "core/store-texts.h"
 #include "ui/features/store/store-preview-dialog.h"
 #include "ui/layout/panel-card.h"
@@ -44,6 +42,7 @@ namespace tk = utils::tokens;
 namespace {
 
 constexpr int kTile = 44;
+constexpr int kSidebarWidth = 320;
 constexpr qint64 kCacheBudgetBytes = 32LL * 1024 * 1024;
 
 class ClickableFrame : public QFrame {
@@ -70,7 +69,7 @@ private:
     std::function<void()> m_onClick;
 };
 
-// Markdown do pacote, 100% por dentro: sem HTML, sem link que abre, e as imagens só vêm do que o provedor serviu
+// Descrição do pacote, 100% por dentro: HTML só o saneado (core/store-html), sem link que abre, e as imagens só vêm do que o provedor serviu
 // (carregadas antes, por StoreClient); qualquer outra referência (arquivo local, http) não carrega.
 class MarkdownView : public QTextBrowser {
 public:
@@ -197,88 +196,15 @@ StoreWindow::StoreWindow(const QVector<core::StoreProviderConfig> &providers, co
         if (p.enabled) m_providers << p;
     }
     setModal(false);
+    setWindowFlags(Qt::Window);
     setSizeGripEnabled(true);
     setWindowTitle(utils::tr(QStringLiteral("store.window.title")));
-    resize(1000, 700);
+    setMinimumSize(760, 480);
+    resize(1100, 740);
     setupUi();
     if (!m_providers.isEmpty()) {
         selectProvider(0);
     }
-}
-
-void StoreWindow::setEmbedded(bool embedded)
-{
-    m_embedded = embedded;
-    setWindowFlags(embedded ? Qt::Widget : Qt::Dialog);
-    setProperty("kaiEmbedded", embedded);
-    setSizeGripEnabled(!embedded);
-}
-
-void StoreWindow::done(int result)
-{
-    if (!m_embedded) {
-        QDialog::done(result);
-    }
-}
-
-void StoreWindow::keyPressEvent(QKeyEvent *event)
-{
-    if (m_embedded && event->key() == Qt::Key_Escape) {
-        event->ignore();
-        return;
-    }
-    QDialog::keyPressEvent(event);
-}
-
-void StoreWindow::resizeEvent(QResizeEvent *event)
-{
-    QDialog::resizeEvent(event);
-    constexpr int kCompactWidth = 760;
-    const bool compact = width() < kCompactWidth;
-    if (compact != m_compact) {
-        m_compact = compact;
-        applyResponsive();
-    }
-}
-
-void StoreWindow::applyResponsive()
-{
-    if (!m_topRow || !m_pages || !m_gridCard || !m_detailCard || !m_backButton || !m_categoryCombo || !m_filterLayout || !m_refreshButton) {
-        return;
-    }
-    const bool onGrid = m_pages->currentIndex() == 0;
-    // Linha de cima: provedor, busca e atualizar; os filtros ficam nela na tela larga e descem na pequena.
-    for (QWidget *w : {static_cast<QWidget *>(m_providerCombo), static_cast<QWidget *>(m_search), static_cast<QWidget *>(m_kindFilter),
-                       static_cast<QWidget *>(m_statusFilter), static_cast<QWidget *>(m_categoryCombo),
-                       static_cast<QWidget *>(m_refreshButton)}) {
-        m_topRow->removeWidget(w);
-        m_filterLayout->removeWidget(w);
-    }
-    m_topRow->addWidget(m_providerCombo);
-    m_topRow->addWidget(m_search, 1);
-    if (m_compact) {
-        m_filterLayout->addWidget(m_kindFilter, 1);
-        m_filterLayout->addWidget(m_statusFilter, 1);
-        m_filterLayout->addWidget(m_categoryCombo, 1);
-    } else {
-        m_topRow->addWidget(m_kindFilter);
-        m_topRow->addWidget(m_statusFilter);
-    }
-    m_topRow->addWidget(m_refreshButton);
-    m_refreshButton->setText(m_compact ? QString() : utils::tr(QStringLiteral("store.window.refresh")));
-    m_refreshButton->setToolTip(m_compact ? utils::tr(QStringLiteral("store.window.refresh")) : QString());
-
-    m_kindFilter->setVisible(onGrid);
-    m_statusFilter->setVisible(onGrid);
-    m_categoryList->setVisible(onGrid && !m_compact);
-    m_categoryCombo->setVisible(onGrid && m_compact);
-    m_filterRow->setVisible(onGrid && m_compact);
-
-    const bool showingDetail = !m_detailId.isEmpty();
-    m_gridCard->setMinimumWidth(m_compact ? 0 : 320);
-    m_gridCard->setVisible(!(m_compact && showingDetail));
-    m_detailCard->setVisible(!m_compact || showingDetail);
-    m_backButton->setVisible(m_compact && showingDetail);
 }
 
 void StoreWindow::setProviders(const QVector<core::StoreProviderConfig> &providers)
@@ -303,75 +229,47 @@ StoreWindow::~StoreWindow()
 
 void StoreWindow::setupUi()
 {
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(2));
-    root->setSpacing(tk::space(2));
+    auto *root = new QHBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
 
-    auto *top = new QHBoxLayout();
-    m_topRow = top;
-    m_providerCombo = new QComboBox(this);
+    // ---- barra lateral: provedor, Explorar/Instalados, busca, filtros e a lista ----
+    auto *sidebar = new QWidget(this);
+    sidebar->setObjectName(QStringLiteral("storeSidebar"));
+    sidebar->setAttribute(Qt::WA_StyledBackground, true);
+    sidebar->setStyleSheet(QStringLiteral("QWidget#storeSidebar { background: %1; border-right: 1px solid %2; border-radius: 0px; }")
+                               .arg(tk::surface(), tk::borderColor()));
+    sidebar->setFixedWidth(kSidebarWidth);
+    auto *side = new QVBoxLayout(sidebar);
+    side->setContentsMargins(tk::space(2), tk::space(2), tk::space(2), tk::space(2));
+    side->setSpacing(tk::space(2));
+
+    auto makeCombo = [sidebar]() {
+        auto *combo = new QComboBox(sidebar);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(6);
+        return combo;
+    };
+
+    auto *providerRow = new QHBoxLayout();
+    m_providerCombo = makeCombo();
     for (const core::StoreProviderConfig &p : m_providers) m_providerCombo->addItem(p.name);
     connect(m_providerCombo, &QComboBox::activated, this, [this](int i) { selectProvider(i); });
-    m_providerCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_providerCombo->setMinimumContentsLength(6);
-    top->addWidget(m_providerCombo);
-    m_search = new QLineEdit(this);
-    m_search->setClearButtonEnabled(true);
-    m_search->setPlaceholderText(utils::tr(QStringLiteral("store.window.search")));
-    connect(m_search, &QLineEdit::textChanged, this, [this]() {
-        rebuildGrid();
-        rebuildManage();
-    });
-    top->addWidget(m_search, 1);
+    providerRow->addWidget(m_providerCombo, 1);
+    m_refreshButton = new QPushButton(sidebar);
+    m_refreshButton->setIcon(LucideIcons::icon(QStringLiteral("refresh-cw"), QColor(tk::mutedFg()), 16));
+    m_refreshButton->setToolTip(utils::tr(QStringLiteral("store.window.refresh")));
+    m_refreshButton->setCursor(Qt::PointingHandCursor);
+    m_refreshButton->setFixedSize(tk::controlHeight(), tk::controlHeight());
+    m_refreshButton->setStyleSheet(QStringLiteral(
+        "QPushButton { background: transparent; border: 1px solid %1; border-radius: %2px; padding: 0px; min-width: 0px; }"
+        "QPushButton:hover { background: %3; }")
+        .arg(tk::borderColor()).arg(tk::radiusMd()).arg(tk::hoverBg()));
+    connect(m_refreshButton, &QPushButton::clicked, this, [this]() { reload(); });
+    providerRow->addWidget(m_refreshButton);
+    side->addLayout(providerRow);
 
-    // Filtros da grade: tipo e situação.
-    m_kindFilter = new QComboBox(this);
-    m_kindFilter->addItem(utils::tr(QStringLiteral("store.filter.all_kinds")), QString());
-    for (const QString &kind : core::storePackageKinds()) {
-        m_kindFilter->addItem(core::storeKindLabel(kind), kind);
-    }
-    connect(m_kindFilter, &QComboBox::activated, this, [this]() {
-        showGrid();
-        rebuildGrid();
-    });
-    m_kindFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_kindFilter->setMinimumContentsLength(6);
-    m_statusFilter = new QComboBox(this);
-    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.any_status")), QStringLiteral("any"));
-    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.not_installed")), QStringLiteral("new"));
-    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.installed")), QStringLiteral("installed"));
-    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.updates")), QStringLiteral("updates"));
-    connect(m_statusFilter, &QComboBox::activated, this, [this]() {
-        showGrid();
-        rebuildGrid();
-    });
-    m_statusFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_statusFilter->setMinimumContentsLength(6);
-    auto *refresh = new QPushButton(utils::tr(QStringLiteral("store.window.refresh")), this);
-    m_refreshButton = refresh;
-    refresh->setIcon(LucideIcons::icon(QStringLiteral("refresh-cw"), QColor(tk::mutedFg()), 16));
-    refresh->setCursor(Qt::PointingHandCursor);
-    refresh->setStyleSheet(QStringLiteral(
-        "QPushButton { background: transparent; color: %1; border: 1px solid %2; border-radius: %3px; padding: 7px 14px; }"
-        "QPushButton:hover { background: %4; border-color: %5; }")
-        .arg(tk::fg(), tk::borderColor()).arg(tk::radiusMd()).arg(tk::hoverBg(), tk::accent()));
-    connect(refresh, &QPushButton::clicked, this, [this]() { reload(); });
-    root->addLayout(top);
-    // Segunda linha (só em telas pequenas): os filtros descem para cá; applyResponsive() distribui os widgets.
-    m_filterRow = new QWidget(this);
-    m_filterRow->setObjectName(QStringLiteral("storeFilterRow"));
-    m_filterRow->setStyleSheet(QStringLiteral("QWidget#storeFilterRow { background: transparent; }"));
-    m_filterLayout = new QHBoxLayout(m_filterRow);
-    m_filterLayout->setContentsMargins(0, 0, 0, 0);
-    m_filterLayout->setSpacing(tk::space(2));
-    m_filterRow->setVisible(false);
-    root->addWidget(m_filterRow);
-    m_categoryCombo = new QComboBox(this);
-    m_categoryCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_categoryCombo->setMinimumContentsLength(6);
-    connect(m_categoryCombo, &QComboBox::activated, this, [this](int row) { m_categoryList->setCurrentRow(row); });
-
-    m_tabs = new QTabBar(this);
+    m_tabs = new QTabBar(sidebar);
     m_tabs->setDrawBase(false);
     m_tabs->setExpanding(false);
     m_tabs->setDocumentMode(true);
@@ -379,7 +277,7 @@ void StoreWindow::setupUi()
     m_tabs->setStyleSheet(QStringLiteral(
         "QTabBar { background: transparent; border: none; }"
         "QTabBar::tab { background: transparent; color: %1; border: none; border-bottom: 2px solid transparent;"
-        " padding: 8px 4px; margin-right: 22px; font-weight: 500; }"
+        " padding: 6px 4px; margin-right: 18px; font-weight: 500; border-radius: 0px; }"
         "QTabBar::tab:hover { color: %2; }"
         "QTabBar::tab:selected { color: %2; border-bottom: 2px solid %3; font-weight: 600; }")
         .arg(tk::mutedFg(), tk::fg(), tk::accent()));
@@ -392,97 +290,119 @@ void StoreWindow::setupUi()
             showGrid();
         }
     });
-    root->addWidget(m_tabs);
+    side->addWidget(m_tabs);
 
-    // Aviso de falha do provedor (login recusado, rede, assinatura): visível acima da lista, não só na barra de status.
+    m_search = new QLineEdit(sidebar);
+    m_search->setClearButtonEnabled(true);
+    m_search->setPlaceholderText(utils::tr(QStringLiteral("store.window.search")));
+    connect(m_search, &QLineEdit::textChanged, this, [this]() {
+        rebuildGrid();
+        rebuildManage();
+    });
+    side->addWidget(m_search);
+
+    // Filtros da lista: categoria, tipo e situação.
+    m_categoryCombo = makeCombo();
+    connect(m_categoryCombo, &QComboBox::activated, this, [this]() {
+        m_category = m_categoryCombo->currentData().toString();
+        showGrid();
+        rebuildGrid();
+    });
+    side->addWidget(m_categoryCombo);
+    auto *filters = new QHBoxLayout();
+    m_kindFilter = makeCombo();
+    m_kindFilter->addItem(utils::tr(QStringLiteral("store.filter.all_kinds")), QString());
+    for (const QString &kind : core::storePackageKinds()) {
+        m_kindFilter->addItem(core::storeKindLabel(kind), kind);
+    }
+    m_statusFilter = makeCombo();
+    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.any_status")), QStringLiteral("any"));
+    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.not_installed")), QStringLiteral("new"));
+    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.installed")), QStringLiteral("installed"));
+    m_statusFilter->addItem(utils::tr(QStringLiteral("store.filter.updates")), QStringLiteral("updates"));
+    for (QComboBox *combo : {m_kindFilter, m_statusFilter}) {
+        connect(combo, &QComboBox::activated, this, [this]() {
+            showGrid();
+            rebuildGrid();
+        });
+        filters->addWidget(combo, 1);
+    }
+    side->addLayout(filters);
+
+    auto *gridScroll = new QScrollArea(sidebar);
+    m_gridHost = new QWidget();
+    m_gridHost->setObjectName(QStringLiteral("storeGridHost"));
+    m_gridHost->setStyleSheet(QStringLiteral("QWidget#storeGridHost { background: transparent; }"));
+    m_gridLayout = new QVBoxLayout(m_gridHost);
+    m_gridLayout->setContentsMargins(0, 0, 0, 0);
+    m_gridLayout->setSpacing(2);
+    gridScroll->setWidget(m_gridHost);
+    gridScroll->setWidgetResizable(true);
+    gridScroll->setFrameShape(QFrame::NoFrame);
+    gridScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    gridScroll->setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; border-radius: 0px; }"));
+    gridScroll->viewport()->setAutoFillBackground(false);
+    side->addWidget(gridScroll, 1);
+    root->addWidget(sidebar);
+
+    // ---- área principal: guias dos pacotes abertos, o detalhe e a gestão dos instalados ----
+    auto *main = new QVBoxLayout();
+    main->setContentsMargins(0, 0, 0, tk::space(1));
+    main->setSpacing(0);
+
+    m_openTabs = new QTabBar(this);
+    m_openTabs->setObjectName(QStringLiteral("storeOpenTabs"));
+    m_openTabs->setDocumentMode(true);
+    m_openTabs->setDrawBase(false);
+    m_openTabs->setExpanding(false);
+    m_openTabs->setTabsClosable(true);
+    m_openTabs->setMovable(true);
+    m_openTabs->setElideMode(Qt::ElideRight);
+    m_openTabs->setUsesScrollButtons(true);
+    m_openTabs->setStyleSheet(QStringLiteral(
+        "QTabBar { background: %1; border: none; }"
+        "QTabBar::tab { background: %1; color: %2; border: none; border-top: 2px solid transparent;"
+        " padding: 7px 12px; border-radius: 0px; }"
+        "QTabBar::tab:selected { background: %3; color: %4; border-top: 2px solid %5; }")
+        .arg(tk::surface(), tk::mutedFg(), tk::bg(), tk::fg(), tk::accent()));
+    m_openTabs->setVisible(false);
+    connect(m_openTabs, &QTabBar::currentChanged, this, [this](int index) {
+        if (index >= 0) showDetail(m_openTabs->tabData(index).toString());
+    });
+    connect(m_openTabs, &QTabBar::tabCloseRequested, this, &StoreWindow::closeDetailTab);
+    main->addWidget(m_openTabs);
+
+    // Aviso de falha do provedor (login recusado, rede, assinatura): visível acima do conteúdo, não só no rodapé.
     m_banner = new QLabel(this);
     m_banner->setWordWrap(true);
     m_banner->setVisible(false);
     m_banner->setStyleSheet(QStringLiteral("QLabel { color: %1; background: %2; border: 1px solid %3; border-radius: %4px; padding: 10px 14px; }")
                                 .arg(tk::errorFg(), tint(tk::errorFg(), 0.12), tint(tk::errorFg(), 0.4)).arg(tk::radiusMd()));
-    root->addWidget(m_banner);
-
-    auto *body = new QHBoxLayout();
-    m_categoryList = new QListWidget(this);
-    m_categoryList->setFixedWidth(190);
-    m_categoryList->setFrameShape(QFrame::NoFrame);
-    m_categoryList->setStyleSheet(QStringLiteral(
-        "QListWidget { background: transparent; border: none; outline: none; }"
-        "QListWidget::item { padding: 7px 12px; border-radius: %1px; color: %2; }"
-        "QListWidget::item:hover { background: %3; }"
-        "QListWidget::item:selected { background: %4; color: %5; }")
-        .arg(tk::radiusSm()).arg(tk::mutedFg(), tk::hoverBg(), tint(tk::accent(), 0.16), tk::accent()));
-    connect(m_categoryList, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row < 0) return;
-        m_category = m_categoryList->item(row)->data(Qt::UserRole).toString();
-        if (m_categoryCombo->currentIndex() != row) {
-            m_categoryCombo->setCurrentIndex(row);
-        }
-        showGrid();
-        rebuildGrid();
-    });
-    body->addWidget(m_categoryList);
+    main->addWidget(m_banner);
 
     m_pages = new QStackedWidget(this);
     m_pages->setObjectName(QStringLiteral("storePages"));
-    auto *gridScroll = new QScrollArea(m_pages);
-    m_gridHost = new QWidget();
-    m_gridHost->setObjectName(QStringLiteral("storeGridHost"));
-    m_gridHost->setStyleSheet(QStringLiteral("QWidget#storeGridHost { background: transparent; }"));
-    m_gridLayout = new QVBoxLayout(m_gridHost);
-    m_gridLayout->setContentsMargins(tk::space(2), tk::space(2), tk::space(2), tk::space(2)); // as linhas não encostam nos cantos do painel
-    m_gridLayout->setSpacing(2);
-    gridScroll->setWidget(m_gridHost);
-    auto *browse = new QSplitter(Qt::Horizontal, m_pages);
-    browse->setObjectName(QStringLiteral("storeSplitter")); // sem linha divisória: os dois painéis já têm moldura
-    browse->setChildrenCollapsible(false);
-    m_gridCard = framedScroll(gridScroll);
-    browse->addWidget(m_gridCard);
-    m_gridCard->setMinimumWidth(320);
-
-    auto *detailScroll = new QScrollArea(m_pages);
-    m_detailHost = new QWidget();
+    m_detailHost = new QWidget(m_pages);
     m_detailHost->setObjectName(QStringLiteral("storeDetailHost"));
     m_detailHost->setStyleSheet(QStringLiteral("QWidget#storeDetailHost, QWidget#storeDetailHost QLabel { background: transparent; }"));
     m_detailLayout = new QVBoxLayout(m_detailHost);
-    m_detailLayout->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(3));
-    m_detailLayout->setSpacing(tk::space(2));
-    detailScroll->setWidget(m_detailHost);
-    m_detailCard = framedScroll(detailScroll);
-    browse->addWidget(m_detailCard);
-    browse->setSizes({390, 560});
-    browse->setStretchFactor(1, 1);
-    // Tela pequena: lista e detalhe alternam, e "Voltar" (só visível com o detalhe aberto) devolve à lista.
-    auto *browsePage = new QWidget(m_pages);
-    auto *browseLayout = new QVBoxLayout(browsePage);
-    browseLayout->setContentsMargins(0, 0, 0, 0);
-    browseLayout->setSpacing(tk::space(1));
-    m_backButton = new QPushButton(utils::tr(QStringLiteral("store.window.back")), browsePage);
-    m_backButton->setIcon(LucideIcons::icon(QStringLiteral("arrow-left"), QColor(tk::mutedFg()), 16));
-    m_backButton->setCursor(Qt::PointingHandCursor);
-    m_backButton->setFlat(true);
-    m_backButton->setVisible(false);
-    connect(m_backButton, &QPushButton::clicked, this, [this]() { showPlaceholder(); });
-    auto *backRow = new QHBoxLayout();
-    backRow->addWidget(m_backButton);
-    backRow->addStretch(1);
-    browseLayout->addLayout(backRow);
-    browseLayout->addWidget(browse, 1);
-    m_pages->addWidget(browsePage);
+    m_detailLayout->setContentsMargins(tk::space(6), tk::space(5), tk::space(6), tk::space(3));
+    m_detailLayout->setSpacing(tk::space(3));
+    m_pages->addWidget(m_detailHost);
 
     auto *manageScroll = new QScrollArea(m_pages);
     m_manageHost = new QWidget();
     m_manageHost->setObjectName(QStringLiteral("storeManageHost"));
     m_manageHost->setStyleSheet(QStringLiteral("QWidget#storeManageHost, QWidget#storeManageHost QLabel { background: transparent; }"));
     m_manageLayout = new QVBoxLayout(m_manageHost);
-    m_manageLayout->setContentsMargins(tk::space(2), tk::space(2), tk::space(2), tk::space(2));
+    m_manageLayout->setContentsMargins(tk::space(4), tk::space(4), tk::space(4), tk::space(4));
     m_manageLayout->setSpacing(tk::space(2));
     manageScroll->setWidget(m_manageHost);
     m_pages->addWidget(framedScroll(manageScroll));
-    body->addWidget(m_pages, 1);
-    root->addLayout(body, 1);
+    main->addWidget(m_pages, 1);
 
     auto *bottom = new QHBoxLayout();
+    bottom->setContentsMargins(tk::space(3), 0, tk::space(3), 0);
     m_status = new QLabel(this);
     m_status->setProperty("kaiRole", QStringLiteral("caption"));
     m_status->setWordWrap(true);
@@ -491,8 +411,9 @@ void StoreWindow::setupUi()
     m_cancelButton->hide();
     connect(m_cancelButton, &QPushButton::clicked, this, [this]() { cancelInstall(); });
     bottom->addWidget(m_cancelButton);
-    root->addLayout(bottom);
-    applyResponsive();
+    main->addLayout(bottom);
+    root->addLayout(main, 1);
+    showPlaceholder();
 }
 
 void StoreWindow::setStatus(const QString &text)
@@ -526,6 +447,12 @@ void StoreWindow::reload()
     }
     m_result = engine::StoreCatalogResult();
     m_banner->setVisible(false);
+    {
+        QSignalBlocker blocker(m_openTabs);
+        while (m_openTabs->count() > 0) m_openTabs->removeTab(0);
+    }
+    m_openTabs->setVisible(false);
+    showPlaceholder();
     rebuildGrid();
     const core::StoreProviderConfig &p = m_providers.at(m_providerIndex);
     engine::StoreClient::Options options;
@@ -575,27 +502,16 @@ QString StoreWindow::categoryName(const QString &id) const
 
 void StoreWindow::rebuildCategories()
 {
-    QSignalBlocker blocker(m_categoryList);
-    QSignalBlocker comboBlocker(m_categoryCombo);
-    m_categoryList->clear();
+    QSignalBlocker blocker(m_categoryCombo);
     m_categoryCombo->clear();
-    auto *all = new QListWidgetItem(utils::tr(QStringLiteral("store.window.all")), m_categoryList);
-    all->setData(Qt::UserRole, QString());
+    m_categoryCombo->addItem(utils::tr(QStringLiteral("store.window.all")), QString());
     QStringList ids;
     for (const core::StoreCategory &c : m_result.catalog.header.categories) ids << c.id;
     for (const core::StoreIndexEntry &e : m_result.catalog.packages) {
         if (!e.category.isEmpty() && !ids.contains(e.category)) ids << e.category;
     }
-    for (const QString &id : ids) {
-        auto *item = new QListWidgetItem(categoryName(id), m_categoryList);
-        item->setData(Qt::UserRole, id);
-    }
-    for (int i = 0; i < m_categoryList->count(); ++i) {
-        m_categoryCombo->addItem(m_categoryList->item(i)->text());
-    }
+    for (const QString &id : ids) m_categoryCombo->addItem(categoryName(id), id);
     m_category.clear();
-    m_categoryList->setCurrentRow(0);
-    m_categoryCombo->setCurrentIndex(0);
 }
 
 bool StoreWindow::matchesFilter(const core::StoreIndexEntry &e) const
@@ -706,7 +622,12 @@ QWidget *StoreWindow::buildCard(const core::StoreIndexEntry &entry)
     const QString lang = utils::TranslationManager::instance().currentLanguage();
     auto *summary = new QLabel(row);
     summary->setStyleSheet(QStringLiteral("QLabel { color: %1; background: transparent; }").arg(compatible ? tk::mutedFg() : tint(tk::mutedFg(), 0.6)));
-    summary->setText(QFontMetrics(summary->font()).elidedText(entry.summary.resolve(lang), Qt::ElideRight, 230));
+    summary->ensurePolished();
+    for (QLabel *line : {name, summary}) {
+        line->setMinimumWidth(1);
+        line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); // texto longo é cortado, não alarga a lista
+    }
+    summary->setText(QFontMetrics(summary->font()).elidedText(entry.summary.resolve(lang), Qt::ElideRight, kSidebarWidth - kTile - 72));
     text->addWidget(summary);
     auto *chips = new QHBoxLayout();
     chips->setSpacing(tk::space(1));
@@ -746,7 +667,45 @@ void StoreWindow::showPlaceholder()
     m_detailLayout->addWidget(label);
     m_detailLayout->addStretch(1);
     applySelection();
-    applyResponsive();
+}
+
+void StoreWindow::showDetail(const QString &packageId)
+{
+    QString name;
+    for (const core::StoreIndexEntry &e : m_result.catalog.packages) {
+        if (e.id == packageId) name = e.name;
+    }
+    if (name.isEmpty()) {
+        return;
+    }
+    {
+        QSignalBlocker blocker(m_openTabs);
+        int index = -1;
+        for (int i = 0; i < m_openTabs->count(); ++i) {
+            if (m_openTabs->tabData(i).toString() == packageId) index = i;
+        }
+        if (index < 0) {
+            index = m_openTabs->addTab(name);
+            m_openTabs->setTabData(index, packageId);
+        }
+        m_openTabs->setCurrentIndex(index);
+    }
+    m_openTabs->setVisible(true);
+    renderDetail(packageId);
+}
+
+void StoreWindow::closeDetailTab(int index)
+{
+    {
+        QSignalBlocker blocker(m_openTabs);
+        m_openTabs->removeTab(index);
+    }
+    m_openTabs->setVisible(m_openTabs->count() > 0);
+    if (m_openTabs->count() == 0) {
+        showPlaceholder();
+    } else {
+        renderDetail(m_openTabs->tabData(m_openTabs->currentIndex()).toString());
+    }
 }
 
 void StoreWindow::fetchIcon(const core::StoreIndexEntry &entry, QLabel *target)
@@ -782,14 +741,12 @@ void StoreWindow::showGrid()
         QSignalBlocker blocker(m_tabs);
         m_tabs->setCurrentIndex(0);
     }
-    applyResponsive();
 }
 
 void StoreWindow::showManage()
 {
     rebuildManage();
     m_pages->setCurrentIndex(1);
-    applyResponsive();
 }
 
 void StoreWindow::recordsChanged()
@@ -976,7 +933,7 @@ void StoreWindow::rebuildManage()
     m_manageLayout->addStretch(1);
 }
 
-void StoreWindow::showDetail(const QString &packageId)
+void StoreWindow::renderDetail(const QString &packageId)
 {
     const core::StoreIndexEntry *found = nullptr;
     for (const core::StoreIndexEntry &e : m_result.catalog.packages) {
@@ -991,39 +948,44 @@ void StoreWindow::showDetail(const QString &packageId)
     const core::StoreProviderConfig &provider = m_providers.at(m_providerIndex);
     const QString lang = utils::TranslationManager::instance().currentLanguage();
 
-
-    auto *headRow = new QHBoxLayout();
-    headRow->setSpacing(tk::space(3));
-    headRow->addWidget(makeTile(m_detailHost, 56));
+    // Cabeçalho: ícone grande à esquerda; nome, identificação, resumo e ações à direita.
+    auto *head = new QHBoxLayout();
+    head->setSpacing(tk::space(5));
+    QLabel *bigIcon = makeTile(m_detailHost, 96);
+    head->addWidget(bigIcon, 0, Qt::AlignTop);
+    fetchIcon(entry, bigIcon);
+    auto *headText = new QVBoxLayout();
+    headText->setSpacing(tk::space(1));
     auto *title = new QLabel(entry.name, m_detailHost);
     title->setProperty("kaiRole", QStringLiteral("title"));
     QFont titleFont = title->font();
-    titleFont.setPointSizeF(titleFont.pointSizeF() + 5);
+    titleFont.setPointSizeF(titleFont.pointSizeF() + 8);
     titleFont.setWeight(QFont::DemiBold);
     title->setFont(titleFont);
-    headRow->addWidget(title, 1);
-    m_detailLayout->addLayout(headRow);
-
-    auto *chips = new QHBoxLayout();
-    chips->addWidget(makeChip(m_detailHost, core::storeKindLabel(entry.kind), tk::mutedFg()));
-    chips->addWidget(makeChip(m_detailHost, core::storeTrustLabel(core::storeTrustName(provider.trust)), trustColor(provider.trust)));
-    chips->addWidget(makeChip(m_detailHost, signatureText(m_result.signature),
-                              m_result.signature == engine::StoreSignatureState::Invalid ? tk::errorFg() : tk::mutedFg()));
-    chips->addStretch(1);
-    m_detailLayout->addLayout(chips);
-
+    headText->addWidget(title);
+    auto *ident = new QLabel(QStringLiteral("%1 · %2").arg(entry.id, entry.latest), m_detailHost);
+    ident->setProperty("kaiRole", QStringLiteral("caption"));
+    headText->addWidget(ident);
     auto *summary = new QLabel(entry.summary.resolve(lang), m_detailHost);
     summary->setWordWrap(true);
-    m_detailLayout->addWidget(summary);
+    headText->addWidget(summary);
+    head->addLayout(headText, 1);
+    m_detailLayout->addLayout(head);
 
-    // Descrição (Markdown sem HTML) e metadados chegam com o manifesto.
+    auto *line = new QFrame(m_detailHost);
+    line->setFixedHeight(1);
+    line->setStyleSheet(QStringLiteral("background: %1; border: none; border-radius: 0px;").arg(tk::borderColor()));
+
+    // Corpo: descrição (e capturas) à esquerda, informações à direita.
+    auto *body = new QHBoxLayout();
+    body->setSpacing(tk::space(5));
+    auto *left = new QVBoxLayout();
     auto *description = new MarkdownView(m_detailHost);
     description->setOpenLinks(false);
     description->setOpenExternalLinks(false);
-    description->setMinimumHeight(140);
     description->setFrameShape(QFrame::NoFrame);
-    description->setStyleSheet(QStringLiteral("QTextBrowser { background: transparent; border: none; }"));
-    m_detailLayout->addWidget(description);
+    description->setStyleSheet(QStringLiteral("QTextBrowser { background: transparent; border: none; border-radius: 0px; }"));
+    left->addWidget(description, 1);
     // Capturas de tela do pacote (media.screenshots), em fileira rolável; só aparece se houver.
     auto *shotsScroll = new QScrollArea(m_detailHost);
     shotsScroll->setFrameShape(QFrame::NoFrame);
@@ -1037,11 +999,25 @@ void StoreWindow::showDetail(const QString &packageId)
     shotsLayout->setContentsMargins(0, 0, 0, 0);
     shotsLayout->setSpacing(tk::space(2));
     shotsScroll->setWidget(shotsHost);
-    m_detailLayout->addWidget(shotsScroll);
-    auto *meta = new QLabel(m_detailHost);
+    left->addWidget(shotsScroll);
+    body->addLayout(left, 1);
+
+    auto *infoHost = new QWidget(m_detailHost);
+    infoHost->setFixedWidth(220);
+    infoHost->setStyleSheet(QStringLiteral("background: transparent;"));
+    auto *info_ = new QVBoxLayout(infoHost);
+    info_->setContentsMargins(0, 0, 0, 0);
+    info_->setSpacing(tk::space(2));
+    info_->addWidget(makeChip(infoHost, core::storeKindLabel(entry.kind), tk::mutedFg()));
+    info_->addWidget(makeChip(infoHost, core::storeTrustLabel(core::storeTrustName(provider.trust)), trustColor(provider.trust)));
+    info_->addWidget(makeChip(infoHost, signatureText(m_result.signature),
+                              m_result.signature == engine::StoreSignatureState::Invalid ? tk::errorFg() : tk::mutedFg()));
+    auto *meta = new QLabel(infoHost);
     meta->setWordWrap(true);
     meta->setProperty("kaiRole", QStringLiteral("caption"));
-    m_detailLayout->addWidget(meta);
+    info_->addWidget(meta);
+    info_->addStretch(1);
+    body->addWidget(infoHost);
 
     // Versões: as incompatíveis ficam cinza, com o motivo.
     auto *versions = new QComboBox(m_detailHost);
@@ -1061,14 +1037,13 @@ void StoreWindow::showDetail(const QString &packageId)
         if (c.ok && firstCompatible < 0) firstCompatible = i;
     }
     versions->setCurrentIndex(qMax(0, firstCompatible));
-    m_detailLayout->addWidget(versions);
 
     const InstalledInfo info = installedInfo(entry);
     if (info.installed) {
         auto *state = new QLabel(info.update ? utils::tr(QStringLiteral("store.detail.installed_update")).arg(info.version, info.updateVersion)
                                              : utils::tr(QStringLiteral("store.detail.installed")).arg(info.version),
                                  m_detailHost);
-        m_detailLayout->addWidget(state);
+        headText->addWidget(state);
     }
 
     auto *buttons = new QHBoxLayout();
@@ -1116,10 +1091,12 @@ void StoreWindow::showDetail(const QString &packageId)
         connect(remove, &QPushButton::clicked, this, [this, entry, info]() { confirmUninstall(entry, info.folderId); });
         buttons->addWidget(remove);
     }
+    buttons->addWidget(versions);
     buttons->addStretch(1);
-    m_detailLayout->addLayout(buttons);
-    m_detailLayout->addStretch(1);
-    m_pages->setCurrentIndex(0);
+    headText->addLayout(buttons);
+    m_detailLayout->addWidget(line);
+    m_detailLayout->addLayout(body, 1);
+    showGrid();
     applySelection();
 
     // Manifesto da versão mostrada (a compatível mais nova, ou a mais nova).
@@ -1143,7 +1120,7 @@ void StoreWindow::showDetail(const QString &packageId)
                 return;
             }
             const core::StoreManifest mf = r.manifest;
-            const QString markdown = mf.description.resolve(lang);
+            const QString markdown = core::sanitizeStoreHtml(mf.description.resolve(lang));
             QStringList lines;
             if (!mf.author.isEmpty()) lines << utils::tr(QStringLiteral("store.detail.author")).arg(mf.author);
             if (!mf.license.isEmpty()) lines << utils::tr(QStringLiteral("store.detail.license")).arg(mf.license);
@@ -1156,6 +1133,11 @@ void StoreWindow::showDetail(const QString &packageId)
             static const QRegularExpression imageRef(QStringLiteral(R"(!\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\))"));
             QStringList mdImages;
             for (auto m = imageRef.globalMatch(markdown); m.hasNext();) {
+                const QString path = m.next().captured(1);
+                if (core::isSafeStorePath(path) && isRasterPath(path) && !mdImages.contains(path)) mdImages << path;
+            }
+            static const QRegularExpression htmlImage(QStringLiteral(R"re(<img[^>]*\ssrc="([^"]+)")re"));
+            for (auto m = htmlImage.globalMatch(markdown); m.hasNext();) {
                 const QString path = m.next().captured(1);
                 if (core::isSafeStorePath(path) && isRasterPath(path) && !mdImages.contains(path)) mdImages << path;
             }
@@ -1179,8 +1161,12 @@ void StoreWindow::showDetail(const QString &packageId)
                     if (pm.width() > 560) pm = pm.scaledToWidth(560, Qt::SmoothTransformation);
                     descBox->images.insert(path, pm);
                 }
-                descBox->document()->setMarkdown(markdown, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub)
-                                                               | QTextDocument::MarkdownNoHTML);
+                // Descrição que começa com uma tag é uma página HTML; o resto é Markdown (com HTML saneado no meio).
+                if (markdown.trimmed().startsWith(QLatin1Char('<'))) {
+                    descBox->document()->setHtml(markdown);
+                } else {
+                    descBox->document()->setMarkdown(markdown, QTextDocument::MarkdownDialectGitHub);
+                }
                 // A descrição já diz o que o resumo diz: não repete.
                 if (summaryBox && !markdown.trimmed().isEmpty()) summaryBox->setVisible(false);
                 if (shotsBox && shotsLay) {
@@ -1217,7 +1203,6 @@ void StoreWindow::showDetail(const QString &packageId)
             }
         });
     }
-    applyResponsive();
 }
 
 void StoreWindow::cancelInstall()
@@ -1304,7 +1289,7 @@ void StoreWindow::finishInstall(const engine::StoreStagedPackage &staged, const 
         engine::StoreInstaller::discard(staged);
     }
     recordsChanged();
-    if (!m_detailId.isEmpty()) showDetail(m_detailId);
+    if (!m_detailId.isEmpty()) renderDetail(m_detailId);
 }
 
 void StoreWindow::confirmUninstall(const core::StoreIndexEntry &entry, const QString &folderId)
@@ -1336,7 +1321,7 @@ void StoreWindow::confirmUninstall(const core::StoreIndexEntry &entry, const QSt
         setStatus(message);
     }
     recordsChanged();
-    showDetail(entry.id);
+    renderDetail(entry.id);
 }
 
 } // namespace kai::ui

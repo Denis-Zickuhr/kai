@@ -272,12 +272,16 @@ int remapCollidingStoreIds(QVector<Folder> &folders, QVector<Command> &commands,
         fixList(f.hooks.pre);
         fixList(f.hooks.post);
         fixList(f.hooks.cleanup);
+        fixList(f.hooks.hidden);
+        fixList(f.hooks.expanded);
     }
     for (Command &c : commands) {
         fix(c.folderId);
         fixList(c.hooks.pre);
         fixList(c.hooks.post);
         fixList(c.hooks.cleanup);
+        fixList(c.hooks.hidden);
+        fixList(c.hooks.expanded);
     }
     return static_cast<int>(renamed.size());
 }

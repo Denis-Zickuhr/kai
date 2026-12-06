@@ -10,7 +10,6 @@
 #include "core/store-local.h"
 #include "ui/features/collections/project-selector.h"
 #include "utils/logger.h"
-#include "utils/path-format.h"
 #include "utils/translation-manager.h"
 
 namespace kai::ui {
@@ -72,7 +71,7 @@ bool MainWindow::installStorePackage(const core::StoreInstallRequest &request, Q
         if (!installDir.isEmpty()) QDir(installDir).removeRecursively();
         return false;
     };
-    ProjectImportResult result = m_projectSelector->importFromDirectory(directory, utils::toPosixPath(directory), false);
+    ProjectImportResult result = m_projectSelector->importFromDirectory(directory, directory, false);
     if (!result.success) {
         message = result.errorMessage;
         return abort();

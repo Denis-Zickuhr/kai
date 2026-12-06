@@ -1,0 +1,9 @@
+env_vars:
+  KAI_BUILD_DIR: "dist/dev"
+  KAI_DEV_CONTAINER: "kai-dev"
+format: 2
+kai_export:
+  id_free: true
+  scope: "folder"
+  version: 1
+root: ".."

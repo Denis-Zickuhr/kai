@@ -1,0 +1,15 @@
+cli_path: "windows"
+command: |
+  PRE=$(sed -n 's/^set(KAI_VERSION_PRERELEASE "\([^"]*\)".*/\1/p' CMakeLists.txt)
+  WORDS=(amber basalt cedar dune ember fjord garnet harbor indigo juniper kelp lichen mango nimbus onyx pebble quartz raven sorrel tundra umber velvet willow yarrow zephyr)
+  export KAI_VERSION_PRERELEASE="${PRE:+$PRE-}${WORDS[RANDOM % ${#WORDS[@]}]}"
+  echo "Building Kai $KAI_VERSION_PRERELEASE (base version + random word)"
+  KAI_BUILD_INSTALLER=1 docker compose run --rm build-windows || exit $?
+  echo "[KAI:link Open dist folder|$PWD/dist]"
+  echo "[KAI:copy Copy the dist path|$PWD/dist]"
+terminal_actions: true
+description: "Cross-compiles the portable Windows build plus the installer; the output goes to dist/."
+icon: "package"
+name: "Build Windows package"
+order: 18
+type: "command"

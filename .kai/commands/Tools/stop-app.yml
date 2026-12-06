@@ -1,0 +1,7 @@
+cli_path: "down"
+command: "docker compose -f docker/docker-compose.yml down"
+description: "Stops and removes the kai-dev container."
+icon: "power-off"
+name: "Stop app"
+order: 10
+type: "command"

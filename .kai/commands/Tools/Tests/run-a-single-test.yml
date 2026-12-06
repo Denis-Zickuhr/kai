@@ -1,0 +1,14 @@
+cli_path: "one"
+command: "docker exec {{KAI_DEV_CONTAINER}} bash -c \"cd /workspace && ./{{KAI_BUILD_DIR}}/bin/{{test}}\""
+description: "Runs a single test binary from the repository root, so tests that look up assets/ find them."
+icon: "flask-conical"
+name: "Run a single test"
+order: 14
+params:
+  - default: "test_i18n_sync"
+    description: "Name of the test binary in dist/dev/bin, e.g. test_cli_completion."
+    label: "Test binary"
+    name: "test"
+    optional: true
+    type: "text"
+type: "command"

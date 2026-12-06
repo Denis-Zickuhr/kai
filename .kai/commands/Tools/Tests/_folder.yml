@@ -1,0 +1,4 @@
+cli_description: "Qt Test suite"
+cli_path: "test"
+icon: "flask-conical"
+order: 12

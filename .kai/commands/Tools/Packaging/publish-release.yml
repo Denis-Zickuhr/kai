@@ -1,0 +1,9 @@
+cli_path: "publish"
+command_file: "publish-release.py"
+description: "Builds origin/main or origin/beta in Docker, signs the checksums and publishes the GitHub release."
+icon: "rocket"
+kip: true
+language: "python"
+name: "Publish release"
+order: 19
+type: "command"

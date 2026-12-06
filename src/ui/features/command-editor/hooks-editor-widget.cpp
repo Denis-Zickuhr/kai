@@ -1,306 +1,333 @@
 #include "ui/features/command-editor/hooks-editor-widget.h"
-#include "ui/shared/fuzzy-search.h"
-#include "utils/translation-manager.h"
-#include "utils/design-tokens.h"
 
-#include <QVBoxLayout>
+#include "ui/shared/hook-phase-chip.h"
+
+#include "ui/shared/dialog-utils.h"
+#include "ui/shared/draggable-table-widget.h"
+#include "ui/shared/table-utils.h"
+#include "utils/design-tokens.h"
+#include "utils/translation-manager.h"
+
+#include <QAbstractItemView>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCompleter>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFontMetrics>
 #include <QHBoxLayout>
-#include <QListWidget>
+#include <QHeaderView>
 #include <QLabel>
-#include <QFrame>
-#include <QLineEdit>
 #include <QPushButton>
-#include <QStackedWidget>
-#include <QSignalBlocker>
+#include <QSet>
+#include <QVBoxLayout>
 
 namespace kai::ui {
 namespace tk = utils::tokens;
 
 namespace {
-constexpr int kCommandIdRole = Qt::UserRole + 1;
-}
 
-HooksEditorWidget::HooksEditorWidget(QWidget *parent)
-    : QWidget(parent)
+constexpr int kColDrag = 0;
+constexpr int kColName = 1;
+constexpr int kColPhases = 2;
+constexpr int kColActions = 3;
+
+// Ordem única a partir das três listas, respeitando a ordem relativa de cada uma; se elas se contradizem, vale a
+// primeira lista que ainda tiver itens.
+QStringList mergedOrder(QVector<QStringList> lists)
 {
-    setupUi();
-}
-
-void HooksEditorWidget::setupUi()
-{
-    auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->setSpacing(tk::space(2));
-
-    auto *headerLayout = new QHBoxLayout();
-    headerLayout->setSpacing(tk::space(2));
-
-    auto *segmented = new QWidget(this);
-    segmented->setAttribute(Qt::WA_StyledBackground, true);
-    segmented->setStyleSheet(QStringLiteral(
-        "background-color: %1; border-radius: %2px;").arg(tk::bg()).arg(tk::radiusMd()));
-    auto *segmentedLayout = new QHBoxLayout(segmented);
-    segmentedLayout->setContentsMargins(2, 2, 2, 2);
-    segmentedLayout->setSpacing(2);
-    const QString segmentCss = QStringLiteral(
-        "QPushButton { border: none; border-radius: %1px; padding: %2px %3px; font-weight: 600;"
-        " background: transparent; color: %4; }"
-        "QPushButton:checked { background-color: %5; color: %6; }")
-        .arg(tk::radiusSm()).arg(tk::space(1)).arg(tk::space(3))
-        .arg(tk::mutedFg()).arg(tk::accent()).arg(tk::bg());
-    m_preTabButton = new QPushButton(segmented);
-    m_postTabButton = new QPushButton(segmented);
-    m_cleanupTabButton = new QPushButton(segmented);
-    int phaseIndex = 0;
-    for (QPushButton *btn : {m_preTabButton, m_postTabButton, m_cleanupTabButton}) {
-        btn->setCheckable(true);
-        btn->setCursor(Qt::PointingHandCursor);
-        btn->setStyleSheet(segmentCss);
-        segmentedLayout->addWidget(btn);
-        connect(btn, &QPushButton::clicked, this, [this, phaseIndex]() { switchPhase(phaseIndex); });
-        ++phaseIndex;
-    }
-    m_preTabButton->setChecked(true);
-    headerLayout->addWidget(segmented, 0, Qt::AlignVCenter);
-    headerLayout->addStretch(1);
-
-    m_search = new QLineEdit(this);
-    m_search->setPlaceholderText(utils::tr(QStringLiteral("hooks_editor.search_placeholder")));
-    m_search->setClearButtonEnabled(true);
-    m_search->setMaximumWidth(220);
-    connect(m_search, &QLineEdit::textChanged, this, [this](const QString &q) {
-        applyFilter(m_listStack->currentWidget() == m_preList ? m_preList
-                  : m_listStack->currentWidget() == m_postList ? m_postList : m_cleanupList, q);
-    });
-    headerLayout->addWidget(m_search, 0, Qt::AlignVCenter);
-
-    mainLayout->addLayout(headerLayout);
-
-    m_listStack = new QStackedWidget(this);
-    // Transparente: o fundo escuro global pintava um retângulo quadrado atrás da lista arredondada.
-    // Qualificado pelo nome para não cascatear nos filhos.
-    m_listStack->setObjectName(QStringLiteral("hooksListStack"));
-    m_listStack->setStyleSheet(QStringLiteral("QStackedWidget#hooksListStack { background: transparent; }"));
-    m_listStack->setMinimumHeight(220);
-
-    auto makeList = [this]() {
-        auto *list = new QListWidget(m_listStack);
-        list->setFrameShape(QFrame::NoFrame);
-        list->setProperty("kaiRole", QStringLiteral("insetList")); // caixa escura com o raio da preferência de cantos
-        // Altura mínima fica no QStackedWidget: dentro dele o layout não a respeitava e o pai cortava a base.
-        connect(list, &QListWidget::itemChanged, this, [this](QListWidgetItem *) {
-            updatePhaseButtonLabels();
-            refreshCrossPhaseAnnotations();
-            emit changed();
-        });
-        return list;
-    };
-    m_preList = makeList();
-    m_postList = makeList();
-    // Cleanup roda sempre ao terminar (sucesso, falha, crash, Stop, Reset): cobre o que encerrar o processo não desmonta.
-    m_cleanupList = makeList();
-    m_cleanupList->setToolTip(utils::tr(QStringLiteral("hooks_editor.cleanup.tip")));
-
-    m_listStack->addWidget(m_preList);
-    m_listStack->addWidget(m_postList);
-    m_listStack->addWidget(m_cleanupList);
-    mainLayout->addWidget(m_listStack, 1);
-
-    updatePhaseButtonLabels();
-}
-
-void HooksEditorWidget::switchPhase(int phaseIndex)
-{
-    m_activePhase = phaseIndex;
-    m_preTabButton->setChecked(phaseIndex == 0);
-    m_postTabButton->setChecked(phaseIndex == 1);
-    m_cleanupTabButton->setChecked(phaseIndex == 2);
-    m_listStack->setCurrentIndex(phaseIndex);
-    // Reaplica a busca na lista recém-exibida (mantém o texto).
-    applyFilter(m_listStack->currentWidget() == m_preList ? m_preList
-              : m_listStack->currentWidget() == m_postList ? m_postList : m_cleanupList,
-              m_search->text());
-}
-
-void HooksEditorWidget::updatePhaseButtonLabels()
-{
-    auto label = [](const QString &key, int count) {
-        return QStringLiteral("%1 (%2)").arg(utils::tr(key)).arg(count);
-    };
-    m_preTabButton->setText(label(QStringLiteral("hooks_editor.pre"), checkedIds(m_preList).size()));
-    m_postTabButton->setText(label(QStringLiteral("hooks_editor.post"), checkedIds(m_postList).size()));
-    m_cleanupTabButton->setText(label(QStringLiteral("hooks_editor.cleanup"), checkedIds(m_cleanupList).size()));
-}
-
-void HooksEditorWidget::refreshCrossPhaseAnnotations()
-{
-    // Anota (tag como "[PRE-HOOK]") os itens já marcados em outra fase.
-    const QStringList preIds = checkedIds(m_preList);
-    const QStringList postIds = checkedIds(m_postList);
-    const QStringList cleanupIds = checkedIds(m_cleanupList);
-
-    auto annotate = [this](QListWidget *list, const QStringList &otherPhaseIds1, const QString &tag1,
-                            const QStringList &otherPhaseIds2, const QString &tag2) {
-        for (int i = 0; i < list->count(); ++i) {
-            QListWidgetItem *item = list->item(i);
-            const QString id = item->data(kCommandIdRole).toString();
-            const core::Command *cmd = nullptr;
-            for (const core::Command &c : m_availableCommands) {
-                if (c.id == id) { cmd = &c; break; }
+    QStringList order;
+    for (;;) {
+        QString pick;
+        QString fallback;
+        for (const QStringList &list : std::as_const(lists)) {
+            if (list.isEmpty()) continue;
+            const QString head = list.first();
+            if (fallback.isEmpty()) fallback = head;
+            bool blocked = false;
+            for (const QStringList &other : std::as_const(lists)) {
+                blocked = blocked || other.indexOf(head) > 0;
             }
-            if (!cmd) {
-                // Pode ser resultado de busca de fora da pasta (universo completo).
-                for (const core::Command &c : m_allCommands) {
-                    if (c.id == id) { cmd = &c; break; }
-                }
+            if (!blocked) {
+                pick = head;
+                break;
             }
-            if (!cmd) {
-                continue;
-            }
-            QStringList tags;
-            if (otherPhaseIds1.contains(id)) tags << tag1;
-            if (otherPhaseIds2.contains(id)) tags << tag2;
-            item->setText(tags.isEmpty() ? cmd->name
-                : QStringLiteral("%1   [%2]").arg(cmd->name, tags.join(QStringLiteral(" · "))));
         }
-    };
-    const QString preTag = utils::tr(QStringLiteral("hooks_editor.tag.pre"));
-    const QString postTag = utils::tr(QStringLiteral("hooks_editor.tag.post"));
-    const QString cleanupTag = utils::tr(QStringLiteral("hooks_editor.tag.cleanup"));
-    annotate(m_preList, postIds, postTag, cleanupIds, cleanupTag);
-    annotate(m_postList, preIds, preTag, cleanupIds, cleanupTag);
-    annotate(m_cleanupList, preIds, preTag, postIds, postTag);
+        if (pick.isEmpty()) pick = fallback;
+        if (pick.isEmpty()) return order;
+        order << pick;
+        for (QStringList &list : lists) list.removeAll(pick);
+    }
 }
 
-void HooksEditorWidget::applyFilter(QListWidget *list, const QString &query)
-{
-    if (!list) {
-        return;
-    }
-    // Preserva o marcado: trocar a fonte (pasta <-> app inteiro) não pode desmarcar hooks.
-    const QStringList selected = checkedIds(list);
-
-    const QString trimmed = query.trimmed();
-    if (trimmed.isEmpty()) {
-        populateList(list, m_availableCommands, selected);
-        return;
-    }
-
-    // Pesquisando: universo completo com fuzzy match no nome; sem setAllAvailableCommands, o conjunto da pasta.
-    const QVector<core::Command> &pool = m_allCommands.isEmpty() ? m_availableCommands : m_allCommands;
-    QStringList names;
-    names.reserve(pool.size());
-    for (const core::Command &cmd : pool) {
-        names << cmd.name;
-    }
-    const QVector<FuzzyMatchResult> matches = FuzzyMatcher::search(trimmed, names);
-    QVector<core::Command> filtered;
-    filtered.reserve(matches.size());
-    for (const FuzzyMatchResult &m : matches) {
-        if (m.originalIndex >= 0 && m.originalIndex < pool.size()) {
-            filtered << pool.at(m.originalIndex);
-        }
-    }
-    populateList(list, filtered, selected);
-}
-
-namespace {
-// Comando KIP não pode ser hook (spec 11 §15): o picker nem o oferece.
+// Comando KIP não pode ser hook (spec 11 §15): o formulário nem o oferece.
 QVector<core::Command> withoutKipCommands(const QVector<core::Command> &commands)
 {
     QVector<core::Command> out;
     for (const core::Command &c : commands) {
-        if (!(core::showsKipView(c))) {
-            out.append(c);
-        }
+        if (!core::showsKipView(c)) out.append(c);
     }
     return out;
 }
+
 } // namespace
+
+HooksEditorWidget::HooksEditorWidget(QWidget *parent)
+    : QWidget(parent)
+{
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    m_table = new DraggableTableWidget(0, 4, this);
+    configureTable(m_table, {
+        {QString(), dragHandleColumnWidth(), false},
+        {QString(), 240, true},
+        {QString(), 220, false},
+        {QString(), rowActionsColumnWidth(), false},
+    });
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    // Linhas limpas: sem divisórias nem moldura própria (o cartão já delimita), com o canto da preferência do usuário.
+    m_table->setShowGrid(false);
+    m_table->setFrameShape(QFrame::NoFrame);
+    m_table->setStyleSheet(QStringLiteral("QTableWidget { border: none; border-radius: %1px; }").arg(tk::radiusSm()));
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->horizontalHeader()->setVisible(false);
+    m_table->horizontalHeader()->setStretchLastSection(false);
+    m_table->horizontalHeader()->setSectionResizeMode(kColName, QHeaderView::Stretch);
+    m_table->verticalHeader()->setVisible(false);
+    m_table->verticalHeader()->setDefaultSectionSize(standardRowHeight());
+    m_table->setMinimumHeight(200);
+    connect(m_table, &DraggableTableWidget::rowMoved, this, &HooksEditorWidget::moveRow);
+    connect(m_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+        if (row < 0 || row >= m_rows.size()) return;
+        Row edited = m_rows.at(row);
+        if (editRow(edited, row)) {
+            m_rows[row] = edited;
+            m_edited = true;
+            rebuildTable();
+        }
+    });
+    layout->addWidget(m_table);
+}
 
 void HooksEditorWidget::setAvailableCommands(const QVector<core::Command> &availableCommands)
 {
     m_availableCommands = withoutKipCommands(availableCommands);
-    populateList(m_preList, m_availableCommands, {});
-    populateList(m_postList, m_availableCommands, {});
-    populateList(m_cleanupList, m_availableCommands, {});
-    updatePhaseButtonLabels();
+    rebuildTable();
 }
 
 void HooksEditorWidget::setAllAvailableCommands(const QVector<core::Command> &allCommands)
 {
     m_allCommands = withoutKipCommands(allCommands);
+    rebuildTable();
 }
 
-void HooksEditorWidget::populateList(QListWidget *list, const QVector<core::Command> &source, const QStringList &selectedIds)
+QVector<core::Command> HooksEditorWidget::candidates() const
 {
-    const QSignalBlocker blocker(list); // evita disparar itemChanged N vezes ao popular
-    list->clear();
-    for (const core::Command &command : source) {
-        auto *item = new QListWidgetItem(command.name, list);
-        item->setData(kCommandIdRole, command.id);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(selectedIds.contains(command.id) ? Qt::Checked : Qt::Unchecked);
+    QVector<core::Command> out = m_availableCommands;
+    QSet<QString> seen;
+    for (const core::Command &c : std::as_const(out)) seen.insert(c.id);
+    for (const core::Command &c : m_allCommands) {
+        if (!seen.contains(c.id)) out << c;
     }
-    refreshCrossPhaseAnnotations();
-    emit changed();
+    return out;
 }
 
-QStringList HooksEditorWidget::checkedIds(QListWidget *list)
+QString HooksEditorWidget::commandName(const QString &id) const
 {
-    QStringList ids;
-    for (int i = 0; i < list->count(); ++i) {
-        QListWidgetItem *item = list->item(i);
-        if (item->checkState() == Qt::Checked) {
-            ids << item->data(kCommandIdRole).toString();
-        }
+    for (const core::Command &c : candidates()) {
+        if (c.id == id) return c.name;
     }
-    return ids;
-}
-
-namespace {
-// Hooks salvos que apontam para comando fora do escopo da pasta (possível via busca) continuam marcados ao reabrir.
-QVector<core::Command> sourceIncluding(const QVector<core::Command> &base,
-                                        const QVector<core::Command> &pool,
-                                        const QStringList &requiredIds)
-{
-    QVector<core::Command> result = base;
-    for (const QString &id : requiredIds) {
-        bool present = false;
-        for (const core::Command &c : result) {
-            if (c.id == id) { present = true; break; }
-        }
-        if (present) {
-            continue;
-        }
-        for (const core::Command &c : pool) {
-            if (c.id == id) { result << c; break; }
-        }
-    }
-    return result;
-}
+    return id;
 }
 
 void HooksEditorWidget::setHooks(const core::Hooks &hooks)
 {
-    populateList(m_preList, sourceIncluding(m_availableCommands, m_allCommands, hooks.pre), hooks.pre);
-    populateList(m_postList, sourceIncluding(m_availableCommands, m_allCommands, hooks.post), hooks.post);
-    populateList(m_cleanupList, sourceIncluding(m_availableCommands, m_allCommands, hooks.cleanup), hooks.cleanup);
-    updatePhaseButtonLabels();
+    m_original = hooks;
+    m_edited = false;
+    m_rows.clear();
+    for (const QString &id : mergedOrder({hooks.pre, hooks.post, hooks.cleanup})) {
+        m_rows.append({id, hooks.pre.contains(id), hooks.post.contains(id), hooks.cleanup.contains(id),
+                       hooks.hidden.contains(id), hooks.expanded.contains(id)});
+    }
+    rebuildTable();
 }
 
 core::Hooks HooksEditorWidget::hooks() const
 {
-    core::Hooks result;
-    result.pre = checkedIds(m_preList);
-    result.post = checkedIds(m_postList);
-    result.cleanup = checkedIds(m_cleanupList);
-    return result;
+    if (!m_edited) return m_original;
+    core::Hooks out;
+    for (const Row &row : m_rows) {
+        if (row.pre) out.pre << row.commandId;
+        if (row.post) out.post << row.commandId;
+        if (row.cleanup) out.cleanup << row.commandId;
+        if (row.hidden) out.hidden << row.commandId;
+        if (row.expanded) out.expanded << row.commandId;
+    }
+    return out;
 }
 
 int HooksEditorWidget::totalCount() const
 {
-    return checkedIds(m_preList).size() + checkedIds(m_postList).size() + checkedIds(m_cleanupList).size();
+    int count = 0;
+    for (const Row &row : m_rows) count += int(row.pre) + int(row.post) + int(row.cleanup);
+    return count;
+}
+
+void HooksEditorWidget::moveRow(int fromRow, int toRow)
+{
+    if (fromRow < 0 || fromRow >= m_rows.size() || toRow < 0) return;
+    int insertAt = (toRow > fromRow) ? toRow - 1 : toRow;
+    insertAt = qBound(0, insertAt, m_rows.size() - 1);
+    if (insertAt == fromRow) return;
+    const Row moved = m_rows.takeAt(fromRow);
+    m_rows.insert(insertAt, moved);
+    m_edited = true;
+    rebuildTable();
+    m_table->setCurrentCell(insertAt, kColName);
+}
+
+void HooksEditorWidget::removeRow(int row)
+{
+    if (row < 0 || row >= m_rows.size()) return;
+    m_rows.remove(row);
+    m_edited = true;
+    rebuildTable();
+}
+
+void HooksEditorWidget::rebuildTable()
+{
+    m_table->setRowCount(0);
+    m_table->setRowCount(m_rows.size());
+    int phasesWidth = 0;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const Row &row = m_rows.at(i);
+        m_table->setCellWidget(i, kColDrag, makeDragHandleCell(m_table));
+        auto *name = new QTableWidgetItem(commandName(row.commandId));
+        name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+        m_table->setItem(i, kColName, name);
+
+        auto *chips = new QWidget(m_table);
+        chips->setStyleSheet(QStringLiteral("background: transparent;"));
+        auto *chipsLayout = new QHBoxLayout(chips);
+        chipsLayout->setContentsMargins(0, 0, tk::space(2), 0);
+        chipsLayout->setSpacing(tk::space(1));
+        chipsLayout->addStretch(1);
+        if (row.pre) chipsLayout->addWidget(makeHookPhaseChip(HookPhase::Pre, chips), 0, Qt::AlignVCenter);
+        if (row.post) chipsLayout->addWidget(makeHookPhaseChip(HookPhase::Post, chips), 0, Qt::AlignVCenter);
+        if (row.cleanup) chipsLayout->addWidget(makeHookPhaseChip(HookPhase::Cleanup, chips), 0, Qt::AlignVCenter);
+        m_table->setCellWidget(i, kColPhases, chips);
+        // A coluna segue os chips (três fases não cabem num valor fixo).
+        int needed = tk::space(8); // margem do layout + recuo da célula no tema
+        const auto labels = chips->findChildren<QLabel *>();
+        for (const QLabel *chip : labels) needed += chip->minimumWidth() + tk::space(1);
+        phasesWidth = qMax(phasesWidth, needed);
+
+        m_table->setCellWidget(i, kColActions, makeRowActionsCell(m_table,
+            [this, i]() {
+                Row edited = m_rows.at(i);
+                if (editRow(edited, i)) {
+                    m_rows[i] = edited;
+                    m_edited = true;
+                    rebuildTable();
+                }
+            },
+            [this, i]() { removeRow(i); }));
+    }
+    if (phasesWidth > 0) m_table->setColumnWidth(kColPhases, phasesWidth);
+    emit changed();
+}
+
+void HooksEditorWidget::handleAddRowClicked()
+{
+    Row row;
+    row.pre = true;
+    if (editRow(row, -1)) {
+        m_rows.append(row);
+        m_edited = true;
+        rebuildTable();
+    }
+}
+
+bool HooksEditorWidget::editRow(Row &row, int index)
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(utils::tr(QStringLiteral("hooks_editor.form.title")));
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setSpacing(tk::space(2));
+
+    auto addLabel = [&](const QString &key) {
+        auto *label = new QLabel(utils::tr(key).toUpper(), &dialog);
+        label->setProperty("kaiRole", QStringLiteral("caption"));
+        layout->addWidget(label);
+    };
+
+    addLabel(QStringLiteral("hooks_editor.form.command"));
+    auto *commandField = new QComboBox(&dialog);
+    commandField->setEditable(true);
+    commandField->setInsertPolicy(QComboBox::NoInsert);
+    // Um comando aparece numa linha só: as fases dele são marcadas juntas.
+    QSet<QString> used;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        if (i != index) used.insert(m_rows.at(i).commandId);
+    }
+    for (const core::Command &c : candidates()) {
+        if (!used.contains(c.id)) commandField->addItem(c.name, c.id);
+    }
+    commandField->completer()->setCompletionMode(QCompleter::PopupCompletion);
+    commandField->completer()->setFilterMode(Qt::MatchContains);
+    if (!row.commandId.isEmpty()) {
+        if (commandField->findData(row.commandId) < 0) commandField->addItem(commandName(row.commandId), row.commandId);
+        commandField->setCurrentIndex(commandField->findData(row.commandId));
+    }
+    layout->addWidget(commandField);
+
+    addLabel(QStringLiteral("hooks_editor.form.phases"));
+    auto makeCheck = [&](const QString &key, bool checked) {
+        auto *box = new QCheckBox(utils::tr(key), &dialog);
+        box->setChecked(checked);
+        layout->addWidget(box);
+        return box;
+    };
+    QCheckBox *pre = makeCheck(QStringLiteral("hooks_editor.tag.pre"), row.pre);
+    QCheckBox *post = makeCheck(QStringLiteral("hooks_editor.tag.post"), row.post);
+    QCheckBox *cleanup = makeCheck(QStringLiteral("hooks_editor.tag.cleanup"), row.cleanup);
+    cleanup->setToolTip(utils::tr(QStringLiteral("hooks_editor.cleanup.tip")));
+    QCheckBox *hidden = makeCheck(QStringLiteral("hooks_editor.form.hidden"), row.hidden);
+    hidden->setProperty("kaiRole", QStringLiteral("switch"));
+    QCheckBox *expanded = makeCheck(QStringLiteral("hooks_editor.form.expanded"), row.expanded);
+    expanded->setProperty("kaiRole", QStringLiteral("switch"));
+    // Um oculto nunca abre o quadro: as duas opções se excluem.
+    connect(hidden, &QCheckBox::toggled, &dialog, [expanded](bool on) { if (on) expanded->setChecked(false); });
+    connect(expanded, &QCheckBox::toggled, &dialog, [hidden](bool on) { if (on) hidden->setChecked(false); });
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    stripDialogButtonIcons(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    auto validate = [=]() {
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(
+            commandField->findText(commandField->currentText()) >= 0
+            && (pre->isChecked() || post->isChecked() || cleanup->isChecked()));
+    };
+    validate();
+    connect(commandField, &QComboBox::currentTextChanged, &dialog, validate);
+    for (QCheckBox *box : {pre, post, cleanup}) connect(box, &QCheckBox::toggled, &dialog, validate);
+
+    dialog.setMinimumWidth(420);
+    dialog.adjustSize();
+    centerOnParent(&dialog);
+    if (dialog.exec() != QDialog::Accepted) return false;
+
+    row.commandId = commandField->itemData(commandField->findText(commandField->currentText())).toString();
+    row.pre = pre->isChecked();
+    row.post = post->isChecked();
+    row.cleanup = cleanup->isChecked();
+    row.hidden = hidden->isChecked();
+    row.expanded = expanded->isChecked();
+    return true;
 }
 
 } // namespace kai::ui

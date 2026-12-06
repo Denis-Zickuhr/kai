@@ -4,6 +4,8 @@
 
 #include <QApplication>
 
+#include "ui/shared/draggable-tree-widget.h"
+
 namespace kai::ui {
 
 using namespace cmdtree;
@@ -12,6 +14,10 @@ void CommandTreeWidget::handleTreeCurrentItemChanged(QTreeWidgetItem *current,
                                                        QTreeWidgetItem *previous)
 {
     Q_UNUSED(previous);
+    // Mover um item passa o "atual" por vizinhos: a reconstrução que vem depois do drop é que informa a seleção.
+    if (const auto *source = qobject_cast<DraggableTreeWidget *>(sender()); source && source->isMoving()) {
+        return;
+    }
     // Outra seleção tira o foco do ícone de ação (restaurar após rebuild não conta).
     if (!m_rebuilding && !m_focusedActionId.isEmpty()) {
         setFocusedAction(QString());

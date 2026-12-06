@@ -113,7 +113,7 @@ QJsonObject stripIdsFromExport(QJsonObject root, const QString &exportRootFolder
         if (f.value(QStringLiteral("hooks")).isObject()) {
             QJsonObject hooksObj = f.value(QStringLiteral("hooks")).toObject();
             QJsonObject namedHooks;
-            for (const char *key : {"pre", "post", "cleanup"}) {
+            for (const char *key : {"pre", "post", "cleanup", "hidden", "expanded"}) {
                 QJsonArray namesArr;
                 for (const QJsonValue &idv : hooksObj.value(QLatin1String(key)).toArray()) {
                     const QString name = commandNameById.value(idv.toString(), allCommandNames.value(idv.toString()));
@@ -177,7 +177,7 @@ QJsonObject stripIdsFromExport(QJsonObject root, const QString &exportRootFolder
 
         if (c.value(QStringLiteral("hooks")).isObject()) {
             QJsonObject hooksObj = c.value(QStringLiteral("hooks")).toObject();
-            for (const char *key : {"pre", "post", "cleanup"}) {
+            for (const char *key : {"pre", "post", "cleanup", "hidden", "expanded"}) {
                 const QJsonArray idsArr = hooksObj.value(QLatin1String(key)).toArray();
                 if (idsArr.isEmpty()) {
                     continue;
@@ -346,7 +346,7 @@ QJsonObject resolveIdFreeImport(QJsonObject root)
 
         if (c.value(QStringLiteral("hooks")).isObject()) {
             QJsonObject hooksObj = c.value(QStringLiteral("hooks")).toObject();
-            for (const char *key : {"pre", "post", "cleanup"}) {
+            for (const char *key : {"pre", "post", "cleanup", "hidden", "expanded"}) {
                 const QJsonArray namesArr = hooksObj.value(QLatin1String(key)).toArray();
                 if (namesArr.isEmpty()) {
                     continue;
@@ -418,7 +418,7 @@ QJsonObject resolveIdFreeImport(QJsonObject root)
             continue;
         }
         QJsonObject hooksObj = f.value(QStringLiteral("hooks")).toObject();
-        for (const char *key : {"pre", "post", "cleanup"}) {
+        for (const char *key : {"pre", "post", "cleanup", "hidden", "expanded"}) {
             QJsonArray idsArr;
             for (const QJsonValue &nv : hooksObj.value(QLatin1String(key)).toArray()) {
                 const QString resolved = commandIdByName.value(nv.toString());

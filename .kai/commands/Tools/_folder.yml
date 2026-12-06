@@ -1,0 +1,4 @@
+cli_description: "Dev container and the Kai running inside it"
+cli_path: "dev"
+icon: "cog"
+order: 9

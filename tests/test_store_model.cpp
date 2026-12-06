@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include "core/store-html.h"
 #include "core/store-model.h"
 #include "core/store-preview.h"
 
@@ -26,6 +27,15 @@ private:
     }
 
 private slots:
+    void descriptionHtmlKeepsFormattingAndDropsTheRest()
+    {
+        const QString out = sanitizeStoreHtml(QStringLiteral(
+            "<h2 onclick=\"x()\">Title</h2><script>alert(1)</script><style>b{}</style>"
+            "<a href=\"javascript:x\">bad</a><a href=\"https://example.com\">ok</a>"
+            "<iframe src=\"https://example.com\"></iframe> `<script>` a < b"));
+        QCOMPARE(out, QStringLiteral("<h2>Title</h2><a>bad</a><a href=\"https://example.com\">ok</a> `<script>` a < b"));
+    }
+
     void semverOrdersPrereleasesBelowStable()
     {
         QVERIFY(compareVersions(QStringLiteral("1.0.0-beta.2"), QStringLiteral("1.0.0")) < 0);

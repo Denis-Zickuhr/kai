@@ -1,0 +1,63 @@
+categories:
+  - icon: "wrench"
+    id: "tools"
+    name:
+      en: "Tools"
+      pt: "Ferramentas"
+  - icon: "plug"
+    id: "clients"
+    name:
+      en: "Clients"
+      pt: "Clientes"
+description:
+  en: "Official Kai tools and clients."
+  pt: "Ferramentas e clientes oficiais do Kai."
+generated: "2026-12-05T21:30:46Z"
+homepage: "https://github.com/Denis-Zickuhr/kai"
+name: "Kai Official Store"
+packages:
+  - category: "tools"
+    id: "kai/jwt-decoder"
+    kind: "command"
+    latest: "1.0.0"
+    name: "JWT Decoder"
+    summary:
+      en: "Paste a JWT and read its header and payload as JSON. Offline; the signature is **not** verified."
+      pt: "Cole um JWT e veja o header e o payload em JSON. Offline; a assinatura **não** é verificada."
+    tags:
+      - "jwt"
+      - "auth"
+    versions:
+      - kai_min: "1.1.0-beta.1"
+        manifest: "packages/kai/jwt-decoder/1.0.0/package.yml"
+        requires:
+          - "kip"
+        sha256: "0a1c4dfe9c63393666a1db7a22b43c50721cd6120c80eaa407db0805d9486efa"
+        version: "1.0.0"
+  - category: "clients"
+    id: "kai/rabbitmq"
+    kind: "project"
+    latest: "1.0.0"
+    name: "RabbitMQ"
+    summary:
+      en: |
+        RabbitMQ management client inside Kai, using the management HTTP API (port 15672).
+
+        Overview, connections, channels, exchanges, queues, bindings, publish and get messages, users, permissions, virtual hosts, policies and definitions export.
+      pt: |
+        Cliente de gerenciamento do RabbitMQ dentro do Kai, pela HTTP API de management (porta 15672).
+
+        Visão geral, conexões, canais, exchanges, filas, bindings, publicar e ler mensagens, usuários, permissões, virtual hosts, policies e exportação de definições.
+    tags:
+      - "rabbitmq"
+      - "amqp"
+      - "queue"
+    versions:
+      - kai_min: "1.1.0-beta.1"
+        manifest: "packages/kai/rabbitmq/1.0.0/package.yml"
+        requires:
+          - "kip"
+          - "project_bundle"
+        sha256: "db3635510f7e8ae1538d2d5f6d490fb7865fcd4dff570257099b3022e4bf31b1"
+        version: "1.0.0"
+store_format: 1

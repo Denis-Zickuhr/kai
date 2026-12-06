@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QScopedValueRollback>
 #include <QTreeWidget>
 #include <QMouseEvent>
 #include <QPaintEvent>
@@ -28,6 +29,9 @@ public:
     {
         setMouseTracking(true);
     }
+
+    // Um arrasto está sendo aplicado: as trocas de item atual são do movimento, não de quem navega.
+    bool isMoving() const { return m_moving; }
 
     void setIndicatorColor(const QColor &color) { m_indicatorColor = color; update(); }
 
@@ -389,6 +393,7 @@ private:
             return false;
         }
 
+        const QScopedValueRollback<bool> moving(m_moving, true);
         QTreeWidgetItem *oldParent = source->parent();
         const int oldIndex = oldParent ? oldParent->indexOfChild(source) : indexOfTopLevelItem(source);
         QTreeWidgetItem *taken = oldParent ? oldParent->takeChild(oldIndex) : takeTopLevelItem(oldIndex);
@@ -416,6 +421,7 @@ private:
         return true;
     }
 
+    bool m_moving = false;
     QColor m_indicatorColor{189, 147, 249};
     QTreeWidgetItem *m_hoveredItem = nullptr;
     QColor m_baseRowColor;

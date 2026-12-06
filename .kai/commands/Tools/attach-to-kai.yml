@@ -1,0 +1,7 @@
+cli_path: "once"
+command: "docker exec -d {{KAI_DEV_CONTAINER}} bash -c \"cd /workspace/{{KAI_BUILD_DIR}} && ./bin/kai > /tmp/kai.log 2>&1\""
+description: "Starts the already built Kai in the container, without watching for changes. Log in /tmp/kai.log inside the container."
+icon: "play"
+name: "Attach to Kai"
+order: 11
+type: "command"

@@ -27,6 +27,9 @@ public:
     QSpinBox *outputMaxLogSizeField() const { return m_outputMaxLogSizeField; }
     QCheckBox *smartFocusField() const { return m_smartFocusField; }
     QCheckBox *inlineActionsField() const { return m_inlineActionsField; }
+    QComboBox *outputTabsPositionField() const { return m_outputTabsPosition; }
+    QComboBox *treeTabsPositionField() const { return m_treeTabsPosition; }
+    QCheckBox *outputHideFinishedField() const { return m_outputHideFinished; }
     QCheckBox *remoteImagesField() const { return m_remoteImagesField; }
     QLineEdit *pythonField() const { return m_python; }
     QLineEdit *nodeField() const { return m_node; }
@@ -47,6 +50,9 @@ private:
     QSpinBox *m_outputMaxLogSizeField = nullptr;
     QCheckBox *m_smartFocusField = nullptr;
     QCheckBox *m_inlineActionsField = nullptr;
+    QComboBox *m_outputTabsPosition = nullptr;
+    QComboBox *m_treeTabsPosition = nullptr;
+    QCheckBox *m_outputHideFinished = nullptr;
     QCheckBox *m_remoteImagesField = nullptr;
     QLineEdit *m_python = nullptr;
     QLineEdit *m_node = nullptr;

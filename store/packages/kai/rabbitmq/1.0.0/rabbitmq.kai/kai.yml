@@ -1,0 +1,7 @@
+format: 2
+root: "."
+project_name: "RabbitMQ"
+icon: "inbox"
+env_vars:
+  RABBITMQ_URL: "http://localhost:15672"
+  RABBITMQ_USER: "guest"

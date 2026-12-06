@@ -225,6 +225,7 @@ QJsonObject EnvExtractor::toJson() const
     obj["json_path"] = jsonPath;
     obj["env_var"] = envVar;
     if (persist) obj["persist"] = true;
+    if (secret) obj["secret"] = true;
     if (scope != QStringLiteral("project")) {
         obj["scope"] = scope;
     }
@@ -238,6 +239,7 @@ EnvExtractor EnvExtractor::fromJson(const QJsonObject &obj)
     e.jsonPath = obj.value("json_path").toString();
     e.envVar = obj.value("env_var").toString();
     e.persist = obj.value("persist").toBool(false);
+    e.secret = obj.value("secret").toBool(false);
     e.scope = obj.value("scope").toString(QStringLiteral("project"));
     return e;
 }
@@ -247,6 +249,7 @@ QJsonObject DeclaredEnvVar::toJson() const
     QJsonObject obj;
     obj["name"] = name;
     if (persist) obj["persist"] = true;
+    if (secret) obj["secret"] = true;
     if (scope != QStringLiteral("project")) {
         obj["scope"] = scope;
     }
@@ -258,6 +261,7 @@ DeclaredEnvVar DeclaredEnvVar::fromJson(const QJsonObject &obj)
     DeclaredEnvVar d;
     d.name = obj.value("name").toString();
     d.persist = obj.value("persist").toBool(false);
+    d.secret = obj.value("secret").toBool(false);
     d.scope = obj.value("scope").toString(QStringLiteral("project"));
     return d;
 }
@@ -423,6 +427,8 @@ QJsonObject Hooks::toJson() const
     if (!pre.isEmpty()) obj["pre"] = QJsonArray::fromStringList(pre);
     if (!post.isEmpty()) obj["post"] = QJsonArray::fromStringList(post);
     if (!cleanup.isEmpty()) obj["cleanup"] = QJsonArray::fromStringList(cleanup);
+    if (!hidden.isEmpty()) obj["hidden"] = QJsonArray::fromStringList(hidden);
+    if (!expanded.isEmpty()) obj["expanded"] = QJsonArray::fromStringList(expanded);
     return obj;
 }
 
@@ -434,6 +440,12 @@ Hooks Hooks::fromJson(const QJsonObject &obj)
     }
     for (const QJsonValue &v : obj.value("cleanup").toArray()) {
         h.cleanup.append(v.toString());
+    }
+    for (const QJsonValue &v : obj.value("hidden").toArray()) {
+        h.hidden << v.toString();
+    }
+    for (const QJsonValue &v : obj.value("expanded").toArray()) {
+        h.expanded << v.toString();
     }
     for (const QJsonValue &v : obj.value("post").toArray()) {
         h.post << v.toString();
@@ -526,6 +538,7 @@ QJsonObject Command::toJson() const
     if (openLastLink) obj["open_last_link"] = true;
     if (interactiveTerminal) obj["interactive_terminal"] = true;
     if (formattedOutput) obj["formatted_output"] = true;
+    if (terminalActions) obj["terminal_actions"] = true;
     if (kip) obj["kip"] = true;
     if (kipOpenInWindow) obj["kip_window"] = true;
     if (kipAutoCloseWindow) obj["kip_auto_close"] = true;
@@ -619,6 +632,7 @@ Command Command::fromJson(const QJsonObject &obj)
     c.openLastLink = obj.value("open_last_link").toBool(false);
     c.interactiveTerminal = obj.value("interactive_terminal").toBool(false);
     c.formattedOutput = obj.value("formatted_output").toBool(false);
+    c.terminalActions = obj.value("terminal_actions").toBool(false);
     c.kip = obj.value("kip").toBool(false);
     c.kipOpenInWindow = obj.value("kip_window").toBool(false);
     c.kipAutoCloseWindow = obj.value("kip_auto_close").toBool(false);

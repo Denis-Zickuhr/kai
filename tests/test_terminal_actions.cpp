@@ -1,0 +1,67 @@
+#include <QTest>
+
+#include "core/terminal-actions.h"
+
+using namespace kai::core;
+
+class TestTerminalActions : public QObject {
+    Q_OBJECT
+
+private slots:
+    void parsesTheThreeVerbs()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        const QString shown = scanner.feed(
+            QStringLiteral("a\n[KAI:run Aprovar|echo aprovado]\n[KAI:link Pasta|file:///tmp/x]\n[KAI:copy Token|abc]\nb\n"), found);
+        QCOMPARE(shown, QStringLiteral("a\nb\n"));
+        QCOMPARE(found.size(), 3);
+        QCOMPARE(found.at(0).kind, TerminalAction::Kind::Run);
+        QCOMPARE(found.at(0).label, QStringLiteral("Aprovar"));
+        QCOMPARE(found.at(0).payload, QStringLiteral("echo aprovado"));
+        QCOMPARE(found.at(1).kind, TerminalAction::Kind::Link);
+        QCOMPARE(found.at(2).kind, TerminalAction::Kind::Copy);
+    }
+
+    void nestedBracketsStayInThePayload()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        scanner.feed(QStringLiteral("[KAI:run Check|[ -f a ] && echo ok]\n"), found);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.at(0).payload, QStringLiteral("[ -f a ] && echo ok"));
+    }
+
+    void markerSplitAcrossChunks()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        QString shown = scanner.feed(QStringLiteral("x [KA"), found);
+        shown += scanner.feed(QStringLiteral("I:run Go|echo "), found);
+        shown += scanner.feed(QStringLiteral("hi] y\n"), found);
+        QCOMPARE(shown, QStringLiteral("x  y\n"));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.at(0).payload, QStringLiteral("echo hi"));
+    }
+
+    void invalidMarkersStayAsText()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        const QString in = QStringLiteral("[KAI:nope X|y]\n[KAI:run |y]\n[KAI:run X]\n[KAI:run unclosed\nend\n");
+        QCOMPARE(scanner.feed(in, found), in);
+        QVERIFY(found.isEmpty());
+    }
+
+    void plainTextAndPartialPrefixAreFlushed()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        QCOMPARE(scanner.feed(QStringLiteral("hello [K"), found), QStringLiteral("hello "));
+        QCOMPARE(scanner.flush(), QStringLiteral("[K"));
+        QVERIFY(found.isEmpty());
+    }
+};
+
+QTEST_APPLESS_MAIN(TestTerminalActions)
+#include "test_terminal_actions.moc"

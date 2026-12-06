@@ -4,6 +4,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QToolButton>
@@ -88,6 +89,29 @@ private:
     QString m_full;
 };
 
+// Cadeado desenhado em vetor: o pixmap num QLabel saía cortado (só a base aparecia) em tela com escala.
+class LockGlyph : public QWidget {
+public:
+    LockGlyph(const QColor &color, QWidget *parent) : QWidget(parent), m_color(color)
+    {
+        setFixedSize(tk::space(4), tk::space(4));
+        setStyleSheet(QStringLiteral("background: transparent;"));
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const qreal side = qMin(width(), height());
+        LucideIcons::paint(painter, QStringLiteral("lock"), m_color,
+                           QRectF((width() - side) / 2.0, (height() - side) / 2.0, side, side));
+    }
+
+private:
+    QColor m_color;
+};
+
 class VariableRow : public QWidget {
     Q_OBJECT
 
@@ -131,12 +155,7 @@ public:
         }
 
         if (spec.secret || spec.persisted) {
-            auto *lock = new QLabel(this);
-            lock->setFixedSize(tk::space(4), tk::space(4));
-            lock->setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; }"));
-            lock->setPixmap(LucideIcons::icon(QStringLiteral("lock"),
-                                              QColor(spec.secret ? tk::warningFg() : tk::mutedFg()), 14).pixmap(14, 14));
-            lock->setAlignment(Qt::AlignCenter);
+            auto *lock = new LockGlyph(QColor(spec.secret ? tk::warningFg() : tk::mutedFg()), this);
             layout->addWidget(lock);
         }
         if (spec.secret) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/terminal-actions.h"
+
 #include "ui/features/docs/doc-note.h"
 #include <QJsonArray>
 #include <QMainWindow>
@@ -211,7 +213,11 @@ private slots:
     void pinKipPanel(const QString &commandId);
     void startProjectSync(const QString &folderId, bool kaiToFile);
     void handleCommandActivated(const QString &commandId);
-    void handlePipelineLog(const QString &commandId, const QString &text, bool isError);
+    void handlePipelineLog(const QString &commandId, const QString &rawText, bool isError);
+    // `[KAI:...]` da saída de um comando (ou hook) com "Ações no terminal": tira os marcadores do texto e os manda à
+    // caixa Ações. Sem a opção ligada devolve o texto como veio.
+    QString extractTerminalActions(const QString &commandId, const QString &text);
+    void runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action);
     void handlePipelineFinished(const engine::PipelineResult &result);
     void handleKipSessionStarted(const QString &commandId, engine::KipSession *session);
     void handleKipNotify(const QString &commandId, const QString &title, const QString &text, core::KipLevel level);
@@ -285,6 +291,8 @@ private slots:
     void handleSettingsRequested();
     // IA (roadmap A10): abre o chat; sem provedor configurado o painel do chat não existe.
     void showAiChat();
+    // Atalho global e bandeja: mostra a janela e vai direto ao chat. Sem provedor de IA não faz nada.
+    void showAiChatFromAnywhere();
     void refreshAiAvailability();
     // Kai Store: o painel só existe com ao menos um provedor habilitado (como o chat de IA).
     void refreshStoreAvailability();
@@ -580,11 +588,17 @@ private:
     bool canShowOutput(const QString &commandId) const;
     void updateFocusActions();
     QSet<QString> m_docSourceFolders; // fontes de documentação (refreshDocSources)
+    bool m_outputHideFinished = false; // Configurações → Saída (ou o menu do painel)
+    QString m_outputTabsPosition;
+    QString m_treeTabsPosition;
+    void setTreeTabsPosition(const QString &position);
+    void populateTreeTabsPositionMenu(QMenu *menu);
+    // Grava e aplica a escolha feita no menu do painel Saída.
+    void setOutputOptions(const QString &tabsPosition, bool hideFinished);
     bool m_smartFocus = false; // Configurações → Foco inteligente (desligado: a Saída e o Documento só vêm quando pedidos)
     bool m_inlineActions = false; // Configurações → Ações inline (botões do item na linha da árvore)
     // O item que já estava selecionado enquanto a árvore é reconstruída (um comando editado, pelo agente ou por um diálogo):
     // a árvore o seleciona de novo, e isso não é uma navegação, então nada passa à frente nem muda de painel.
-    QString m_restoredSelectionId;
     quint64 m_docSourcesToken = 0;
     // A memória do leitor de documentos (posições, rascunhos, recentes) e as marcas de "não salvo" na árvore de comandos.
     DocSessionStore *m_docStore = nullptr;
@@ -693,6 +707,8 @@ private:
     // "Abrir último link" em terminal interativo: o processo nunca termina com sucesso, então a URL é checada a cada
     // chunk de saída (handlePipelineLog) e a primeira abre uma vez por execução.
     QSet<QString> m_openedLastLinkForRun;
+    QHash<QString, core::TerminalActionScanner> m_actionScanners; // por comando; zera a cada execução
+    QHash<QString, QString> m_hookMainIds;                        // hook em execução -> comando principal
     // Comandos KIP cuja view deve abrir na janela própria quando a sessão nascer
     // (`kai -gw`, mesmo mecanismo do `kip_window`).
     QSet<QString> m_kipOpenWindowFor;

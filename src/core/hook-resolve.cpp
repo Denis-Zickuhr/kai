@@ -50,6 +50,16 @@ Hooks effectiveHooks(const Command &command, const QVector<Folder> &folders)
     }
 
     Hooks out;
+    out.hidden = command.hooks.hidden;
+    for (const Folder &f : chain) {
+        out.hidden += f.hooks.hidden;
+    }
+    out.hidden.removeDuplicates();
+    out.expanded = command.hooks.expanded;
+    for (const Folder &f : chain) {
+        out.expanded += f.hooks.expanded;
+    }
+    out.expanded.removeDuplicates();
     QSet<QString> seenPre, seenPost, seenCleanup;
     for (const Folder &f : chain) { // fora para dentro
         appendUnique(out.pre, seenPre, f.hooks.pre, command.id);

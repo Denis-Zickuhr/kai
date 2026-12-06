@@ -1,0 +1,8 @@
+cli_path: "up"
+command: "docker compose -f docker/docker-compose.yml up --menu=false"
+description: "Starts the kai-dev container (docker compose up). Its main process is docker/watch.sh, which rebuilds and relaunches the app on every change."
+icon: "play"
+interactive_terminal: true
+name: "Start app"
+order: 8
+type: "command"

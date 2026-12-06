@@ -50,6 +50,7 @@ private:
         QString varName;
         QString value;
         bool persisted = false;
+        bool secret = false;
     };
 
     void setupUi();
@@ -79,6 +80,7 @@ private:
     QComboBox *m_scopeField = nullptr;
     VariableListView *m_list = nullptr;
     QVector<RowInfo> m_shown;
+    QSet<QString> m_revealed; // "escopo\nnome" das secretas com o valor à mostra
     QPushButton *m_resetScopeButton = nullptr;
 };
 

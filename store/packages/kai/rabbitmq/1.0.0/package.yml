@@ -1,0 +1,37 @@
+author: "Kai"
+category: "clients"
+description:
+  en: |
+    RabbitMQ management client inside Kai, using the management HTTP API (port 15672).
+
+    Overview, connections, channels, exchanges, queues, bindings, publish and get messages, users, permissions, virtual hosts, policies and definitions export.
+  pt: |
+    Cliente de gerenciamento do RabbitMQ dentro do Kai, pela HTTP API de management (porta 15672).
+
+    Visão geral, conexões, canais, exchanges, filas, bindings, publicar e ler mensagens, usuários, permissões, virtual hosts, policies e exportação de definições.
+files:
+  - path: "rabbitmq.kai/commands/manager.py"
+    sha256: "05cf6587239e593202736f9607c5a5c543d87edfe30fe59f3f1aff40fe15d2f2"
+  - path: "rabbitmq.kai/commands/manager.yml"
+    sha256: "524f3c67a41f2f7e23963494dfece360b2700152e02b97297bd34a8bbe9809d5"
+  - path: "rabbitmq.kai/kai.yml"
+    sha256: "2086e4b7ce8479819ba519b9aa4a6876247fc03319884e43e2d68f56befc123a"
+id: "kai/rabbitmq"
+kai:
+  min: "1.1.0-beta.1"
+  requires:
+    - "kip"
+    - "project_bundle"
+kind: "project"
+license: "Apache-2.0"
+name: "RabbitMQ"
+needs:
+  - "python3"
+package_format: 1
+secrets:
+  - "RABBITMQ_PASSWORD"
+tags:
+  - "rabbitmq"
+  - "amqp"
+  - "queue"
+version: "1.0.0"

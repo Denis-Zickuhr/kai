@@ -142,6 +142,9 @@ bool DeclaredEnvVarsEditorWidget::editRowViaForm(int row)
     persistField->setChecked(d.persist);
     persistField->setToolTip(utils::tr(QStringLiteral("env_extractor.field.persist.tip")));
     form->addRow(QString(), persistField);
+    auto *secretField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.secret")), &dialog);
+    secretField->setChecked(d.secret);
+    form->addRow(QString(), secretField);
 
     auto *scopeField = new QComboBox(&dialog);
     scopeField->addItem(utils::tr(QStringLiteral("env_extractor.field.scope.project")), QStringLiteral("project"));
@@ -170,6 +173,7 @@ bool DeclaredEnvVarsEditorWidget::editRowViaForm(int row)
     core::DeclaredEnvVar updated;
     updated.name = nameField->text().trimmed();
     updated.persist = persistField->isChecked();
+    updated.secret = secretField->isChecked();
     updated.scope = scopeField->currentData().toString();
     m_vars[row] = updated;
     return true;

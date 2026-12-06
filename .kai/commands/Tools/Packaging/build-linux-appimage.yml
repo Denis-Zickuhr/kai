@@ -1,0 +1,15 @@
+cli_path: "linux"
+command: |
+  PRE=$(sed -n 's/^set(KAI_VERSION_PRERELEASE "\([^"]*\)".*/\1/p' CMakeLists.txt)
+  WORDS=(amber basalt cedar dune ember fjord garnet harbor indigo juniper kelp lichen mango nimbus onyx pebble quartz raven sorrel tundra umber velvet willow yarrow zephyr)
+  export KAI_VERSION_PRERELEASE="${PRE:+$PRE-}${WORDS[RANDOM % ${#WORDS[@]}]}"
+  echo "Building Kai $KAI_VERSION_PRERELEASE (base version + random word)"
+  docker compose run --rm build-linux || exit $?
+  echo "[KAI:link Open dist folder|$PWD/dist]"
+  echo "[KAI:copy Copy the dist path|$PWD/dist]"
+terminal_actions: true
+description: "Builds the Linux AppImage in a container; the output goes to dist/."
+icon: "package"
+name: "Build Linux AppImage"
+order: 17
+type: "command"

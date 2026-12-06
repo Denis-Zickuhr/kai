@@ -705,11 +705,15 @@ void HttpRunner::applyExtractors(const QJsonDocument &doc, const QVector<core::E
         const QString targetScope = extractor.scope == QStringLiteral("global")
             ? QString() : envManager.currentDynamicVarScope();
         envManager.setDynamicVarInScope(targetScope, extractor.envVar, finalValue);
+        if (extractor.secret) { // nunca desmarca: o usuário pode ter marcado à mão no inspetor
+            envManager.setDynamicVarSecret(targetScope, extractor.envVar, true);
+        }
         utils::Logger::info(kLogTag,
             QStringLiteral("Extraído '%1' -> variável '%2' (escopo: %3).")
                 .arg(extractor.jsonPath, extractor.envVar, targetScope.isEmpty() ? QStringLiteral("Global") : targetScope));
         if (extractor.persist) {
-            emit dynamicVarPersistRequested(targetScope, extractor.envVar, finalValue);
+            emit dynamicVarPersistRequested(targetScope, extractor.envVar, finalValue,
+                                            envManager.isDynamicVarSecret(targetScope, extractor.envVar));
         }
     }
 }

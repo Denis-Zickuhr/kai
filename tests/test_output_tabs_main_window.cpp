@@ -17,6 +17,8 @@
 #include "ui/features/output/quick-run-popup.h"
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QAbstractButton>
 #include <QListWidget>
 #include <QMenu>
 #include "ui/features/output/terminal-drawer.h"
@@ -72,6 +74,23 @@ private:
         data.folders << folder;
         data.commands = commands;
         QVERIFY(config.saveCommands(data));
+    }
+
+    static void deleteCommand(MainWindow &window, const QString &id)
+    {
+        QTimer::singleShot(100, []() {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                for (QAbstractButton *button : box->buttons()) {
+                    if (box->buttonRole(button) == QMessageBox::YesRole
+                        || box->buttonRole(button) == QMessageBox::AcceptRole) {
+                        button->click();
+                        return;
+                    }
+                }
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(&window, "handleDeleteRequested", Qt::DirectConnection,
+                                          Q_ARG(QString, id), Q_ARG(bool, false)));
     }
 
     static void activate(MainWindow &window, const QString &id)
@@ -664,6 +683,86 @@ private slots:
         QTest::keyClick(palette->searchField(), Qt::Key_Return);
         auto *drawer = window.findChild<TerminalDrawer *>();
         QTRY_COMPARE_WITH_TIMEOUT(drawer->outputTabs()->ids(), QStringList{QStringLiteral("b")}, 4000);
+    }
+
+    // Bug: o comando apagado deixava uma guia "fantasma" com o id como nome, que não podia ser focada.
+    void deletingACommandRemovesItsOutputTab()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo alpha-out")),
+              shell(QStringLiteral("b"), QStringLiteral("Beta"), QStringLiteral("echo beta-out"))});
+        MainWindow window;
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        activate(window, QStringLiteral("a"));
+        activate(window, QStringLiteral("b"));
+        auto *tabs = window.findChild<TerminalDrawer *>()->outputTabs();
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->ids().size(), 2, 4000);
+        QTest::qWait(300);
+        deleteCommand(window, QStringLiteral("a"));
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->ids(), QStringList{QStringLiteral("b")}, 3000);
+    }
+
+    // Bug: recarregar os dados (editar, mover, excluir) trazia o Documento ou a Saída à frente com o foco inteligente.
+    void reloadingTheDataDoesNotChangeTheFrontPanel()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo alpha-out")),
+              shell(QStringLiteral("b"), QStringLiteral("Beta"), QStringLiteral("echo beta-out"))});
+        enableSmartFocus();
+        MainWindow window;
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // O Documento na mesma zona da Saída: é aí que um trazer a outra à frente aparece.
+        const auto outputZone = window.dockHost()->model().zoneOf(layout::view_id::kOutput);
+        QVERIFY(outputZone.has_value());
+        window.dockHost()->moveView(layout::view_id::kDocument, *outputZone);
+        auto *tree = window.findChild<CommandTreeWidget *>();
+        QVERIFY(tree->selectCommand(QStringLiteral("a")));
+        QTest::qWait(200);
+        QVERIFY(window.dockHost()->revealView(layout::view_id::kDocument));
+        const auto front = [&window]() {
+            const auto &model = window.dockHost()->model();
+            return model.zone(*model.zoneOf(layout::view_id::kDocument)).active;
+        };
+        QCOMPARE(front(), QString(layout::view_id::kDocument));
+        deleteCommand(window, QStringLiteral("a"));
+        QTest::qWait(300);
+        QCOMPARE(front(), QString(layout::view_id::kDocument));
+    }
+
+    // Configurações → Saída: guias na lateral empilham, e as concluídas sem foco saem (as que falharam ficam).
+    void outputSettingsMoveTheTabsAndHideFinishedOnes()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo alpha-out")),
+              shell(QStringLiteral("x"), QStringLiteral("Broken"), QStringLiteral("exit 3")),
+              shell(QStringLiteral("b"), QStringLiteral("Beta"), QStringLiteral("echo beta-out"))});
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        settings.outputTabsPosition = QStringLiteral("left");
+        settings.outputHideFinished = true;
+        QVERIFY(config.saveSettings(settings));
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        OutputTabsBar *tabs = drawer->outputTabs();
+        QCOMPARE(tabs->edge(), OutputTabsBar::Edge::Left);
+        activate(window, QStringLiteral("a"));
+        QTest::qWait(500);
+        activate(window, QStringLiteral("x"));
+        QTest::qWait(500);
+        activate(window, QStringLiteral("b"));
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->ids(), (QStringList{QStringLiteral("x"), QStringLiteral("b")}), 4000);
+        QVERIFY(tabs->height() > tabs->width());
+        QVERIFY(tabs->tabRect(QStringLiteral("b")).top() > tabs->tabRect(QStringLiteral("x")).top());
+        if (const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR"); !shots.isEmpty()) {
+            window.grab().save(QString::fromLocal8Bit(shots) + QStringLiteral("/output-tabs-left.png"));
+        }
+        settings.outputTabsPosition = QStringLiteral("top"); // não deixa o resto da suíte com a barra na lateral
+        settings.outputHideFinished = false;
+        QVERIFY(config.saveSettings(settings));
     }
 
     // Recolher a própria Saída com a lista recolhida não deixa a tela vazia: a lista volta.

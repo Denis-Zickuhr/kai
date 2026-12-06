@@ -85,6 +85,26 @@ private slots:
         QVERIFY(!QDir(workingDir).exists());
     }
 
+    // No Windows o caminho nativo ia para a pasta convertido para o formato do WSL (/mnt/c/...) e o Kai não achava o
+    // projeto para gravar ("Não foi possível guardar os arquivos do pacote"). Aqui a `\` no nome da pasta de dados faz
+    // a mesma conversão estragar o caminho.
+    void aBundleKeepsTheNativePathOfWhereItWasInstalled()
+    {
+        Env env;
+        qputenv("XDG_DATA_HOME", (env.data.path() + QStringLiteral("/win\\data")).toUtf8());
+        const QString payload = env.staging.filePath(QStringLiteral("win789"));
+        write(payload, "p.kai/kai.yml", "format: 2\nroot: \".\"\nproject_name: \"Native\"\n");
+        write(payload, "p.kai/commands/job.yml", "name: \"Job\"\ntype: \"command\"\ncommand: \"echo job\"\n");
+
+        ui::MainWindow window;
+        QString message;
+        QVERIFY2(window.installStorePackage(request(payload + QStringLiteral("/p.kai/kai.yml"), "demo/native"), message),
+                 qPrintable(message));
+        const QString folderId = folderNamed(QStringLiteral("Native"));
+        const QString workingDir = core::effectiveFolderWorkingDir(folderId, core::ConfigManager().loadCommands().folders);
+        QVERIFY2(QDir(workingDir).exists(), qPrintable(workingDir));
+    }
+
     // Pacote-bundle: instalado como projeto; o que foi recusado na prévia sai também do DISCO.
     void aBundleInstallsAsAProjectAndRefusalsReachTheFiles()
     {

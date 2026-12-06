@@ -155,7 +155,8 @@ void MainWindow::applyGlobalHotkeys()
 {
     const core::SettingsData settings = m_configManager.loadSettings();
     QMap<QString, QString> sequences{{QStringLiteral("app.toggle"), settings.globalHotkey},
-                                     {QStringLiteral("app.palette"), settings.paletteHotkey}};
+                                     {QStringLiteral("app.palette"), settings.paletteHotkey},
+                                     {QStringLiteral("app.ai_chat"), settings.aiChatHotkey}};
     if (settings.screenshot.enabled) {
         for (const QString &id : core::ScreenshotSettings::hotkeyIds()) {
             sequences.insert(QStringLiteral("screenshot.") + id, settings.screenshot.hotkeys.value(id));

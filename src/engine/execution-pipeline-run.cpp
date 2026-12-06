@@ -131,8 +131,8 @@ void ExecutionPipeline::runSingleCommand(const core::Command &command, std::func
             emit logMessage(id, text, isError);
         });
         connect(rawRunner, &HttpRunner::dynamicVarPersistRequested, this,
-            [this](const QString &scopeKey, const QString &name, const QString &value) {
-            emit dynamicVarPersistRequested(scopeKey, name, value);
+            [this](const QString &scopeKey, const QString &name, const QString &value, bool secret) {
+            emit dynamicVarPersistRequested(scopeKey, name, value, secret);
         });
 
         connect(rawRunner, &HttpRunner::finished, this,
@@ -505,6 +505,7 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
                 utils::tr(QStringLiteral("execution_pipeline.condition_skipped"))
                     .arg(hook.name.isEmpty() ? hookId : hook.name, hookConditionResult.decidingConditionLabel) + QStringLiteral("\n"),
                 false);
+            reportHook(command, hookId, PipelineStage::Cleanup, HookState::Skipped);
             continue;
         }
 
@@ -551,6 +552,7 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
             started = detached.startDetached();
         }
 #endif
+        reportHook(command, hookId, PipelineStage::Cleanup, started ? HookState::Detached : HookState::Failed);
         if (!started) {
             utils::Logger::error(kLogTag,
                 QStringLiteral("Falha ao iniciar o hook de cleanup '%1'.").arg(hookId));

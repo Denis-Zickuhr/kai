@@ -6,6 +6,7 @@
 #include <QEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTabBar>
 
 namespace kai::ui {
 namespace tk = kai::utils::tokens;
@@ -25,19 +26,32 @@ TabStripBackground::TabStripBackground(QWidget *host, QWidget *bar)
 
 void TabStripBackground::reposition()
 {
-    setGeometry(0, m_bar->y(), m_host->width(), m_bar->height());
+    const auto *tabBar = qobject_cast<QTabBar *>(m_bar);
+    const bool vertical = tabBar && (tabBar->shape() == QTabBar::RoundedWest || tabBar->shape() == QTabBar::RoundedEast);
+    if (vertical) {
+        setGeometry(m_bar->geometry());
+    } else {
+        setGeometry(0, m_bar->y(), m_host->width(), m_bar->height());
+    }
     lower();
 }
 
-bool TabStripBackground::touchesFrameTop() const
+TabStripBackground::Edges TabStripBackground::framedEdges() const
 {
-    // Cantos de cima arredondados só quando a faixa está colada no topo da moldura (sem barra de ações acima).
+    // Quais lados da faixa encostam na moldura do painel (sem barra de ações ou outra faixa no caminho).
     for (const QWidget *ancestor = m_host; ancestor; ancestor = ancestor->parentWidget()) {
         if (ancestor->objectName() == QLatin1String("panelCard")) {
-            return m_host->mapTo(ancestor, QPoint(0, m_bar->y())).y() <= panelFrameInset();
+            const int inset = panelFrameInset();
+            const QRect r(mapTo(ancestor, QPoint(0, 0)), size());
+            Edges edges;
+            edges.top = r.top() <= inset;
+            edges.left = r.left() <= inset;
+            edges.bottom = ancestor->height() - (r.bottom() + 1) <= inset;
+            edges.right = ancestor->width() - (r.right() + 1) <= inset;
+            return edges;
         }
     }
-    return false;
+    return {};
 }
 
 bool TabStripBackground::eventFilter(QObject *watched, QEvent *event)
@@ -73,17 +87,30 @@ void TabStripBackground::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::Antialiasing, true);
     // Levemente mais escura que o fundo padrão, para contrastar com a lista.
     const QColor color = QColor(tk::bg()).darker(112);
-    if (!touchesFrameTop()) {
+    const auto *tabBar = qobject_cast<QTabBar *>(m_bar);
+    const bool vertical = tabBar && (tabBar->shape() == QTabBar::RoundedWest || tabBar->shape() == QTabBar::RoundedEast);
+    const Edges edges = framedEdges();
+    // Cantos concêntricos à moldura nos lados em que a faixa a toca; os demais ficam retos. Na faixa horizontal a
+    // largura é a do painel, então os dois cantos do lado tocado arredondam juntos.
+    const bool tl = vertical ? (edges.top && edges.left) : edges.top;
+    const bool tr = vertical ? (edges.top && edges.right) : edges.top;
+    const bool bl = vertical ? (edges.bottom && edges.left) : edges.bottom;
+    const bool br = vertical ? (edges.bottom && edges.right) : edges.bottom;
+    if (!tl && !tr && !bl && !br) {
         painter.fillRect(rect(), color);
         return;
     }
-    // Cantos de cima concêntricos à moldura; os de baixo ficam retos (o retângulo
-    // arredondado é estendido para baixo e cortado pela área da faixa).
+    // Retângulo arredondado estendido além da faixa e cortado por ela: o canto reto fica fora da área visível.
     const qreal radius = panelInnerRadius();
+    const QRectF r(rect());
     QPainterPath path;
-    path.addRoundedRect(QRectF(rect()).adjusted(0, 0, 0, radius), radius, radius);
-    painter.setClipRect(rect());
-    painter.fillPath(path, color);
+    path.addRoundedRect(r, radius, radius);
+    // Cantos retos: cobre o arco com um quadrado do tamanho do raio.
+    if (!tl) path.addRect(QRectF(r.left(), r.top(), radius, radius));
+    if (!tr) path.addRect(QRectF(r.right() - radius, r.top(), radius, radius));
+    if (!bl) path.addRect(QRectF(r.left(), r.bottom() - radius, radius, radius));
+    if (!br) path.addRect(QRectF(r.right() - radius, r.bottom() - radius, radius, radius));
+    painter.fillPath(path.simplified(), color);
 }
 
 } // namespace kai::ui

@@ -98,6 +98,12 @@ void TrayMenu::rebuild(const State &s)
     auto *quick = addAction(iconFor(QStringLiteral("zap"), t::accent()), utils::tr(QStringLiteral("tray.quick_run")));
     connect(quick, &QAction::triggered, this, &TrayMenu::quickRunRequested);
 
+    if (s.aiChatEnabled) {
+        auto *chat = addAction(iconFor(QStringLiteral("sparkles"), t::accent()), utils::tr(QStringLiteral("tray.ai_chat")));
+        chat->setObjectName(QStringLiteral("trayAiChatAction"));
+        connect(chat, &QAction::triggered, this, &TrayMenu::aiChatRequested);
+    }
+
     auto *stop = addAction(iconFor(QStringLiteral("square"), s.runningCount > 0 ? t::errorFg() : t::mutedFg()),
         utils::tr(QStringLiteral("tray.stop_all")));
     stop->setEnabled(s.runningCount > 0);

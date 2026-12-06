@@ -1,3 +1,5 @@
+#include "ui/features/output/hook-progress-overlay.h"
+#include "ui/features/output/actions-overlay.h"
 #include "ui/features/output/terminal-drawer.h"
 
 #include "ui/shared/app-window-frame.h"
@@ -73,6 +75,28 @@ OutputStatus toOutputStatus(ExecutionStatus status)
     }
 }
 
+void TerminalDrawer::setTabsPosition(const QString &position)
+{
+    auto *root = qobject_cast<QBoxLayout *>(layout());
+    if (!root) {
+        return;
+    }
+    OutputTabsBar::Edge edge = OutputTabsBar::Edge::Top;
+    QBoxLayout::Direction direction = QBoxLayout::TopToBottom;
+    if (position == QLatin1String("bottom")) {
+        edge = OutputTabsBar::Edge::Bottom;
+        direction = QBoxLayout::BottomToTop;
+    } else if (position == QLatin1String("left")) {
+        edge = OutputTabsBar::Edge::Left;
+        direction = QBoxLayout::LeftToRight;
+    } else if (position == QLatin1String("right")) {
+        edge = OutputTabsBar::Edge::Right;
+        direction = QBoxLayout::RightToLeft;
+    }
+    m_tabsBar->setEdge(edge);
+    root->setDirection(direction);
+}
+
 TerminalDrawer::TerminalDrawer(QWidget *parent)
     : QWidget(parent)
 {
@@ -92,6 +116,9 @@ TerminalDrawer::TerminalDrawer(QWidget *parent)
 
     m_panel = new OutputPanel(this);
     root->addWidget(m_panel, 1);
+    m_hookOverlay = new HookProgressOverlay(m_panel);
+    m_actionsOverlay = new ActionsOverlay(m_panel);
+    m_actionsOverlay->setAnchor(m_hookOverlay);
 
     // Botões próprios do drawer, injetados no cabeçalho do painel.
     m_detachButton = new QToolButton(this);
@@ -343,6 +370,8 @@ void TerminalDrawer::setCurrentCommandId(const QString &commandId)
     m_currentCommandId = commandId;
     m_pendingChunks.clear(); // era do comando que saiu
     m_panel->activateSession(commandId);
+    m_hookOverlay->showCommand(commandId);
+    m_actionsOverlay->showCommand(commandId);
 }
 
 void TerminalDrawer::scheduleFlush()

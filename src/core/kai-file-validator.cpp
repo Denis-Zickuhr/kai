@@ -274,6 +274,7 @@ const QSet<QString> &commandKeys()
         QStringLiteral("hidden"), QStringLiteral("hide_on_run"), QStringLiteral("capture_env"),
         QStringLiteral("declared_env_vars"), QStringLiteral("open_last_link"),
         QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
+        QStringLiteral("terminal_actions"),
         QStringLiteral("kip"), QStringLiteral("kip_window"),
         QStringLiteral("kip_auto_close"), QStringLiteral("kip_auto_close_delay_sec"),
         QStringLiteral("terminal_target"), QStringLiteral("compact_output"),
@@ -613,6 +614,7 @@ void validateCommand(ValidationResult &result, const QJsonValue &value, const QS
                                 QStringLiteral("compact_output"), QStringLiteral("ignore_exit_code"),
                                 QStringLiteral("capture_env"), QStringLiteral("open_last_link"),
                                 QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
+                                QStringLiteral("terminal_actions"),
                                 QStringLiteral("kip"), QStringLiteral("kip_window"),
                                 QStringLiteral("kip_auto_close"), QStringLiteral("auto_run"),
                                 QStringLiteral("cron_notify_on_run")}) {

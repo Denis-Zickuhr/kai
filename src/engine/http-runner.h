@@ -86,7 +86,7 @@ signals:
     void logMessage(const QString &text, bool isError);
     // Um EnvExtractor com persist == true gravou um valor; o chamador (MainWindow, dono do ConfigManager) grava em
     // dynamic-vars.json. scopeKey vem de EnvironmentManager::currentDynamicVarScope().
-    void dynamicVarPersistRequested(const QString &scopeKey, const QString &name, const QString &value);
+    void dynamicVarPersistRequested(const QString &scopeKey, const QString &name, const QString &value, bool secret);
 
 private:
     void handleReplyFinished(QNetworkReply *reply, const core::HttpRequestSpec &spec, core::EnvironmentManager *envManager);

@@ -228,6 +228,7 @@ void ExecutionPipeline::run(const core::Command &requested,
     // Daqui em diante vale o comando com os hooks já somados aos das pastas (ver core/hook-resolve.h).
     const core::Command command = withEffectiveHooks(requested);
     m_cleanupFiredFor.remove(command.id);
+    const quint64 generation = ++m_runGeneration[command.id];
 
     m_allCommands = &allCommands;
     m_envManager = &envManager;
@@ -248,6 +249,10 @@ void ExecutionPipeline::run(const core::Command &requested,
         QStringLiteral("Hooks do comando '%1': pre=[%2] post=[%3]")
             .arg(command.id, command.hooks.pre.join(QStringLiteral(", ")),
                  command.hooks.post.join(QStringLiteral(", "))));
+    emit hooksReset(command.id);
+    for (const QString &hookId : command.hooks.pre) reportHook(command, hookId, PipelineStage::PreHooks, HookState::Pending);
+    for (const QString &hookId : command.hooks.post) reportHook(command, hookId, PipelineStage::PostHooks, HookState::Pending);
+    for (const QString &hookId : command.hooks.cleanup) reportHook(command, hookId, PipelineStage::Cleanup, HookState::Pending);
     emit stageStarted(command.id, PipelineStage::PreHooks);
 
     // A cadeia DESTA execução: os lambdas abaixo a carregam, em vez de ler m_mainCommand (que a próxima run()
@@ -255,6 +260,7 @@ void ExecutionPipeline::run(const core::Command &requested,
     auto chain = std::make_shared<Chain>();
     chain->main = command;
     chain->ids = m_currentChainCommandIds;
+    chain->generation = generation;
 
     runQueue(command.hooks.pre, PipelineStage::PreHooks, [this, chain]() {
         emit stageStarted(chain->main.id, PipelineStage::MainCommand);
@@ -272,9 +278,7 @@ void ExecutionPipeline::run(const core::Command &requested,
                 utils::Logger::info(kLogTag,
                     QStringLiteral("Pipeline concluído com sucesso para '%1'.").arg(chain->main.id));
                 // CLEANUP sempre roda ao terminar, inclusive no sucesso.
-                if (m_allCommands) {
-                    runCleanupHooks(chain->main, *m_allCommands);
-                }
+                finishChainCleanup(*chain);
                 result.mainCommandId = chain->main.id;
                 emit pipelineFinished(result);
             }, chain);
@@ -305,13 +309,62 @@ void ExecutionPipeline::runQueue(QStringList queue, PipelineStage stage, std::fu
         return;
     }
 
+    if (chain) reportHook(chain->main, commandId, stage, HookState::Running);
+    m_runningHooks.insert(commandId);
     runSingleCommand(hookCommand, [this, queue, stage, onAllSucceeded, commandId, chain](bool success, const QString &errorMessage) mutable {
+        m_runningHooks.remove(commandId);
+        if (m_skippedHooks.remove(commandId)) {
+            m_stoppedByRequestIds.remove(commandId);
+            emit logMessage(commandId, utils::tr(QStringLiteral("execution_pipeline.hook_skipped")) + QStringLiteral("\n"), false);
+            if (chain) reportHook(chain->main, commandId, stage, HookState::Skipped);
+            runQueue(queue, stage, onAllSucceeded, chain);
+            return;
+        }
+        if (chain) reportHook(chain->main, commandId, stage, success ? HookState::Done : HookState::Failed);
         if (!success) {
             abort(stage, commandId, errorMessage, chain);
             return;
         }
         runQueue(queue, stage, onAllSucceeded, chain);
     });
+}
+
+void ExecutionPipeline::finishChainCleanup(const Chain &chain, bool aborted)
+{
+    if (!m_allCommands) {
+        return;
+    }
+    if (m_runGeneration.value(chain.main.id) != chain.generation) {
+        utils::Logger::info(kLogTag,
+            QStringLiteral("Cleanup de '%1' ignorado: já existe uma execução mais nova.").arg(chain.main.id));
+        return;
+    }
+    // Background: o pipeline conclui ao iniciar o processo; o cleanup é do término dele (MainWindow).
+    if (!aborted && chain.main.isBackground && !chain.main.kip) {
+        return;
+    }
+    runCleanupHooks(chain.main, *m_allCommands);
+}
+
+void ExecutionPipeline::skipHook(const QString &hookId)
+{
+    if (!m_runningHooks.contains(hookId)) {
+        return;
+    }
+    if (ProcessRunner *runner = runnerFor(hookId)) {
+        m_skippedHooks.insert(hookId);
+        runner->stop();
+    } else if (m_activeHttpRunner && m_activeHttpCommandId == hookId) {
+        m_skippedHooks.insert(hookId);
+        m_activeHttpRunner->abort();
+    }
+}
+
+void ExecutionPipeline::reportHook(const core::Command &main, const QString &hookId, PipelineStage stage, HookState state)
+{
+    if (!main.hooks.hidden.contains(hookId)) {
+        emit hookStateChanged(main.id, hookId, stage, state, main.hooks.expanded.contains(hookId));
+    }
 }
 
 void ExecutionPipeline::abort(PipelineStage stage, const QString &commandId, const QString &errorMessage, ChainPtr chain)
@@ -359,7 +412,9 @@ void ExecutionPipeline::abort(PipelineStage stage, const QString &commandId, con
 
     emit logMessage(commandId, utils::tr(QStringLiteral("execution_pipeline.aborted")).arg(result.errorMessage) + QStringLiteral("\n"), true);
     // CLEANUP também no abort: é quando mais importa desmontar o que ficou de pé.
-    if (m_allCommands) {
+    if (chain) {
+        finishChainCleanup(*chain, true);
+    } else if (m_allCommands) {
         runCleanupHooks(mainCommand, *m_allCommands);
     }
     result.mainCommandId = mainCommand.id;

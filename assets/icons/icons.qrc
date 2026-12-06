@@ -325,6 +325,7 @@
     <file alias="user.svg">lucide/user.svg</file>
     <file alias="variable.svg">lucide/variable.svg</file>
     <file alias="wand-sparkles.svg">lucide/wand-sparkles.svg</file>
+    <file alias="hook.svg">lucide/hook.svg</file>
     <file alias="webhook-off.svg">lucide/webhook-off.svg</file>
     <file alias="webhook.svg">lucide/webhook.svg</file>
     <file alias="wifi-off.svg">lucide/wifi-off.svg</file>

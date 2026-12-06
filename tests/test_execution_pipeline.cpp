@@ -26,6 +26,40 @@ class TestExecutionPipeline : public QObject {
     Q_OBJECT
 
 private slots:
+    // Pular um hook preso (esperando algo) encerra o processo dele e a cadeia segue.
+    void skippingARunningHookContinuesThePipeline()
+    {
+        Command hook;
+        hook.id = "slow_pre";
+        hook.type = CommandType::Command;
+        hook.command = "sleep 30";
+        Command main;
+        main.id = "main_cmd";
+        main.type = CommandType::Command;
+        main.command = "echo RODOU";
+        main.hooks.pre << hook.id;
+        main.hooks.expanded << hook.id;
+        QMap<QString, Command> allCommands{{hook.id, hook}, {main.id, main}};
+
+        EnvironmentManager env;
+        ExecutionPipeline pipeline;
+        QVector<HookState> states;
+        bool expand = false;
+        connect(&pipeline, &ExecutionPipeline::hookStateChanged, this,
+                [&](const QString &, const QString &, PipelineStage, HookState state, bool open) {
+                    states << state;
+                    expand = open;
+                });
+        QSignalSpy finishedSpy(&pipeline, &ExecutionPipeline::pipelineFinished);
+        pipeline.run(main, allCommands, env);
+        QTRY_VERIFY_WITH_TIMEOUT(pipeline.runnerFor(hook.id) != nullptr, 5000);
+        QVERIFY(expand);
+        pipeline.skipHook(hook.id);
+        QVERIFY(finishedSpy.wait(15000));
+        QVERIFY(qvariant_cast<PipelineResult>(finishedSpy.at(0).at(0)).success);
+        QCOMPARE(states.last(), HookState::Skipped);
+    }
+
     // Lista dinâmica (Parameter::optionsScript): o script roda no contexto do comando (pasta de trabalho e
     // variáveis {{VAR}}) e entrega o stdout, sem passar pela cadeia de execução.
     void captureScriptOutputRunsInWorkingDirWithInterpolatedVars()
@@ -1436,6 +1470,46 @@ private slots:
         const QStringList lines = QString::fromUtf8(f.readAll())
                                       .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         QCOMPARE(lines.size(), 1);
+    }
+
+    // Comando em background: o pipeline conclui ao iniciar, mas o cleanup só vale no término real do processo
+    // (disparado pela UI). Disparar no início derrubava o que acabara de subir e travava o cleanup de verdade.
+    void cleanupWaitsForBackgroundProcessEnd()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString mark = dir.filePath(QStringLiteral("cleanup.txt"));
+
+        Command cleanup;
+        cleanup.id = "cleanup_bg";
+        cleanup.type = CommandType::Command;
+        cleanup.command = QStringLiteral("echo x >> '%1'").arg(mark);
+
+        Command main;
+        main.id = "main_bg";
+        main.type = CommandType::Command;
+        main.command = "sleep 3";
+        main.isBackground = true;
+        main.hooks.cleanup = QStringList{"cleanup_bg"};
+
+        QMap<QString, Command> all;
+        all[cleanup.id] = cleanup;
+        all[main.id] = main;
+
+        EnvironmentManager env;
+        ExecutionPipeline pipeline;
+        QSignalSpy hookSpy(&pipeline, &ExecutionPipeline::hookStateChanged);
+        QSignalSpy spy(&pipeline, &ExecutionPipeline::pipelineFinished);
+        pipeline.run(main, all, env);
+        QVERIFY(!spy.isEmpty() || spy.wait(5000));
+        QTest::qWait(700);
+        QVERIFY2(!QFile::exists(mark), "cleanup rodou com o processo em background ainda vivo");
+        for (const QList<QVariant> &call : hookSpy) {
+            QVERIFY2(call.at(2).toInt() != static_cast<int>(PipelineStage::Cleanup) || call.at(3).toInt() != static_cast<int>(HookState::Detached), "cleanup reportado como disparado ao iniciar");
+        }
+
+        pipeline.runCleanupHooks(main, all); // o que a UI faz quando o processo termina
+        QVERIFY(QTest::qWaitFor([&]() { return QFile::exists(mark); }, 5000));
     }
 
     // A mensagem de abort precisa terminar em \n: sem isso ela grudava na linha

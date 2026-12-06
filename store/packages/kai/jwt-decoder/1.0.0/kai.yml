@@ -1,0 +1,70 @@
+project_name: "JWT Decoder"
+icon: "key-round"
+commands:
+  - name: "JWT Decoder"
+    type: "command"
+    icon: "key-round"
+    language: "python"
+    kip: true
+    command: |
+      import base64
+      import json
+      import os
+      import time
+
+      import kip
+
+      PT = os.environ.get("KIP_LOCALE") == "pt"
+
+
+      def t(en, pt):
+          return pt if PT else en
+
+
+      def part(text):
+          raw = base64.b64decode(text + "=" * (-len(text) % 4), altchars=b"-_", validate=True)
+          value = json.loads(raw.decode("utf-8"))
+          if not isinstance(value, dict):
+              raise ValueError("not an object")
+          return value
+
+
+      def decode(token):
+          token = "".join(token.split())
+          if token.lower().startswith("bearer"):
+              token = token[6:]
+          pieces = token.split(".")
+          if len(pieces) != 3:
+              raise ValueError("a JWT has three parts")
+          return {"header": part(pieces[0]), "payload": part(pieces[1]), "signature": pieces[2]}
+
+
+      def check(values):
+          try:
+              decode(values.get("token", ""))
+          except (ValueError, RecursionError):
+              return {"token": t("Not a valid JWT", "Não é um JWT válido")}
+          return {}
+
+
+      values = kip.prompt(
+          [{"name": "token", "type": "textarea", "label": "Token", "required": True, "remember": False}],
+          id="jwt", title="JWT Decoder", submit_label=t("Decode", "Decodificar"), validate=check)
+      decoded = decode(values["token"])
+      text = json.dumps(decoded, indent=2, ensure_ascii=False)
+
+      expires = decoded["payload"].get("exp")
+      if isinstance(expires, (int, float)):
+          try:
+              when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(expires))
+              if expires < time.time():
+                  kip.message(t("Expired at ", "Expirou em ") + when, "warning")
+              else:
+                  kip.message(t("Expires at ", "Expira em ") + when, "info")
+          except (OverflowError, OSError, ValueError):
+              pass
+
+      kip.code(text, title="JSON", language="json")
+      kip.done(title=t("Decoded", "Decodificado"),
+               text=t("Signature not verified.", "Assinatura não verificada."),
+               actions=[{"type": "copy", "label": t("Copy JSON", "Copiar JSON"), "value": text}])

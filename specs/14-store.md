@@ -67,8 +67,14 @@ name: Acme Kai Store
 description: { en: ..., pt: ... }
 homepage: https://...
 categories:
-  - { id: deploy, name: { en: Deploy, pt: Deploy }, icon: rocket }
-  - { id: git,    name: { en: Git } }
+  - id: deploy
+    name:
+      en: Deploy
+      pt: Deploy
+    icon: rocket
+  - id: git
+    name:
+      en: Git
 signing: { algorithm: ed25519, key: <base64 public key> }   # optional
 index: index.json                                           # default
 ```
@@ -196,7 +202,7 @@ There is no write endpoint by design.
   not ship: prefer a small vendored implementation (single-file, permissive
   license) to a new heavy dependency — decide with the philosophy's dependency
   test before adding.
-- Markdown is rendered sanitized (no raw HTML/script); images only from the
+- Descriptions (Markdown or HTML) are sanitized to an allowlist of formatting tags (`core/store-html`); images only from the
   provider's own origin/path, size-capped, raster formats only.
 - Hard limits: index size, package size, file count, per-request timeout, no
   redirects off the provider's host unless it is an allow-listed CDN of the
@@ -228,11 +234,10 @@ packages/<publisher>/<slug>/<version>/kai.yml, scripts/…, icon.png
 - **Settings → Store:** provider list as a table (name, kind chip, trust chip;
   pencil/trash) with `+ Add`; the add/edit dialog follows `ParameterRowDialog`
   (name, location, kind, token, trust) with **Test connection**. Section appears
-  always; the Store panel exists only when ≥ 1 enabled provider exists.
-- **View → Store** (shopping-cart icon) is a dockable panel, like the AI chat: it appears only when ≥ 1 provider is
-  enabled, and also as a palette action. It has a provider selector,
-  category rail, search, grid of cards (icon, name, summary, kind chip,
-  version, trust badge), detail view, preview/install dialog. Short texts per
+  always; the Store window is offered only when ≥ 1 enabled provider exists.
+- **File → Store** opens a separate window (never a dock panel): it takes too much room to share the main board. It
+  appears only when ≥ 1 provider is enabled. Marketplace layout: sidebar (provider selector, Explore/Installed, search,
+  filters, package list) and packages opened in closable tabs on the right; preview/install dialog. Short texts per
   AGENTS §10; explanations live in docs and Help.
 - **CLI:** `kai store list|search|show|install|update`, same preview rules
   (prints what will be created, asks for `cron`/`auto_run`, `--yes` accepts the

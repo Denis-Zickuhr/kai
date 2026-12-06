@@ -155,6 +155,9 @@ bool EnvExtractorsEditorWidget::editRowViaForm(int row)
     persistField->setChecked(e.persist);
     persistField->setToolTip(utils::tr(QStringLiteral("env_extractor.field.persist.tip")));
     form->addRow(QString(), persistField);
+    auto *secretField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.secret")), &dialog);
+    secretField->setChecked(e.secret);
+    form->addRow(QString(), secretField);
 
     auto *scopeField = new QComboBox(&dialog);
     scopeField->addItem(utils::tr(QStringLiteral("env_extractor.field.scope.project")), QStringLiteral("project"));
@@ -185,6 +188,7 @@ bool EnvExtractorsEditorWidget::editRowViaForm(int row)
     updated.jsonPath = jsonPathField->text().trimmed();
     updated.envVar = envVarField->text().trimmed();
     updated.persist = persistField->isChecked();
+    updated.secret = secretField->isChecked();
     updated.scope = scopeField->currentData().toString();
     m_extractors[row] = updated;
     return true;

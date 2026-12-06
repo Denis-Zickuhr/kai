@@ -1,0 +1,4 @@
+cli_description: "Packaging and publishing"
+cli_path: "release"
+icon: "boxes"
+order: 16

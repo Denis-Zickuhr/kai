@@ -1,0 +1,6 @@
+name: "RabbitMQ Manager"
+type: "command"
+icon: "inbox"
+language: "python"
+kip: true
+command_file: "manager.py"

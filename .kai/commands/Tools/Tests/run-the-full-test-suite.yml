@@ -1,0 +1,7 @@
+cli_path: "all"
+command: "docker exec {{KAI_DEV_CONTAINER}} bash -c \"cd /workspace && cmake --build {{KAI_BUILD_DIR}} && ctest --test-dir {{KAI_BUILD_DIR}} --output-on-failure\""
+description: "Builds the tests (not built by the watch loop), then runs every Qt Test through ctest, printing the output of failed tests."
+icon: "list-checks"
+name: "Run the full test suite"
+order: 13
+type: "command"

@@ -20,22 +20,19 @@ class QFrame;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
 class QTabBar;
 class QCheckBox;
 class QTextBrowser;
-class QKeyEvent;
-class QResizeEvent;
 class QVBoxLayout;
 
 namespace kai::ui {
 
 class FlowLayout;
 
-// Janela da Kai Store (File → Store…): provedor, categorias, busca, grade de cards, detalhe e instalação. Só contata a
+// Janela da Kai Store (Arquivo → Loja), sempre separada: barra lateral com busca e lista, pacotes abertos em guias. Só contata a
 // rede ao abrir, ao atualizar e ao instalar. A importação em si é do app (Host::install): esta janela baixa, verifica,
 // mostra a prévia e monta o pedido.
 class StoreWindow : public QDialog {
@@ -54,15 +51,8 @@ public:
 
     // Recarrega o catálogo do provedor atual (Atualizar).
     void reload();
-    // Painel do quadro (Exibir → Store): sem moldura de diálogo, e Esc/fechar não o escondem.
-    void setEmbedded(bool embedded);
     // Os provedores mudaram nas configurações: refaz o seletor e abre o primeiro.
     void setProviders(const QVector<core::StoreProviderConfig> &providers);
-
-protected:
-    void done(int result) override;
-    void keyPressEvent(QKeyEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
 
 private:
     struct InstalledInfo {
@@ -74,13 +64,14 @@ private:
     };
 
     void setupUi();
-    // Telas pequenas: filtros numa segunda linha, categorias num seletor e lista/detalhe um de cada vez (com "Voltar").
-    void applyResponsive();
     void selectProvider(int index);
     void rebuildCategories();
     void rebuildGrid();
     QWidget *buildCard(const core::StoreIndexEntry &entry);
+    // Abre (ou volta para) a guia do pacote.
     void showDetail(const QString &packageId);
+    void renderDetail(const QString &packageId);
+    void closeDetailTab(int index);
     void showGrid();
     void applySelection();
     void showPlaceholder();
@@ -113,21 +104,14 @@ private:
     int m_providerIndex = -1;
     bool m_busy = false;
     QHash<QString, QPixmap> m_icons;
-    bool m_embedded = false;
-    bool m_compact = false;
 
     QComboBox *m_providerCombo = nullptr;
     QComboBox *m_kindFilter = nullptr;
     QComboBox *m_statusFilter = nullptr;
     QComboBox *m_categoryCombo = nullptr;
     QPushButton *m_refreshButton = nullptr;
-    QHBoxLayout *m_topRow = nullptr;
-    QWidget *m_filterRow = nullptr;
-    QHBoxLayout *m_filterLayout = nullptr;
-    QWidget *m_gridCard = nullptr;
-    QWidget *m_detailCard = nullptr;
-    QPushButton *m_backButton = nullptr;
     QTabBar *m_tabs = nullptr;
+    QTabBar *m_openTabs = nullptr; // um por pacote aberto; tabData = id
     QLabel *m_banner = nullptr;
     QWidget *m_manageHost = nullptr;
     QVBoxLayout *m_manageLayout = nullptr;
@@ -135,7 +119,6 @@ private:
     QCheckBox *m_selectAll = nullptr;
     QVector<QPair<QCheckBox *, core::StoreInstalledRecord>> m_manageChecks;
     QLineEdit *m_search = nullptr;
-    QListWidget *m_categoryList = nullptr;
     QStackedWidget *m_pages = nullptr;
     QWidget *m_gridHost = nullptr;
     QVBoxLayout *m_gridLayout = nullptr;

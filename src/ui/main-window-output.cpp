@@ -92,9 +92,7 @@ void MainWindow::handleThemeReloaded(const utils::ResolvedTheme &theme)
     }
     // Reconstrói a árvore: os ícones recoloridos com o accent (IconPickerWidget::iconForName) só pegam a nova cor assim.
     if (m_commandTree) {
-        m_restoredSelectionId = m_commandTree->currentSelectionId();
         m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
-        m_restoredSelectionId.clear();
         m_commandTree->refreshTreeConnectorColor(QColor(utils::tokens::accent()));
     }
 }
@@ -114,6 +112,7 @@ void MainWindow::loadConfig()
     applyActiveEnvironment();
     // Antes de qualquer comando poder rodar: restaura as dinâmicas com EnvExtractor::persist da sessão anterior.
     m_envManager.seedPersistedDynamicVars(m_configManager.loadPersistedDynamicVars());
+    m_envManager.seedSecretDynamicVarKeys(m_configManager.loadSecretDynamicVarKeys());
 
     // Não há botão para reabrir: a Saída sempre nasce expandida.
     m_terminalDrawer->setExpanded(true);
@@ -378,6 +377,39 @@ void MainWindow::ensureOutputTab(const QString &commandId)
     refreshOutputTabs();
 }
 
+void MainWindow::setTreeTabsPosition(const QString &position)
+{
+    core::SettingsData settings = m_configManager.loadSettings();
+    settings.treeTabsPosition = position;
+    m_configManager.saveSettings(settings);
+    m_treeTabsPosition = position;
+    m_commandTree->setTabsPosition(position);
+}
+
+void MainWindow::populateTreeTabsPositionMenu(QMenu *menu)
+{
+    QMenu *positions = menu->addMenu(utils::tr(QStringLiteral("output_tabs.menu.position")));
+    for (const char *position : {"top", "bottom", "left", "right"}) {
+        const QString value = QString::fromLatin1(position);
+        QAction *action = positions->addAction(utils::tr(QStringLiteral("settings.output.tabs_position.") + value));
+        action->setCheckable(true);
+        action->setChecked(m_treeTabsPosition == value);
+        connect(action, &QAction::triggered, this, [this, value]() { setTreeTabsPosition(value); });
+    }
+}
+
+void MainWindow::setOutputOptions(const QString &tabsPosition, bool hideFinished)
+{
+    core::SettingsData settings = m_configManager.loadSettings();
+    settings.outputTabsPosition = tabsPosition;
+    settings.outputHideFinished = hideFinished;
+    m_configManager.saveSettings(settings);
+    m_outputTabsPosition = tabsPosition;
+    m_outputHideFinished = hideFinished;
+    m_terminalDrawer->setTabsPosition(tabsPosition);
+    refreshOutputTabs();
+}
+
 void MainWindow::refreshOutputTabs()
 {
     if (!m_terminalDrawer) {
@@ -393,17 +425,25 @@ void MainWindow::refreshOutputTabs()
     if (!shown.isEmpty() && !m_outputTabOrder.contains(shown) && m_commandsById.contains(shown) && hasOutputToShow(shown)) {
         m_outputTabOrder.append(shown);
     }
-    // Um comando apagado sai da barra (mas nunca uma guia que ainda roda ou tem log: o índice dos comandos virtuais
-    // das ações é refeito por inteiro de tempos em tempos).
-    for (auto it = m_outputTabOrder.begin(); it != m_outputTabOrder.end();) {
-        if (!m_commandsById.contains(*it) && !m_commandLogs.contains(*it) && !isCommandRunning(*it)) {
-            it = m_outputTabOrder.erase(it);
-        } else {
-            ++it;
+    // Um comando apagado (ou uma ação de pasta que deixou de existir) sai da barra, mesmo com log: sem o comando a
+    // guia só teria o id como nome e não poderia ser focada.
+    const auto gone = [this](const QString &id) { return !m_commandsById.contains(id) && !isCommandRunning(id); };
+    const bool shownIsGone = m_outputTabOrder.contains(shown) && gone(shown);
+    m_outputTabOrder.removeIf(gone);
+    if (shownIsGone) {
+        clearOutputPanel();
+        if (m_commandTree) {
+            m_commandTree->setShownCommand(QString());
         }
     }
-
     m_outputTabOrder.removeIf([this](const QString &id) { return livesInPanel(id); });
+    if (m_outputHideFinished) {
+        // Só o que terminou bem (ou foi pulado) e não está na tela: uma falha continua à vista.
+        m_outputTabOrder.removeIf([this](const QString &id) {
+            return id != m_connectedTerminalCommandId && !isCommandRunning(id) && !m_failedCommandIds.contains(id)
+                && hasOutputToShow(id);
+        });
+    }
     QVector<OutputTabInfo> tabs;
     for (const QString &id : std::as_const(m_outputTabOrder)) {
         const auto cmdIt = m_commandsById.constFind(id);
@@ -433,7 +473,7 @@ void MainWindow::refreshOutputTabs()
     }
     OutputTabsBar *bar = m_terminalDrawer->outputTabs();
     bar->setTabs(tabs);
-    bar->setCurrent(shown);
+    bar->setCurrent(m_connectedTerminalCommandId);
 }
 
 void MainWindow::activateOutputTab(const QString &tabId)

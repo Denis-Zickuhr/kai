@@ -1,4 +1,6 @@
 
+#include "ui/features/output/hook-progress-overlay.h"
+#include "ui/features/output/actions-overlay.h"
 #include "core/folder-actions.h"
 
 #include "ui/main-window-internal.h"
@@ -15,9 +17,17 @@
 #include "ui/features/output/output-tabs-bar.h"
 #include "ui/features/output/run-mirror-panel.h"
 
+#include "utils/path-format.h"
 #include "utils/translation-manager.h"
 
+#include <QClipboard>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QRegularExpression>
 #include <QDesktopServices>
+#include <QGuiApplication>
+#include <QToolTip>
 
 namespace kai::ui {
 
@@ -376,9 +386,113 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
     QTimer::singleShot(150, this, [this]() { updateRunningCommandStatus(); });
 }
 
-void MainWindow::handlePipelineLog(const QString &commandId, const QString &text, bool isError)
+QString MainWindow::extractTerminalActions(const QString &commandId, const QString &text)
 {
+    const auto it = m_commandsById.constFind(commandId);
+    if (it == m_commandsById.constEnd() || !it->terminalActions || it->type != core::CommandType::Command) {
+        return text;
+    }
+    QVector<core::TerminalAction> found;
+    const QString shown = m_actionScanners[commandId].feed(text, found);
+    if (!found.isEmpty()) {
+        const QString mainId = m_hookMainIds.value(commandId, commandId);
+        const QString sourceId = mainId == commandId ? QString() : commandId;
+        const QString sourceName = sourceId.isEmpty() ? QString() : it->name;
+        for (const core::TerminalAction &action : std::as_const(found)) {
+            m_terminalDrawer->actionsOverlay()->addAction(mainId, sourceId, sourceName, action);
+        }
+    }
+    return shown;
+}
+
+void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action)
+{
+    const QString originId = sourceId.isEmpty() ? mainId : sourceId;
+    const auto originIt = m_commandsById.constFind(originId);
+    if (originIt == m_commandsById.constEnd()) {
+        return;
+    }
+    const QString payload = m_envManager.interpolate(action.payload).trimmed();
+    if (payload.isEmpty()) {
+        return;
+    }
+    switch (action.kind) {
+    case core::TerminalAction::Kind::Copy:
+        QGuiApplication::clipboard()->setText(payload);
+        QToolTip::showText(QCursor::pos(), utils::tr(QStringLiteral("actions_overlay.copied")));
+        return;
+    case core::TerminalAction::Kind::Link: {
+        // Só web, arquivo e e-mail: outros esquemas chamariam programas que o usuário não escolheu.
+        static const QRegularExpression schemeRe(QStringLiteral("^([a-zA-Z][a-zA-Z0-9+.-]*):"));
+        const QRegularExpressionMatch match = schemeRe.match(payload);
+        QUrl url;
+        if (match.hasMatch() && match.captured(1).size() > 1) {
+            const QString scheme = match.captured(1).toLower();
+            if (scheme != QLatin1String("http") && scheme != QLatin1String("https")
+                && scheme != QLatin1String("file") && scheme != QLatin1String("mailto")) {
+                utils::Logger::warning(kLogTag, QStringLiteral("Ação com esquema '%1' ignorada.").arg(scheme));
+                return;
+            }
+            url = QUrl(payload);
+        } else {
+            QString path = payload;
+#ifdef Q_OS_WIN
+            // O comando roda dentro do WSL e imprime paths dele ("/tmp/x"): o Windows só os enxerga pelo UNC.
+            const QString distro = m_pipeline->wslDistroFor(*originIt);
+            if (!distro.isEmpty()) {
+                if (!path.startsWith(QLatin1Char('/')) && !path.startsWith(QLatin1Char('~'))) {
+                    const QString workDir = m_pipeline->effectiveWorkingDir(*originIt, m_envManager);
+                    path = (workDir.isEmpty() ? QStringLiteral(".") : workDir) + QLatin1Char('/') + path;
+                }
+                path = utils::toWindowsPath(path, distro);
+            } else
+#endif
+            if (QFileInfo(path).isRelative()) {
+                path = QDir(m_pipeline->effectiveWorkingDir(*originIt, m_envManager)).filePath(path);
+            }
+            url = QUrl::fromLocalFile(path);
+        }
+        QDesktopServices::openUrl(url);
+        return;
+    }
+    case core::TerminalAction::Kind::Run: {
+        // Comando avulso no mesmo contexto de quem emitiu (pasta, diretório, ambiente), sem herdar o que o tornaria
+        // recursivo: hooks, ações, condições, agendamento.
+        core::Command adhoc = *originIt;
+        adhoc.id = originId + QStringLiteral("::action::") + action.label;
+        adhoc.name = action.label;
+        adhoc.command = action.payload;
+        adhoc.hooks = core::Hooks();
+        adhoc.inheritFolderHooks = false;
+        adhoc.params.clear();
+        adhoc.executionConditions.clear();
+        adhoc.responders.clear();
+        adhoc.terminalActions = false;
+        adhoc.isBackground = false;
+        adhoc.interactiveTerminal = false;
+        adhoc.formattedOutput = false;
+        adhoc.kip = false;
+        adhoc.autoRun = false;
+        adhoc.cronExpression.clear();
+        adhoc.hideOnRun = false;
+        adhoc.openLastLink = false;
+        adhoc.captureEnv = false;
+        adhoc.pipelineSteps = QJsonArray();
+        m_commandsById.insert(adhoc.id, adhoc);
+        runCommandWithParams(adhoc, {});
+        return;
+    }
+    }
+}
+
+void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawText, bool isError)
+{
+    const QString text = extractTerminalActions(commandId, rawText);
+    if (text.isEmpty() && !rawText.isEmpty()) {
+        return; // só marcadores (ou um deles ainda incompleto)
+    }
     appendToCommandLog(commandId, text);
+    m_terminalDrawer->hookOverlay()->noteOutput(commandId, text);
 
     // O log de um app KIP já está na gaveta "Detalhes" da view: não vai também para a saída de texto.
     {

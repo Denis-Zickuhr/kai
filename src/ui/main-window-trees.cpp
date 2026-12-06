@@ -61,6 +61,7 @@ void MainWindow::registerTreeViews()
         view.minWidth = 220;
         view.factory = [this, treeId]() -> QWidget * { return createTreePanel(treeId); };
         view.menuExtras = [this, treeId](QMenu *menu) {
+            populateTreeTabsPositionMenu(menu);
             connect(menu->addAction(utils::tr(QStringLiteral("tree_view.panel.edit"))), &QAction::triggered, this,
                     [this, treeId]() { editTreeView(treeId); });
         };
@@ -78,6 +79,7 @@ QWidget *MainWindow::createTreePanel(const QString &treeId)
     }
     auto *tree = new CommandTreeWidget();
     tree->setView(*it);
+    tree->setTabsPosition(m_treeTabsPosition);
     wireExtraTree(tree);
     // A principal passa a repassar dados e estado a esta árvore (e já entrega o de agora).
     m_commandTree->addFollower(tree);
@@ -360,7 +362,7 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
     // painel, um recarregamento dos dados) também emite selectionChanged; repassar isso mexeria na principal e na Saída no meio
     // da montagem do quadro de painéis.
     connect(tree, &T::selectionChanged, this, [this, tree](const QString &itemId, bool) {
-        if (itemId.isEmpty() || !tree->isAncestorOf(QApplication::focusWidget())) {
+        if (itemId.isEmpty() || tree->isRefreshing() || !tree->isAncestorOf(QApplication::focusWidget())) {
             return;
         }
         m_commandTree->selectCommand(itemId, false); // a extra segue a ativa: a principal só espelha a seleção

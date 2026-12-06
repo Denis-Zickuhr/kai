@@ -101,8 +101,11 @@ void ExecutionPipeline::exportDeclaredVar(const core::DeclaredEnvVar &declared, 
     const QString name = declared.name.trimmed();
     const QString targetScope = declared.scope == QStringLiteral("global") ? QString() : scopeKey;
     m_envManager->setDynamicVarInScope(targetScope, name, value);
+    if (declared.secret) {
+        m_envManager->setDynamicVarSecret(targetScope, name, true);
+    }
     if (declared.persist) {
-        emit dynamicVarPersistRequested(targetScope, name, value);
+        emit dynamicVarPersistRequested(targetScope, name, value, m_envManager->isDynamicVarSecret(targetScope, name));
     }
 }
 

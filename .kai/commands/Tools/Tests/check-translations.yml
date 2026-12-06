@@ -1,0 +1,7 @@
+cli_path: "i18n"
+command: "docker exec {{KAI_DEV_CONTAINER}} bash -c \"cd /workspace && ./{{KAI_BUILD_DIR}}/bin/test_i18n_sync\""
+description: "Runs test_i18n_sync, which fails on keys missing from a language pack or not used by any code."
+icon: "languages"
+name: "Check translations"
+order: 15
+type: "command"

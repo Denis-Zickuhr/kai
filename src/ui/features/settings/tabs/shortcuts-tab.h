@@ -19,11 +19,13 @@ public:
 
     ShortcutCaptureField *hotkeyField() const { return m_hotkeyField; }
     ShortcutCaptureField *paletteHotkeyField() const { return m_paletteHotkeyField; }
+    ShortcutCaptureField *aiChatHotkeyField() const { return m_aiChatHotkeyField; }
     ShortcutsManagerWidget *shortcutsManager() const { return m_shortcutsManager; }
 
 private:
     ShortcutCaptureField *m_hotkeyField = nullptr;
     ShortcutCaptureField *m_paletteHotkeyField = nullptr;
+    ShortcutCaptureField *m_aiChatHotkeyField = nullptr;
     ShortcutsManagerWidget *m_shortcutsManager = nullptr;
 };
 

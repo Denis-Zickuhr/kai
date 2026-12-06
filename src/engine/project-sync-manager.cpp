@@ -931,6 +931,8 @@ void reconcileIds(core::ConfigManager::ImportResult &imported, const core::Comma
         f.hooks.pre = mappedList(f.hooks.pre);
         f.hooks.post = mappedList(f.hooks.post);
         f.hooks.cleanup = mappedList(f.hooks.cleanup);
+        f.hooks.hidden = mappedList(f.hooks.hidden);
+        f.hooks.expanded = mappedList(f.hooks.expanded);
         QMap<QString, QString> groups;
         for (auto it = f.actionGroups.constBegin(); it != f.actionGroups.constEnd(); ++it) {
             groups.insert(mapped(it.key()), it.value());
@@ -947,6 +949,8 @@ void reconcileIds(core::ConfigManager::ImportResult &imported, const core::Comma
         c.hooks.pre = mappedList(c.hooks.pre);
         c.hooks.post = mappedList(c.hooks.post);
         c.hooks.cleanup = mappedList(c.hooks.cleanup);
+        c.hooks.hidden = mappedList(c.hooks.hidden);
+        c.hooks.expanded = mappedList(c.hooks.expanded);
     }
     auto remapKeys = [&mapped](auto &map) {
         std::remove_reference_t<decltype(map)> out;
@@ -1260,6 +1264,8 @@ bool ProjectSyncManager::mergeFileIntoData(const SyncPlan &plan, core::CommandsD
                 f.hooks.pre = resolve("pre");
                 f.hooks.post = resolve("post");
                 f.hooks.cleanup = resolve("cleanup");
+                f.hooks.hidden = resolve("hidden");
+                f.hooks.expanded = resolve("expanded");
             }
             if (plan.rootInheritHooks.has_value()) {
                 f.inheritHooks = *plan.rootInheritHooks;

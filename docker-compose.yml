@@ -43,6 +43,9 @@ services:
     # user data: c0000018"). Desabilitar o seccomp libera a syscall.
     security_opt:
       - seccomp=unconfined
+    # Sem ASLR (herdado por todos os processos do wine): a aleatorização às vezes ocupa o endereço fixo que ele
+    # precisa, e um compilador falha ao abrir com o mesmo c0000018.
+    entrypoint: ["setarch", "x86_64", "-R", "/usr/local/bin/build-windows"]
     # CONTROLE DE DISCO E MEMÓRIA (o build estava esgotando o disco do host).
     # O diretório de build e o ccache vivem em volumes NOMEADOS e com tamanho
     # limitado, em vez de na camada de escrita do container:

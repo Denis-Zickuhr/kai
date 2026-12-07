@@ -153,6 +153,8 @@ Precedence: `Global < Folder/Project < Dynamic < Parameters`. See
 Check **Run in background** for long-lived processes (e.g. a dev server).
 Kai keeps the process alive, shows its status, and lets you stop it
 (Ctrl+C → graceful stop timeout → SIGTERM → SIGKILL, applied to everything the command started).
+**Force stop** sends Ctrl+C twice (so `docker compose` kills its containers) and kills what is left after 3 seconds.
+Containers started detached (`-d`) are not part of the process: remove them with a cleanup hook.
 
 ## Interactive
 

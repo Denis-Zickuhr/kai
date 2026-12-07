@@ -1,3 +1,4 @@
+#include "ui/shared/combo-popup-filter.h"
 #include "ui/features/screenshot/stamp-picker-popup.h"
 
 #include <QGridLayout>
@@ -17,6 +18,7 @@ namespace tk = utils::tokens;
 StampPickerPopup::StampPickerPopup(QWidget *parent) : QFrame(parent, Qt::Popup)
 {
     setObjectName(QStringLiteral("captureStampPopup"));
+    makeRoundedPopup(this);
     setAttribute(Qt::WA_DeleteOnClose);
     setStyleSheet(QStringLiteral(
         "QFrame#captureStampPopup { background: %1; border: 1px solid %2; border-radius: %3px; }"

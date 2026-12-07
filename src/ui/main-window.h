@@ -217,7 +217,8 @@ private slots:
     // `[KAI:...]` da saída de um comando (ou hook) com "Ações no terminal": tira os marcadores do texto e os manda à
     // caixa Ações. Sem a opção ligada devolve o texto como veio.
     QString extractTerminalActions(const QString &commandId, const QString &text);
-    void runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action);
+    void runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action,
+                           const QStringList &values);
     void handlePipelineFinished(const engine::PipelineResult &result);
     void handleKipSessionStarted(const QString &commandId, engine::KipSession *session);
     void handleKipNotify(const QString &commandId, const QString &title, const QString &text, core::KipLevel level);
@@ -354,6 +355,8 @@ private:
     // Runner do comando conectado ao Terminal Drawer (execução única do pipeline ou processo background do
     // ProcessManager); nullptr se não houver.
     engine::ProcessRunner *connectedProcessRunner() const;
+    // Resposta digitada em `commandId` (comando ou hook): tira os botões de resposta que ela atendeu.
+    void consumeReplyActions(const QString &commandId);
     void setupGlobalHotkey();
     void setupTheme();
     void setupActionShortcuts();

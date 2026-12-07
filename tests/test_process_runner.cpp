@@ -1,3 +1,4 @@
+#include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
 #include <QTest>
@@ -111,7 +112,7 @@ private slots:
         runner.start(QStringLiteral("sleep 30"), QString(), {});
         QVERIFY(runner.isRunning());
 
-        runner.forceStop();
+        runner.killNow();
 
         QVERIFY(!runner.isRunning());
         QVERIFY(finishedSpy.wait(3000));
@@ -119,6 +120,46 @@ private slots:
         const ProcessResult result = qvariant_cast<ProcessResult>(finishedSpy.at(0).at(0));
         QVERIFY(result.stoppedByRequest);
         QCOMPARE(result.exitCode, 137);
+#else
+        QSKIP("Linux only");
+#endif
+    }
+
+    // Como o `docker compose`: o que o comando criou só some se ele puder limpar ao ser interrompido.
+    void forceStopLetsTheCommandCleanUp()
+    {
+#if defined(Q_OS_LINUX)
+        QTemporaryDir dir;
+        const QString marker = dir.filePath(QStringLiteral("cleaned"));
+        ProcessRunner runner;
+        QSignalSpy finishedSpy(&runner, &ProcessRunner::finished);
+        QSignalSpy outputSpy(&runner, &ProcessRunner::outputReady);
+        runner.start(QStringLiteral("trap 'sleep 0.2; touch \"%1\"; exit 0' INT; echo ready; sleep 30").arg(marker),
+                     QString(), {});
+        QVERIFY(outputSpy.wait(3000));
+
+        runner.forceStop();
+
+        QVERIFY(finishedSpy.wait(5000));
+        QVERIFY(QFile::exists(marker));
+#else
+        QSKIP("Linux only");
+#endif
+    }
+
+    void forceStopKillsWhatIgnoresTheInterrupt()
+    {
+#if defined(Q_OS_LINUX)
+        ProcessRunner runner;
+        QSignalSpy finishedSpy(&runner, &ProcessRunner::finished);
+        QSignalSpy outputSpy(&runner, &ProcessRunner::outputReady);
+        runner.start(QStringLiteral("trap '' INT TERM; echo ready; sleep 30"), QString(), {});
+        QVERIFY(outputSpy.wait(3000));
+
+        runner.forceStop();
+
+        QVERIFY(finishedSpy.wait(6000));
+        QVERIFY(!runner.isRunning());
 #else
         QSKIP("Linux only");
 #endif

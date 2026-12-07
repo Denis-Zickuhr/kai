@@ -669,6 +669,7 @@ QWidget *MainWindow::createMirrorPanel(const QString &commandId, bool kip)
             OutputPanel *output = panel->output();
             connect(output, &OutputPanel::commandEntered, this, [this, commandId](const QString &text) {
                 if (engine::ProcessRunner *runner = runnerForCommandId(commandId); runner && runner->isRunning()) {
+                    consumeReplyActions(commandId);
                     runner->writeToStdin(text);
                 }
             });

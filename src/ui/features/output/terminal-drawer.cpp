@@ -118,7 +118,7 @@ TerminalDrawer::TerminalDrawer(QWidget *parent)
     root->addWidget(m_panel, 1);
     m_hookOverlay = new HookProgressOverlay(m_panel);
     m_actionsOverlay = new ActionsOverlay(m_panel);
-    m_actionsOverlay->setAnchor(m_hookOverlay);
+    m_actionsOverlay->setFooter(m_panel->inputFooter());
 
     // Botões próprios do drawer, injetados no cabeçalho do painel.
     m_detachButton = new QToolButton(this);

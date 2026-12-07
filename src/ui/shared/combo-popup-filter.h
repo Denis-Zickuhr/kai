@@ -22,4 +22,8 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
+// Popup próprio (QFrame com Qt::Popup): a janela nativa é quadrada; assim só o retângulo arredondado do QSS aparece.
+// Chamar antes do primeiro show().
+void makeRoundedPopup(QWidget *popup);
+
 } // namespace kai::ui

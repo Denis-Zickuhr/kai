@@ -274,9 +274,13 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
     };
     // supportConditionals só nos campos de template (shell, body/URL HTTP). Python/Node não
     // interpolam {{VAR}} (vão pelo ambiente), então ali não se sugere.
-    attachEnvVarAutocomplete(m_commandField->editor(), [this, availableVars]() -> QStringList {
-        return currentLanguage() == core::CommandLanguage::Native ? availableVars() : QStringList();
-    }, /*supportConditionals=*/true);
+    const auto attachToCommand = [this, availableVars](QPlainTextEdit *editor) {
+        attachEnvVarAutocomplete(editor, [this, availableVars]() -> QStringList {
+            return currentLanguage() == core::CommandLanguage::Native ? availableVars() : QStringList();
+        }, /*supportConditionals=*/true, /*actionMarkers=*/true);
+    };
+    attachToCommand(m_commandField->editor());
+    m_commandField->setEditorSetup(attachToCommand);
     attachEnvVarAutocomplete(m_bodyEditor->textField()->editor(), availableVars, /*supportConditionals=*/true);
     attachEnvVarAutocomplete(m_urlField, availableVars, /*supportConditionals=*/true);
     // Mesmo provider nas condições de execução.

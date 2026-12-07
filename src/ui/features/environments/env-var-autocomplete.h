@@ -19,8 +19,10 @@ namespace kai::ui {
 // `supportConditionals`: "{%" também abre o popup com os blocos que EnvironmentManager::
 // resolveConditionals entende ({% if %}/{% else %}/{% endif %}). Default false: só para corpos de
 // template (comando/URL/body), não para operandos de Condição de Execução.
+// Ctrl+Espaço abre a lista completa; `actionMarkers` inclui os `[KAI:...]` (campo de comando).
 void attachEnvVarAutocomplete(QPlainTextEdit *field, std::function<QStringList()> availableVarsProvider,
-                               bool supportConditionals = false);
+                               bool supportConditionals = false,
+                               bool actionMarkers = false);
 void attachEnvVarAutocomplete(QLineEdit *field, std::function<QStringList()> availableVarsProvider,
                                bool supportConditionals = false);
 

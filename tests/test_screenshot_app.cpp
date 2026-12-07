@@ -19,6 +19,7 @@
 #include "engine/screenshot/annotation-renderer.h"
 #include "engine/screenshot/fake-capture-backend.h"
 #include "engine/screenshot/text-recognizer.h"
+#include "ui/features/screenshot/capture-toolbar.h"
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
 #include "ui/features/screenshot/pin-window.h"
@@ -761,6 +762,51 @@ private slots:
         QVERIFY(!quality->isEnabled());
         QVERIFY(!tab.settings().enabled);
         QCOMPARE(tab.settings().format, QStringLiteral("jpg"));
+    }
+
+    void theSidePanelCanBeDragged()
+    {
+        ui::CaptureSession session(engine::FakeCaptureBackend::fromEnvironment(QString(), QString()), {});
+        QWidget host;
+        host.resize(400, 300);
+        ui::CaptureToolbar toolbar(&session, &host);
+        auto *panel = host.findChild<QWidget *>(QStringLiteral("captureSidePanel"));
+        if (!panel) {
+            toolbar.toggleSidePanel();
+            panel = host.findChild<QWidget *>(QStringLiteral("captureSidePanel"));
+        }
+        QVERIFY(panel);
+        host.show();
+        const auto drag = [panel](QPoint by) {
+            const QPointF at(3, 3);
+            const QPointF start = panel->mapToGlobal(at);
+            QMouseEvent press(QEvent::MouseButtonPress, at, start, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(panel, &press);
+            QMouseEvent move(QEvent::MouseMove, at + by, start + by, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(panel, &move);
+        };
+        const QPoint before = panel->pos();
+        drag({60, 40});
+        QCOMPARE(panel->pos(), before + QPoint(60, 40));
+        // Não sai da tela.
+        drag({5000, 5000});
+        QCOMPARE(panel->pos(), QPoint(host.width() - panel->width(), host.height() - panel->height()));
+    }
+
+    // Popup translúcido para ter canto arredondado: o fundo continua pintado.
+    void theImageMenuHasABackground()
+    {
+        ui::CaptureSession session(engine::FakeCaptureBackend::fromEnvironment(QString(), QString()), {});
+        QWidget host;
+        ui::CaptureToolbar toolbar(&session, &host);
+        host.show();
+        toolbar.showImageMenu();
+        auto *menu = toolbar.findChild<QWidget *>(QStringLiteral("captureImageMenu"));
+        QVERIFY(menu);
+        QVERIFY(menu->testAttribute(Qt::WA_TranslucentBackground));
+        const QImage image = menu->grab().toImage();
+        QCOMPARE(qAlpha(image.pixel(3, image.height() / 2)), 255);
+        menu->close();
     }
 
     void theTraySubmenuFollowsTheSwitch()

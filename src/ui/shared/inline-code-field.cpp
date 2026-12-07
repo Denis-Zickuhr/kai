@@ -180,6 +180,9 @@ void InlineCodeField::expand()
         new JsonSyntaxHighlighter(big->document());
     }
     layout->addWidget(big, 1);
+    if (m_editorSetup) {
+        m_editorSetup(big);
+    }
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     kai::ui::stripDialogButtonIcons(buttons);

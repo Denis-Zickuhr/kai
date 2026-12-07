@@ -168,7 +168,6 @@ void MainWindow::connectPipelineAuxSignals(engine::ExecutionPipeline *pipeline)
         actionsOverlay->reset(mainId);
         m_actionScanners.remove(mainId);
     });
-    connect(actionsOverlay, &ActionsOverlay::actionTriggered, this, &MainWindow::runTerminalAction);
     connect(pipeline, &engine::ExecutionPipeline::hookStateChanged, this,
             [this, hookOverlay](const QString &mainId, const QString &hookId, engine::PipelineStage stage,
                                 engine::HookState state, bool expand) {
@@ -180,6 +179,9 @@ void MainWindow::connectPipelineAuxSignals(engine::ExecutionPipeline *pipeline)
             m_actionScanners.remove(hookId);
         } else if (state != engine::HookState::Pending) {
             m_hookMainIds.remove(hookId);
+            if (state != engine::HookState::Detached) { // destacado segue rodando
+                m_terminalDrawer->actionsOverlay()->closeReplies(mainId, hookId);
+            }
         }
         hookOverlay->setHookState(mainId, hookId, known ? it->name : hookId, stage, state,
                                   known && it->interactiveTerminal, expand);
@@ -187,6 +189,14 @@ void MainWindow::connectPipelineAuxSignals(engine::ExecutionPipeline *pipeline)
     connect(hookOverlay, &HookProgressOverlay::skipRequested, pipeline, &engine::ExecutionPipeline::skipHook);
     connect(pipeline, &engine::ExecutionPipeline::pipelineFinished, hookOverlay,
             [hookOverlay](const engine::PipelineResult &result) { hookOverlay->finishRun(result.mainCommandId); });
+    connect(pipeline, &engine::ExecutionPipeline::pipelineFinished, this,
+            [this, actionsOverlay](const engine::PipelineResult &result) {
+        // Em segundo plano o pipeline termina e o processo continua esperando resposta.
+        const engine::ProcessRunner *runner = runnerForCommandId(result.mainCommandId);
+        if (!runner || !runner->isRunning()) {
+            actionsOverlay->closeReplies(result.mainCommandId, QString());
+        }
+    });
     connect(pipeline, &engine::ExecutionPipeline::httpRequestStarted, this,
             [this](const QString &commandId, int timeoutSec) {
         const HttpWait wait{QDateTime::currentDateTime(), timeoutSec};
@@ -586,6 +596,8 @@ void MainWindow::setupUi()
         m_terminalDrawer->setViewOptions(o);
     }
     connectPipelineAuxSignals(m_pipeline);
+    // Uma vez só: connectPipelineAuxSignals roda a cada pipeline novo e repetiria o clique.
+    connect(m_terminalDrawer->actionsOverlay(), &ActionsOverlay::actionTriggered, this, &MainWindow::runTerminalAction);
     connect(m_terminalDrawer->hookOverlay(), &HookProgressOverlay::openRequested, this, &MainWindow::activateOutputTab);
     connect(m_terminalDrawer, &TerminalDrawer::closeRequested, this, &MainWindow::handleTerminalCloseRequested);
     // O colapso da Saída (só a tela de boas-vindas e o modo foco o usam) não é lembrado entre sessões.

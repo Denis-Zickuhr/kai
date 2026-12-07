@@ -23,6 +23,33 @@ private slots:
         QCOMPARE(found.at(2).kind, TerminalAction::Kind::Copy);
     }
 
+    void sendVerbAndInputs()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        scanner.feed(QStringLiteral("[KAI:send Nome|{?Nome} {{ENV}} {?Idade} {?Nome}]\n"), found);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.at(0).kind, TerminalAction::Kind::Send);
+        const QStringList names = actionInputs(found.at(0).payload);
+        QCOMPARE(names, QStringList({QStringLiteral("Nome"), QStringLiteral("Idade")}));
+        QCOMPARE(fillActionInputs(found.at(0).payload, names, {QStringLiteral("{?Idade}"), QStringLiteral("7")}),
+                 QStringLiteral("{?Idade} {{ENV}} 7 {?Idade}"));
+    }
+
+    void onceAndKeepModifiers()
+    {
+        TerminalActionScanner scanner;
+        QVector<TerminalAction> found;
+        const QString shown = scanner.feed(QStringLiteral(
+            "[KAI:send A|y]\n[KAI:send:keep B|y]\n[KAI:run C|ls]\n[KAI:run:once D|ls]\n[KAI:run:nope E|ls]\n"), found);
+        QCOMPARE(shown, QStringLiteral("[KAI:run:nope E|ls]\n"));
+        QCOMPARE(found.size(), 4);
+        QVERIFY(found.at(0).ephemeral);
+        QVERIFY(!found.at(1).ephemeral);
+        QVERIFY(!found.at(2).ephemeral);
+        QVERIFY(found.at(3).ephemeral);
+    }
+
     void nestedBracketsStayInThePayload()
     {
         TerminalActionScanner scanner;

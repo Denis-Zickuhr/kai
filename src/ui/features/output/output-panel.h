@@ -107,6 +107,7 @@ public:
     void focusInput();
     // Texto do atalho que foca este campo (ex: "Ctrl+'"), já formatado, usado no placeholder. Vazio = atalho
     // desabilitado: o placeholder cai para o texto genérico.
+    QWidget *inputFooter() const { return m_inputFooter; }
     void setInputShortcutHint(const QString &shortcutText);
 
     // Alimenta as abas de resposta HTTP.

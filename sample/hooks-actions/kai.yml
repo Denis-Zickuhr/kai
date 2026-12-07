@@ -21,9 +21,9 @@ commands:
     terminal_actions: true
     command: |
       echo "Release 1.4.2 is ready for review."
-      echo "[KAI:run Approve|echo approved: releasing 1.4.2 && sleep 1 && echo released]"
-      echo "[KAI:run Reject|echo rejected: nothing was released]"
-      echo "[KAI:run Postpone one hour|echo postponed to $(date -d '+1 hour' +%H:%M 2>/dev/null || date +%H:%M)]"
+      echo "[KAI:run:once Approve|echo approved: releasing 1.4.2 && sleep 1 && echo released]"
+      echo "[KAI:run:once Reject|echo rejected: nothing was released]"
+      echo "[KAI:run:once Postpone one hour|echo postponed to $(date -d '+1 hour' +%H:%M 2>/dev/null || date +%H:%M)]"
 
   # 3. Interpolation: the payload sees the same variables as any command ({{TARGET}} is a parameter).
   - name: "3. Actions with variables"
@@ -88,8 +88,56 @@ commands:
       printf ']\n'
       echo "One button, not three."
 
-  # 6. Safety: without "Terminal actions" the same markers stay plain text and nothing becomes a button.
-  - name: "6. Markers ignored (option off)"
+  # 6. Replying: the command waits for input and a button types it, followed by Enter.
+  - name: "6. Reply to the terminal"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "[KAI:send Yes|y]"
+      echo "[KAI:send No|n]"
+      printf 'Continue? [y/n] '
+      read answer
+      echo "You answered: $answer"
+      echo "[KAI:send Press Enter|{?Optional note}]"
+      printf 'Press Enter to finish (a note is optional) '
+      read note
+      echo "Note: ${note:-none}"
+      echo "Now a small shell: type words, or 'quit' to leave."
+      echo "[KAI:send:keep Say hi|hi]"
+      echo "[KAI:send:keep Leave|quit]"
+      while printf '> ' && read word && [ "$word" != quit ]; do echo "got: $word"; done
+
+  # 7. Text boxes: {?Name} adds one above the button. Two names, two boxes; it works in every kind of action.
+  - name: "7. Actions with text boxes"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "[KAI:send Send my data|{?Name},{?Age}]"
+      echo "[KAI:run Greet someone|echo 'hello {?Who}']"
+      echo "[KAI:copy Copy the ticket|TICKET-{?Number}]"
+      echo "[KAI:link Search the web|https://duckduckgo.com/?q={?Search}]"
+      printf 'Name and age: '
+      IFS=, read name age
+      echo "Name: $name / Age: $age"
+
+  # 8. A hook that asks: its buttons reply to the hook itself, and the command only starts after the answer.
+  - name: "8. Hook that asks for a reply"
+    type: "command"
+    hooks:
+      pre: ["Ask the version"]
+    command: "echo the hook was answered, running the main command"
+  - name: "Ask the version"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "[KAI:send Use 1.4.2|1.4.2]"
+      echo "[KAI:send Other version|{?Version}]"
+      printf 'Version to release? '
+      read version
+      echo "Releasing $version"
+
+  # 9. Safety: without "Terminal actions" the same markers stay plain text and nothing becomes a button.
+  - name: "9. Markers ignored (option off)"
     type: "command"
     command: |
       echo "This command did not ask for actions, so output from outside it can never add buttons:"

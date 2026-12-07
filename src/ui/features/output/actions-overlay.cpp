@@ -9,6 +9,7 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -23,6 +24,7 @@ QString iconFor(core::TerminalAction::Kind kind)
     switch (kind) {
     case core::TerminalAction::Kind::Link: return QStringLiteral("link");
     case core::TerminalAction::Kind::Copy: return QStringLiteral("copy");
+    case core::TerminalAction::Kind::Send: return QStringLiteral("send");
     case core::TerminalAction::Kind::Run: break;
     }
     return QStringLiteral("play");
@@ -63,11 +65,11 @@ ActionsOverlay::ActionsOverlay(QWidget *host)
     hide();
 }
 
-void ActionsOverlay::setAnchor(QWidget *anchor)
+void ActionsOverlay::setFooter(QWidget *footer)
 {
-    m_anchor = anchor;
-    if (anchor) {
-        anchor->installEventFilter(this);
+    m_footer = footer;
+    if (footer) {
+        footer->installEventFilter(this);
     }
 }
 
@@ -88,9 +90,31 @@ void ActionsOverlay::addAction(const QString &mainId, const QString &sourceId, c
             return; // o mesmo marcador repetido na saída vira um botão só
         }
     }
-    run.entries.append({sourceId, sourceName, action});
+    run.entries.append({sourceId, sourceName, action, QStringList(core::actionInputs(action.payload).size())});
     run.expanded = true; // ação nova pede atenção
     if (mainId == m_current) {
+        refresh();
+    }
+}
+
+void ActionsOverlay::consumeReplies(const QString &mainId, const QString &sourceId)
+{
+    removeIf(mainId, [&sourceId](const Entry &e) {
+        return e.sourceId == sourceId && e.action.kind == core::TerminalAction::Kind::Send && e.action.ephemeral;
+    });
+}
+
+void ActionsOverlay::closeReplies(const QString &mainId, const QString &sourceId)
+{
+    removeIf(mainId, [&sourceId](const Entry &e) {
+        return e.sourceId == sourceId && e.action.kind == core::TerminalAction::Kind::Send;
+    });
+}
+
+void ActionsOverlay::removeIf(const QString &mainId, const std::function<bool(const Entry &)> &matches)
+{
+    const auto it = m_runs.find(mainId);
+    if (it != m_runs.end() && it->entries.removeIf(matches) > 0 && mainId == m_current) {
         refresh();
     }
 }
@@ -129,10 +153,14 @@ void ActionsOverlay::rebuild()
         }
         delete item;
     }
+    // Translúcida como a lupa da busca.
+    QColor bg(tk::surface2());
+    bg.setAlphaF(0.92);
+    const QString fill = QStringLiteral("rgba(%1,%2,%3,%4)").arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha());
     setStyleSheet(QStringLiteral(
         "QFrame#actionsBox { background-color: %1; border: 1px solid %2; border-radius: %3px; }"
         "QToolButton#actionsCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px; }")
-        .arg(tk::surface2(), tk::borderColor()).arg(tk::radiusLg()).arg(tk::radiusMd()));
+        .arg(fill, tk::borderColor()).arg(tk::radiusLg()).arg(tk::radiusMd()));
     m_collapsedButton->setIcon(LucideIcons::icon(QStringLiteral("mouse-pointer-click"), QColor(tk::infoFg()), 18));
 
     const Run run = m_runs.value(m_current);
@@ -153,7 +181,8 @@ void ActionsOverlay::rebuild()
     m_rows->addWidget(header);
     header->show();
 
-    for (const Entry &e : run.entries) {
+    for (int index = 0; index < run.entries.size(); ++index) {
+        const Entry &e = run.entries.at(index);
         auto *row = new QToolButton(m_box);
         row->setObjectName(QStringLiteral("actionsRowButton"));
         row->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -170,7 +199,31 @@ void ActionsOverlay::rebuild()
             "QToolButton:hover { background: %6; }")
             .arg(tk::fg(), tk::borderColor()).arg(tk::radiusMd()).arg(tk::space(1)).arg(tk::space(2)).arg(tk::hoverBg()));
         const QString mainId = m_current;
-        connect(row, &QToolButton::clicked, this, [this, mainId, e]() { emit actionTriggered(mainId, e.sourceId, e.action); });
+        // O digitado mora na entrada, não no widget: uma ação nova reconstrói a caixa sem apagar nada.
+        const auto trigger = [this, mainId, index]() {
+            const Entry entry = m_runs.value(mainId).entries.value(index);
+            // Sai antes de agir: a ação pode fazer o processo oferecer as próximas.
+            if (entry.action.ephemeral) {
+                removeIf(mainId, [&entry](const Entry &e) { return e.sourceId == entry.sourceId && e.action.ephemeral; });
+            }
+            emit actionTriggered(mainId, entry.sourceId, entry.action, entry.values);
+        };
+        connect(row, &QToolButton::clicked, this, trigger);
+        const QStringList inputs = core::actionInputs(e.action.payload);
+        for (int i = 0; i < inputs.size(); ++i) {
+            auto *field = new QLineEdit(e.values.value(i), m_box);
+            field->setObjectName(QStringLiteral("actionsInput"));
+            field->setPlaceholderText(inputs.at(i));
+            field->setStyleSheet(QStringLiteral(
+                "QLineEdit { background: %1; color: %2; border: 1px solid %3; border-radius: %4px; padding: %5px %6px; }")
+                .arg(tk::bg(), tk::fg(), tk::borderColor()).arg(tk::radiusMd()).arg(tk::space(1)).arg(tk::space(2)));
+            connect(field, &QLineEdit::textChanged, this, [this, mainId, index, i](const QString &text) {
+                m_runs[mainId].entries[index].values[i] = text;
+            });
+            connect(field, &QLineEdit::returnPressed, this, trigger);
+            m_rows->addWidget(field);
+            field->show();
+        }
         m_rows->addWidget(row);
         row->show();
     }
@@ -188,23 +241,11 @@ void ActionsOverlay::reposition()
     layout()->invalidate();
     layout()->activate();
     setFixedHeight(sizeHint().height());
-    watchBars();
-    int top = floatingBarsBottom(host);
-    if (m_anchor && m_anchor->isVisibleTo(host)) {
-        top = qMax(top, m_anchor->geometry().bottom() + tk::space(2));
+    int bottom = host->height();
+    if (m_footer && m_footer->isVisibleTo(host)) {
+        bottom = m_footer->mapTo(host, QPoint(0, 0)).y();
     }
-    move(host->width() - width() - tk::space(3), top);
-}
-
-// A busca e afins surgem e somem sem avisar: observa Show/Hide/Resize delas para sair de baixo.
-void ActionsOverlay::watchBars()
-{
-    const auto widgets = parentWidget()->findChildren<QWidget *>();
-    for (QWidget *w : widgets) {
-        if (isFloatingBar(w)) {
-            w->installEventFilter(this);
-        }
-    }
+    move(host->width() - width() - tk::space(3), qMax(0, bottom - height() - tk::space(3)));
 }
 
 bool ActionsOverlay::eventFilter(QObject *watched, QEvent *event)

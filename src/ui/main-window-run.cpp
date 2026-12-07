@@ -405,14 +405,32 @@ QString MainWindow::extractTerminalActions(const QString &commandId, const QStri
     return shown;
 }
 
-void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action)
+void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action,
+                                   const QStringList &values)
 {
     const QString originId = sourceId.isEmpty() ? mainId : sourceId;
     const auto originIt = m_commandsById.constFind(originId);
     if (originIt == m_commandsById.constEnd()) {
         return;
     }
-    const QString payload = m_envManager.interpolate(action.payload).trimmed();
+    // As variáveis são resolvidas antes de entrar o que foi digitado nas caixinhas.
+    const QStringList inputs = core::actionInputs(action.payload);
+    const QString payload =
+        core::fillActionInputs(m_envManager.interpolate(action.payload), inputs, values).trimmed();
+    if (action.kind == core::TerminalAction::Kind::Send) {
+        // Vai para o processo de quem emitiu; vazio é um Enter.
+        engine::ProcessRunner *runner = runnerForCommandId(originId);
+        // Hook de uma ação de pasta roda no pipeline do principal.
+        if (const auto run = m_actionRuns.find(mainId); !runner && run != m_actionRuns.end()) {
+            runner = run->second->pipeline->runnerFor(originId);
+        }
+        if (!runner || !runner->isRunning()) {
+            QToolTip::showText(QCursor::pos(), utils::tr(QStringLiteral("mainwindow.terminal.no_active_process")));
+            return;
+        }
+        runner->writeToStdin(payload);
+        return;
+    }
     if (payload.isEmpty()) {
         return;
     }
@@ -461,7 +479,7 @@ void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceI
         core::Command adhoc = *originIt;
         adhoc.id = originId + QStringLiteral("::action::") + action.label;
         adhoc.name = action.label;
-        adhoc.command = action.payload;
+        adhoc.command = core::fillActionInputs(action.payload, inputs, values);
         adhoc.hooks = core::Hooks();
         adhoc.inheritFolderHooks = false;
         adhoc.params.clear();
@@ -482,6 +500,8 @@ void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceI
         runCommandWithParams(adhoc, {});
         return;
     }
+    case core::TerminalAction::Kind::Send:
+        return;
     }
 }
 
@@ -815,7 +835,14 @@ void MainWindow::handleTerminalInputEntered(const QString &text)
             utils::tr(QStringLiteral("mainwindow.terminal.no_active_process")) + QLatin1Char('\n'), true);
         return;
     }
+    consumeReplyActions(m_connectedTerminalCommandId);
     activeRunner->writeToStdin(text);
+}
+
+void MainWindow::consumeReplyActions(const QString &commandId)
+{
+    const QString mainId = m_hookMainIds.value(commandId, commandId);
+    m_terminalDrawer->actionsOverlay()->consumeReplies(mainId, mainId == commandId ? QString() : commandId);
 }
 
 void MainWindow::handleTerminalInterrupt()

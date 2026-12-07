@@ -3,6 +3,8 @@
 #include <QString>
 #include <QWidget>
 
+#include <functional>
+
 class QPlainTextEdit;
 class QToolButton;
 
@@ -31,6 +33,8 @@ public:
     void setPlainField(bool plain);
 
     QPlainTextEdit *editor() const { return m_edit; }
+    // Aplicado também ao editor expandido (ex: autocompletar).
+    void setEditorSetup(std::function<void(QPlainTextEdit *)> setup) { m_editorSetup = std::move(setup); }
 
 signals:
     void textChanged();
@@ -43,6 +47,7 @@ private:
     void updateHeightForContent();
 
     QPlainTextEdit *m_edit = nullptr;
+    std::function<void(QPlainTextEdit *)> m_editorSetup;
     QToolButton *m_expandButton = nullptr;
     QString m_editorTitle;
     int m_editPadding = 0;   // padding vertical do QSS, usado no cálculo da altura

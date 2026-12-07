@@ -1,6 +1,7 @@
 
 #include "core/folder-actions.h"
 
+#include "ui/features/output/actions-overlay.h"
 #include "ui/main-window-internal.h"
 
 #include "ui/layout/layout-controller.h"
@@ -336,6 +337,7 @@ void MainWindow::handleBackgroundProcessStatusChanged(const QString &commandId, 
     // Cleanup hooks de comandos em background: o pipeline retorna cedo para is_background e não acompanha o término,
     // então é aqui, com o processo já morto, que o cleanup roda.
     if (status != engine::ProcessStatus::Running) {
+        m_terminalDrawer->actionsOverlay()->closeReplies(commandId, QString());
         const auto it = m_commandsById.constFind(commandId);
         if (it != m_commandsById.constEnd()) {
             // Com os hooks de cleanup das pastas somados (herança).

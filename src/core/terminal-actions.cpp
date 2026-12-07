@@ -1,5 +1,7 @@
 #include "core/terminal-actions.h"
 
+#include <QRegularExpression>
+
 namespace kai::core {
 namespace {
 
@@ -25,7 +27,41 @@ int matchingBracket(const QString &text, int open)
     return -1;
 }
 
+const QRegularExpression &inputRe()
+{
+    static const QRegularExpression re(QStringLiteral(R"(\{\?([^{}\n]+)\})"));
+    return re;
+}
+
 } // namespace
+
+QStringList actionInputs(const QString &payload)
+{
+    QStringList names;
+    for (auto it = inputRe().globalMatch(payload); it.hasNext();) {
+        const QString name = it.next().captured(1).trimmed();
+        if (!name.isEmpty() && !names.contains(name)) {
+            names << name;
+        }
+    }
+    return names;
+}
+
+QString fillActionInputs(const QString &payload, const QStringList &names, const QStringList &values)
+{
+    QString out;
+    int from = 0;
+    for (auto it = inputRe().globalMatch(payload); it.hasNext();) {
+        const QRegularExpressionMatch match = it.next();
+        const int index = names.indexOf(match.captured(1).trimmed());
+        if (index < 0) {
+            continue;
+        }
+        out += payload.mid(from, match.capturedStart() - from) + values.value(index);
+        from = match.capturedEnd();
+    }
+    return out + payload.mid(from);
+}
 
 bool TerminalActionScanner::parseMarker(const QString &inner, TerminalAction &out)
 {
@@ -34,7 +70,12 @@ bool TerminalActionScanner::parseMarker(const QString &inner, TerminalAction &ou
     if (space <= 0) {
         return false;
     }
-    const QString verb = body.left(space).toLower();
+    const QString head = body.left(space).toLower();
+    const QString verb = head.section(QLatin1Char(':'), 0, 0);
+    const QString modifier = head.section(QLatin1Char(':'), 1);
+    if (head.contains(QLatin1Char(':')) && modifier != QLatin1String("once") && modifier != QLatin1String("keep")) {
+        return false;
+    }
     const int bar = body.indexOf(QLatin1Char('|'), space);
     if (bar < 0) {
         return false;
@@ -46,9 +87,13 @@ bool TerminalActionScanner::parseMarker(const QString &inner, TerminalAction &ou
         action.kind = TerminalAction::Kind::Link;
     } else if (verb == QLatin1String("copy")) {
         action.kind = TerminalAction::Kind::Copy;
+    } else if (verb == QLatin1String("send")) {
+        action.kind = TerminalAction::Kind::Send;
     } else {
         return false;
     }
+    action.ephemeral = modifier.isEmpty() ? action.kind == TerminalAction::Kind::Send
+                                          : modifier == QLatin1String("once");
     action.label = body.mid(space + 1, bar - space - 1).trimmed();
     action.payload = body.mid(bar + 1).trimmed();
     if (action.label.isEmpty() || action.payload.isEmpty()) {

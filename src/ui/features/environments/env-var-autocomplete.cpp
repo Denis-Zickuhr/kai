@@ -9,6 +9,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTextCursor>
 #include <QVBoxLayout>
 
@@ -16,7 +17,7 @@ namespace kai::ui {
 
 namespace {
 
-enum class TriggerKind { Var, Conditional };
+enum class TriggerKind { Var, Conditional, Manual };
 
 // Snippet de bloco condicional oferecido no trigger "{%" (o "{%" digitado não entra em `prefix`);
 // commitSelection põe o cursor logo após `prefix`, pronto para digitar a condição.
@@ -34,6 +35,44 @@ QVector<ConditionalSnippet> conditionalSnippets()
         {utils::tr(QStringLiteral("template.autocomplete.if_else")),
          QStringLiteral(" if "), QStringLiteral(" %}\n\n{% else %}\n\n{% endif %}")},
     };
+}
+
+// Item do Ctrl+Espaço: `text` entra no lugar da palavra digitada; o trecho [selectFrom, selectFrom+selectLen) fica
+// selecionado para ser sobrescrito.
+struct ManualSnippet {
+    QString label;
+    QString text;
+    int selectFrom = -1;
+    int selectLen = 0;
+};
+
+QVector<ManualSnippet> manualSnippets(const QStringList &vars, bool markers, bool conditionals)
+{
+    QVector<ManualSnippet> all;
+    if (markers) {
+        const QString name = utils::tr(QStringLiteral("autocomplete.marker.label"));
+        const auto add = [&all, &name](const QString &key, const QString &verb, const QString &value) {
+            const QString head = QStringLiteral("[KAI:%1 ").arg(verb);
+            all.append({utils::tr(key), head + name + QLatin1Char('|') + value + QLatin1Char(']'),
+                        int(head.size()), int(name.size())});
+        };
+        add(QStringLiteral("autocomplete.marker.run"), QStringLiteral("run"), QStringLiteral("echo ok"));
+        add(QStringLiteral("autocomplete.marker.link"), QStringLiteral("link"), QStringLiteral("https://"));
+        add(QStringLiteral("autocomplete.marker.copy"), QStringLiteral("copy"), QStringLiteral("text"));
+        add(QStringLiteral("autocomplete.marker.send"), QStringLiteral("send"), QStringLiteral("y"));
+        add(QStringLiteral("autocomplete.marker.send_input"), QStringLiteral("send"),
+            QStringLiteral("{?%1}").arg(name));
+    }
+    for (const QString &var : vars) {
+        all.append({QStringLiteral("{{%1}}").arg(var), QStringLiteral("{{%1}}").arg(var)});
+    }
+    if (conditionals) {
+        for (const ConditionalSnippet &s : conditionalSnippets()) {
+            const QString head = QStringLiteral("{%") + s.prefix;
+            all.append({s.label, head + s.suffix, int(head.size()), 0});
+        }
+    }
+    return all;
 }
 
 // Acha o trigger ativo antes do cursor: "{{" (variável) ou, com `supportConditionals`, "{%"; vale o mais
@@ -150,6 +189,7 @@ struct FieldAdapter {
     // Substitui text[start:end) por `insertText`; cursorOffset < 0 = fim do texto inserido ({{var}}),
     // senão posição explícita (snippet condicional).
     std::function<void(int start, int end, const QString &insertText, int cursorOffset)> replaceRange;
+    std::function<void(int start, int length)> select;
     // Ponto global (canto inferior-esquerdo do cursor) para ancorar o popup.
     std::function<QPoint()> cursorGlobalPoint;
 };
@@ -160,12 +200,13 @@ class EnvVarAutocompleteController : public QObject {
 public:
     EnvVarAutocompleteController(QWidget *field, FieldAdapter adapter,
                                   std::function<QStringList()> provider,
-                                  bool supportConditionals)
+                                  bool supportConditionals, bool actionMarkers = false)
         : QObject(field)
         , m_field(field)
         , m_adapter(std::move(adapter))
         , m_provider(std::move(provider))
         , m_supportConditionals(supportConditionals)
+        , m_actionMarkers(actionMarkers)
     {
         m_popup = new VarAutocompletePopup(field->window());
         connect(m_popup, &VarAutocompletePopup::itemChosen, this,
@@ -182,6 +223,16 @@ public slots:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
+        if (watched == m_field && event->type() == QEvent::KeyPress) {
+            auto *ke = static_cast<QKeyEvent *>(event);
+            if (ke->key() == Qt::Key_Space && ke->modifiers() == Qt::ControlModifier) {
+                openManual();
+                return true;
+            }
+        }
+        if (watched == m_field && event->type() == QEvent::FocusOut) {
+            m_popup->hide();
+        }
         if (watched == m_field && m_popup->isVisible() && event->type() == QEvent::KeyPress) {
             auto *ke = static_cast<QKeyEvent *>(event);
             switch (ke->key()) {
@@ -197,6 +248,7 @@ protected:
                 commitSelection(m_popup->currentText());
                 return true;
             case Qt::Key_Escape:
+                m_manual = false;
                 m_popup->hide();
                 return true;
             default:
@@ -207,8 +259,71 @@ protected:
     }
 
 private:
+    void openManual()
+    {
+        // Dentro de um "{{" ou "{%" o Ctrl+Espaço só reabre a lista daquele trigger.
+        int start = 0;
+        QString query;
+        TriggerKind kind = TriggerKind::Var;
+        if (findActiveTrigger(m_adapter.text(), m_adapter.cursorPos(), m_supportConditionals, &start, &query, &kind)) {
+            m_manual = false;
+            refresh();
+            return;
+        }
+        const QString text = m_adapter.text();
+        start = m_adapter.cursorPos();
+        while (start > 0 && (text.at(start - 1).isLetterOrNumber()
+                             || QStringLiteral("_[{:%").contains(text.at(start - 1)))) {
+            --start;
+        }
+        m_manual = true;
+        m_triggerStart = start;
+        refresh();
+    }
+
+    void refreshManual()
+    {
+        const int cursor = m_adapter.cursorPos();
+        if (cursor < m_triggerStart) {
+            m_manual = false;
+            m_popup->hide();
+            return;
+        }
+        const QString query = m_adapter.text().mid(m_triggerStart, cursor - m_triggerStart);
+        // "[KAI:se" filtra por "se": o prefixo do marcador não ajuda a escolher.
+        QString needle = query;
+        needle.remove(QRegularExpression(QStringLiteral("^[\\[{%]*(?:KAI:?)?"), QRegularExpression::CaseInsensitiveOption));
+        m_manualItems = manualSnippets(m_provider ? m_provider() : QStringList(), m_actionMarkers, m_supportConditionals);
+        QStringList haystack;
+        for (const ManualSnippet &s : std::as_const(m_manualItems)) {
+            haystack << s.label + QStringLiteral("  ") + s.text.section(QLatin1Char('|'), 0, 0);
+        }
+        QStringList labels;
+        for (const FuzzyMatchResult &r : FuzzyMatcher::search(needle, haystack)) {
+            labels << r.text.section(QStringLiteral("  "), 0, 0);
+        }
+        if (labels.isEmpty() || query.contains(QLatin1Char('\n')) || query.contains(QLatin1Char(' '))) {
+            m_manual = false;
+            m_popup->hide();
+            return;
+        }
+        m_triggerKind = TriggerKind::Manual;
+        showPopup(labels);
+    }
+
+    void showPopup(const QStringList &items)
+    {
+        m_popup->setItems(items);
+        m_popup->move(m_adapter.cursorGlobalPoint());
+        m_popup->show();
+    }
+
     void refresh()
     {
+        if (m_manual) {
+            refreshManual();
+            return;
+        }
         int triggerStart = 0;
         QString query;
         TriggerKind kind = TriggerKind::Var;
@@ -240,9 +355,7 @@ private:
             m_popup->hide();
             return;
         }
-        m_popup->setItems(filtered);
-        m_popup->move(m_adapter.cursorGlobalPoint());
-        m_popup->show();
+        showPopup(filtered);
     }
 
     void commitSelection(const QString &chosenLabel)
@@ -253,7 +366,17 @@ private:
         }
         // blockSignals: a edição programática não pode disparar onTextChanged->refresh() com cursor/texto inconsistentes.
         m_field->blockSignals(true);
-        if (m_triggerKind == TriggerKind::Conditional) {
+        if (m_triggerKind == TriggerKind::Manual) {
+            for (const ManualSnippet &s : std::as_const(m_manualItems)) {
+                if (s.label == chosenLabel) {
+                    m_adapter.replaceRange(m_triggerStart, m_adapter.cursorPos(), s.text, -1);
+                    if (s.selectFrom >= 0) {
+                        m_adapter.select(m_triggerStart + s.selectFrom, s.selectLen);
+                    }
+                    break;
+                }
+            }
+        } else if (m_triggerKind == TriggerKind::Conditional) {
             for (const ConditionalSnippet &s : conditionalSnippets()) {
                 if (s.label == chosenLabel) {
                     const QString full = s.prefix + s.suffix;
@@ -266,6 +389,7 @@ private:
                 chosenLabel + QStringLiteral("}}"), -1);
         }
         m_field->blockSignals(false);
+        m_manual = false;
         m_popup->hide();
     }
 
@@ -276,12 +400,15 @@ private:
     VarAutocompletePopup *m_popup = nullptr;
     int m_triggerStart = 0;
     TriggerKind m_triggerKind = TriggerKind::Var;
+    bool m_actionMarkers = false;
+    bool m_manual = false;
+    QVector<ManualSnippet> m_manualItems;
 };
 
 } // namespace
 
 void attachEnvVarAutocomplete(QPlainTextEdit *field, std::function<QStringList()> availableVarsProvider,
-                               bool supportConditionals)
+                               bool supportConditionals, bool actionMarkers)
 {
     if (!field) {
         return;
@@ -299,13 +426,19 @@ void attachEnvVarAutocomplete(QPlainTextEdit *field, std::function<QStringList()
         }
         field->setTextCursor(tc);
     };
+    adapter.select = [field](int start, int length) {
+        QTextCursor tc = field->textCursor();
+        tc.setPosition(start);
+        tc.setPosition(start + length, QTextCursor::KeepAnchor);
+        field->setTextCursor(tc);
+    };
     adapter.cursorGlobalPoint = [field]() {
         const QRect r = field->cursorRect();
         return field->viewport()->mapToGlobal(r.bottomLeft());
     };
 
     auto *controller = new EnvVarAutocompleteController(field, adapter, std::move(availableVarsProvider),
-                                                          supportConditionals);
+                                                          supportConditionals, actionMarkers);
     QObject::connect(field, &QPlainTextEdit::textChanged, controller,
                       &EnvVarAutocompleteController::onTextChanged);
 }
@@ -325,6 +458,12 @@ void attachEnvVarAutocomplete(QLineEdit *field, std::function<QStringList()> ava
         t.insert(start, insertText);
         field->setText(t);
         field->setCursorPosition(start + (cursorOffset >= 0 ? cursorOffset : insertText.size()));
+    };
+    adapter.select = [field](int start, int length) {
+        field->setCursorPosition(start);
+        if (length > 0) {
+            field->setSelection(start, length);
+        }
     };
     adapter.cursorGlobalPoint = [field]() {
         // QLineEdit::cursorRect() é protected: aproxima pela largura do texto até o cursor (ignora scroll

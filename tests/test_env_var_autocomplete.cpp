@@ -65,6 +65,38 @@ private slots:
         delete field;
     }
 
+    void ctrlSpaceInsertsActionMarker()
+    {
+        QPlainTextEdit field;
+        field.show();
+        attachEnvVarAutocomplete(&field, []() { return QStringList{QStringLiteral("API_URL")}; }, true, true);
+        field.setPlainText(QStringLiteral("echo "));
+        field.moveCursor(QTextCursor::End);
+
+        QTest::keyClick(&field, Qt::Key_Space, Qt::ControlModifier);
+        QTest::keyClicks(&field, QStringLiteral("[KAI:send"));
+        QTest::keyClick(&field, Qt::Key_Return);
+
+        QVERIFY2(field.toPlainText().startsWith(QStringLiteral("echo [KAI:send ")), qPrintable(field.toPlainText()));
+        QVERIFY(field.toPlainText().endsWith(QStringLiteral("|y]")));
+        // O rótulo fica selecionado, pronto para ser digitado por cima.
+        QVERIFY(field.textCursor().hasSelection());
+    }
+
+    void ctrlSpaceListsVariablesWithoutBraces()
+    {
+        QPlainTextEdit field;
+        field.show();
+        attachEnvVarAutocomplete(&field, []() { return QStringList{QStringLiteral("API_URL")}; });
+        field.setPlainText(QStringLiteral("curl API"));
+        field.moveCursor(QTextCursor::End);
+
+        QTest::keyClick(&field, Qt::Key_Space, Qt::ControlModifier);
+        QTest::keyClick(&field, Qt::Key_Return);
+
+        QCOMPARE(field.toPlainText(), QStringLiteral("curl {{API_URL}}"));
+    }
+
     void filtersAsMoreIsTyped()
     {
         auto *field = new InlineCodeField();

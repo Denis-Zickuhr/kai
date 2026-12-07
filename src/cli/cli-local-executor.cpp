@@ -566,7 +566,7 @@ LocalExecutionOutcome runCliPathAgainst(const QVector<core::Folder> &allFolders,
                 err().flush();
                 if (runner && runner->isRunning()) {
                     if (level >= 2) {
-                        runner->forceStop();
+                        runner->killNow();
                     } else {
                         runner->stop();
                     }

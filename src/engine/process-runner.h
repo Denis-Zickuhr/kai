@@ -68,9 +68,11 @@ public:
     // que filhos do script (ex.: `npm run dev` -> `node`) não sobrevivam órfãos.
     void stop();
 
-    // Encerramento IMEDIATO ("Forçar parada"): SIGKILL (ou TerminateProcess/taskkill /F /T no Windows) direto no
-    // grupo/árvore, sem SIGTERM nem esperar `m_killTimeoutMs`.
+    // "Forçar parada": dois Ctrl+C seguidos (o segundo faz o `docker compose` e afins matarem o que criaram fora da
+    // árvore, como containers) e, se algo continuar vivo, killNow(). Não espera o tempo de graça do stop().
     void forceStop();
+    // SIGKILL / Job Object direto, sem chance de limpeza.
+    void killNow();
 
     // Escreve no stdin do processo, acrescentando '\n' se faltar. Não-op se não estiver rodando.
     void writeToStdin(const QString &text);
@@ -151,6 +153,7 @@ private:
 
     std::unique_ptr<QProcess> m_process;
     int m_killTimeoutMs = 2000;
+    bool m_forcing = false;
     bool m_stopRequested = false;
     // Linha de comando de kill remoto (lado WSL/SSH). Vazia = sem remoto.
     QString m_remoteKillCommandLine;

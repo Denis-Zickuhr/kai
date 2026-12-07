@@ -452,7 +452,7 @@ void ExecutionPipeline::captureScriptOutput(const core::Command &command, const 
     QTimer::singleShot(timeoutMs, runner, [runner, state]() {
         if (runner->isRunning()) {
             state->timedOut = true;
-            runner->forceStop();
+            runner->killNow();
         }
     });
 

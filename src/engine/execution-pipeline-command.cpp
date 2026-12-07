@@ -200,7 +200,9 @@ QString ExecutionPipeline::buildRemoteKillCommandLine(const QString &targetName,
             "for t in $TREE; do kill -TERM \"$t\" 2>/dev/null; done; "
             "[ -n \"$PG\" ] && kill -TERM -\"$PG\" 2>/dev/null; "
             "kill -TERM \"$P\" 2>/dev/null; "
-            "sleep 1; "
+            // Até 8s para limpar (ex: `docker compose` descendo os containers); sai assim que nada restar.
+            "i=0; while [ $i -lt 16 ]; do A=; for t in $TREE $P; do kill -0 \"$t\" 2>/dev/null && A=1; done; "
+            "[ -z \"$A\" ] && break; sleep 0.5; i=$((i+1)); done; "
             "for t in $TREE; do kill -KILL \"$t\" 2>/dev/null; done; "
             "[ -n \"$PG\" ] && kill -KILL -\"$PG\" 2>/dev/null; "
             "kill -KILL \"$P\" 2>/dev/null; "

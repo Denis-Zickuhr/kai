@@ -598,6 +598,7 @@ void ProcessRunner::fireRemoteKill()
 
 void ProcessRunner::start(const QString &command, const QString &workingDir, const QMap<QString, QString> &env)
 {
+    m_forcing = false;
     // Diretório de trabalho que não existe aqui: roda no diretório atual, sem aviso na saída, em vez de o QProcess/PTY
     // falharem ao iniciar (ou de o comando nem sair). UNC do Windows é tratado à parte (planWindowsLaunchDirs).
     QString effectiveDir = workingDir;
@@ -1114,11 +1115,11 @@ void ProcessRunner::stop()
             const bool hasRemote = !m_remoteKillCommandLine.trimmed().isEmpty();
             fireRemoteKill();
             if (!hasRemote) {
-                forceStop();
+                killNow();
                 return;
             }
             constexpr int kRemoteKillSettleMs = 1500;
-            QTimer::singleShot(kRemoteKillSettleMs, this, [this]() { forceStop(); });
+            QTimer::singleShot(kRemoteKillSettleMs, this, [this]() { killNow(); });
         });
         return;
     }
@@ -1167,6 +1168,57 @@ void ProcessRunner::stop()
 }
 
 void ProcessRunner::forceStop()
+{
+    if (!isRunning() || m_forcing) {
+        return;
+    }
+    m_forcing = true;
+    m_stopRequested = true;
+
+    constexpr int kSecondInterruptMs = 600;
+    constexpr int kForceGraceMs = 3000;
+    constexpr int kRemoteSettleMs = 1500;
+    // Lado remoto (WSL) antes do local: morto o wsl.exe primeiro, o processo de lá é reparentado e escapa.
+    const auto finish = [this]() {
+        if (!isRunning()) {
+            return;
+        }
+        const bool hasRemote = !m_remoteKillCommandLine.trimmed().isEmpty();
+        fireRemoteKill();
+        if (hasRemote) {
+            QTimer::singleShot(kRemoteSettleMs, this, [this]() { killNow(); });
+        } else {
+            killNow();
+        }
+    };
+#if defined(Q_OS_WIN)
+    if (!m_conProcess) { // sem console não há como mandar Ctrl+C
+        finish();
+        return;
+    }
+    const auto interrupt = [this]() { writeRaw(QStringLiteral("\x03")); };
+#else
+    const pid_t sid = static_cast<pid_t>(processId());
+    // O líder pode sair no Ctrl+C e deixar filhos surdos: a fotografia e a escalada não dependem deste objeto.
+    scheduleReap(sid, processTree(sid), -1, kForceGraceMs);
+    const auto interrupt = [this, sid]() {
+        if (m_ptyMasterFd >= 0) {
+            writeRaw(QStringLiteral("\x03"));
+        } else {
+            killProcessGroup(sid, SIGINT);
+        }
+    };
+#endif
+    interrupt();
+    QTimer::singleShot(kSecondInterruptMs, this, [this, interrupt]() {
+        if (isRunning()) {
+            interrupt();
+        }
+    });
+    QTimer::singleShot(kForceGraceMs, this, finish);
+}
+
+void ProcessRunner::killNow()
 {
     if (!isRunning()) {
         return;

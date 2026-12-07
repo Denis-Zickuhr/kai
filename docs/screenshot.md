@@ -40,6 +40,16 @@ circles and 15° lines. Undo with Ctrl+Z, redo with Ctrl+Shift+Z or Ctrl+Y.
 Pixelate and blur hide content from a casual look; to hide a secret for good
 use the filled rectangle.
 
+### Images
+
+The image button opens a menu: paste from the clipboard (also Ctrl+V; a copied
+image file works too), pick a file, choose the **frame** (original, 1:1, 4:3,
+16:9, 9:16, circle) and resize (fit to selection, original size). The image
+lands centered in the selection, selected: drag to move, drag a corner to
+resize, wheel to scale, Delete to remove. The image covers its frame, cropped
+from the center. Changing the frame with an image selected reframes that image;
+with none, it applies to the next one.
+
 ### Text
 
 With **T**, click and type in the box; Enter breaks the line, Ctrl+Enter or a

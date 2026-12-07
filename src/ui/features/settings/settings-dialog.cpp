@@ -453,6 +453,8 @@ core::SettingsData SettingsDialog::buildSettings() const
     settings.smartFocus = m_generalTab->smartFocusField()->isChecked();
     settings.inlineActions = m_generalTab->inlineActionsField()->isChecked();
     settings.treeTabsPosition = m_generalTab->treeTabsPositionField()->currentData().toString();
+    settings.treeSideTabsAutoWidth = m_generalTab->treeSideTabsAutoWidthField()->isChecked();
+    settings.treeSideTabsWidth = m_originalSettings.treeSideTabsWidth;
     settings.outputTabsPosition = m_generalTab->outputTabsPositionField()->currentData().toString();
     settings.outputHideFinished = m_generalTab->outputHideFinishedField()->isChecked();
     settings.autoLoadRemoteImages = m_generalTab->remoteImagesField()->isChecked();

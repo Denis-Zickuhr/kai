@@ -58,6 +58,26 @@ void paintEffect(QPainter &painter, const Annotation &item, const CanvasSampler 
     painter.drawImage(rect.topLeft(), region);
 }
 
+// Cobre a caixa com a imagem (recorte centrado); a moldura "circle" recorta em elipse.
+void paintImage(QPainter &painter, const Annotation &item)
+{
+    const QRectF box = item.bounds();
+    if (item.image.isNull() || box.width() < 1 || box.height() < 1) return;
+    const QSizeF source = item.image.size();
+    const double boxAspect = box.width() / box.height();
+    QSizeF crop = source;
+    if (source.width() / source.height() > boxAspect) crop.setWidth(source.height() * boxAspect);
+    else crop.setHeight(source.width() / boxAspect);
+    const QRectF from(QPointF((source.width() - crop.width()) / 2, (source.height() - crop.height()) / 2), crop);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    if (item.frame == QLatin1String("circle")) {
+        QPainterPath clip;
+        clip.addEllipse(box);
+        painter.setClipPath(clip);
+    }
+    painter.drawImage(box, item.image, from);
+}
+
 } // namespace
 
 QFont textFont(const Annotation &item)
@@ -141,6 +161,9 @@ void renderAnnotations(QPainter &painter, const QVector<Annotation> &items, cons
             break;
         case AnnotationTool::Stamp:
             if (stamp) stamp(painter, item.text, item.color, item.bounds());
+            break;
+        case AnnotationTool::Image:
+            paintImage(painter, item);
             break;
         case AnnotationTool::Select:
         case AnnotationTool::Picker:

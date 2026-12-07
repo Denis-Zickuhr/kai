@@ -4,6 +4,7 @@
 
 #include <QCursor>
 #include <QFontMetrics>
+#include <QMouseEvent>
 #include <QPainter>
 
 namespace kai::ui {
@@ -14,6 +15,9 @@ constexpr int kMaxTextWidth = 150;
 constexpr int kUnderline = 2;
 constexpr int kIconSize = 16;
 constexpr int kMinRowHeight = 30;
+constexpr int kResizeGrip = 4;
+constexpr int kMinSideWidth = 70;
+constexpr int kMaxSideWidth = 420;
 
 QFont tabFont(const QFont &base)
 {
@@ -28,6 +32,88 @@ FlatTabBar::FlatTabBar(QWidget *parent)
     : QTabBar(parent)
 {
     setIconSize(QSize(kIconSize, kIconSize));
+    // O QTabWidget desliga a linha de base da barra que cria; sem isto ela aparece como um fio claro atrás das abas.
+    setDrawBase(false);
+    setMouseTracking(true);
+}
+
+bool FlatTabBar::canResize() const
+{
+    return isSide() && !m_autoWidth;
+}
+
+void FlatTabBar::setSideWidth(bool autoWidth, int width)
+{
+    const int clamped = qBound(kMinSideWidth, width, kMaxSideWidth);
+    if (m_autoWidth == autoWidth && m_width == clamped) {
+        return;
+    }
+    m_autoWidth = autoWidth;
+    m_width = clamped;
+    relayout();
+}
+
+// O QTabBar guarda os tamanhos das guias: alternar o "expanding" (e voltar) o faz medir de novo.
+void FlatTabBar::relayout()
+{
+    const bool expanding = this->expanding();
+    setExpanding(!expanding);
+    setExpanding(expanding);
+    updateGeometry();
+    update();
+}
+
+bool FlatTabBar::onResizeEdge(const QPoint &pos) const
+{
+    if (!canResize()) {
+        return false;
+    }
+    const bool west = shape() == RoundedWest || shape() == TriangularWest;
+    return west ? pos.x() >= width() - kResizeGrip : pos.x() < kResizeGrip;
+}
+
+void FlatTabBar::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && onResizeEdge(event->pos())) {
+        m_resizing = true;
+        event->accept();
+        return;
+    }
+    QTabBar::mousePressEvent(event);
+}
+
+void FlatTabBar::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_resizing) {
+        const bool west = shape() == RoundedWest || shape() == TriangularWest;
+        const int wanted = west ? event->pos().x() + 1 : width() - event->pos().x();
+        const int clamped = qBound(kMinSideWidth, wanted, kMaxSideWidth);
+        if (clamped != m_width) {
+            m_width = clamped;
+            relayout();
+        }
+        event->accept();
+        return;
+    }
+    setCursor(onResizeEdge(event->pos()) ? Qt::SplitHCursor : Qt::ArrowCursor);
+    QTabBar::mouseMoveEvent(event);
+}
+
+void FlatTabBar::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_resizing) {
+        m_resizing = false;
+        emit sideWidthChanged(m_width);
+        event->accept();
+        return;
+    }
+    QTabBar::mouseReleaseEvent(event);
+}
+
+void FlatTabBar::leaveEvent(QEvent *event)
+{
+    unsetCursor();
+    QTabBar::leaveEvent(event);
 }
 
 bool FlatTabBar::isSide() const
@@ -42,6 +128,9 @@ QSize FlatTabBar::tabSizeHint(int index) const
         return QTabBar::tabSizeHint(index);
     }
     const QFontMetrics metrics(tabFont(font()));
+    if (!m_autoWidth) {
+        return QSize(m_width, qMax(kMinRowHeight, metrics.height() + tk::space(4)));
+    }
     const int text = qMin(kMaxTextWidth, metrics.horizontalAdvance(tabText(index)));
     const int icon = tabIcon(index).isNull() ? 0 : kIconSize + tk::space(2);
     return QSize(tk::space(3) * 2 + kUnderline + icon + text, qMax(kMinRowHeight, metrics.height() + tk::space(4)));

@@ -26,6 +26,7 @@ public:
     QSpinBox *gracefulStopTimeoutField() const { return m_gracefulStopTimeoutField; }
     QSpinBox *outputMaxLogSizeField() const { return m_outputMaxLogSizeField; }
     QCheckBox *smartFocusField() const { return m_smartFocusField; }
+    QCheckBox *treeSideTabsAutoWidthField() const { return m_treeSideTabsAutoWidth; }
     QCheckBox *inlineActionsField() const { return m_inlineActionsField; }
     QComboBox *outputTabsPositionField() const { return m_outputTabsPosition; }
     QComboBox *treeTabsPositionField() const { return m_treeTabsPosition; }
@@ -50,6 +51,7 @@ private:
     QSpinBox *m_outputMaxLogSizeField = nullptr;
     QCheckBox *m_smartFocusField = nullptr;
     QCheckBox *m_inlineActionsField = nullptr;
+    QCheckBox *m_treeSideTabsAutoWidth = nullptr;
     QComboBox *m_outputTabsPosition = nullptr;
     QComboBox *m_treeTabsPosition = nullptr;
     QCheckBox *m_outputHideFinished = nullptr;

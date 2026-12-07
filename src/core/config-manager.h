@@ -209,6 +209,9 @@ struct SettingsData {
     bool outputHideFinished = false;
     // Abas das pastas-raiz da árvore de comandos: "top", "bottom", "left" ou "right".
     QString treeTabsPosition = QStringLiteral("top");
+    // Guias da árvore nas laterais: largura acompanha o maior texto (padrão) ou fica fixa, ajustável arrastando.
+    bool treeSideTabsAutoWidth = true;
+    int treeSideTabsWidth = 140;
     int outputTabsWidth = 150; // largura das guias nas laterais
 
     // Imagens http(s) dos documentos são baixadas sozinhas ao abrir o documento (padrão). Desligado: só pelo botão do leitor.

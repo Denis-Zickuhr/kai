@@ -25,6 +25,12 @@ public:
     void toggleSidePanel();
     void showColorPopup();
     void showStampPicker();
+    // Cola a imagem da área de transferência; avisa no rodapé se não há.
+    void pasteImage();
+    // O menu do botão de imagem: colar, arquivo, moldura e tamanho.
+    void showImageMenu();
+    // Escolhe um arquivo de imagem (diálogo assíncrono, leitura fora da thread da interface).
+    void pickImageFile();
     // A barra de fonte e tamanho (visível com a ferramenta de texto ou um texto em foco).
     void refreshTextBar(const QRect &anchor);
 
@@ -35,6 +41,7 @@ private:
     QHash<int, QToolButton *> m_tools;
     QToolButton *m_color = nullptr;
     QToolButton *m_stamp = nullptr;
+    QToolButton *m_image = nullptr;
     QToolButton *m_undo = nullptr;
     QToolButton *m_redo = nullptr;
     QWidget *m_panel = nullptr;

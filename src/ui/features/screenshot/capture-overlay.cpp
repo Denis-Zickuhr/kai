@@ -349,6 +349,21 @@ void CaptureOverlay::paintEvent(QPaintEvent *)
         painter.drawRoundedRect(box, tk::radiusSm(), tk::radiusSm());
     }
 
+    if (m_session->imageSelected()) {
+        const QRectF bounds = m_session->selectedImageBounds();
+        const QRectF box = QRectF(m_session->layout().canvasToLocal(m_index, bounds.topLeft()), bounds.size() / scale);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(Qt::black, 3));
+        painter.drawRect(box);
+        painter.setPen(QPen(QColor(tk::accent()), 1, Qt::DashLine));
+        painter.drawRect(box);
+        painter.setPen(QPen(Qt::black, 1));
+        painter.setBrush(QColor(tk::accent()));
+        for (const QPointF &corner : {box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()}) {
+            painter.drawRect(QRectF(corner - QPointF(kHandleSize / 2.0, kHandleSize / 2.0), QSizeF(kHandleSize, kHandleSize)));
+        }
+    }
+
     painter.setRenderHint(QPainter::Antialiasing);
     if (!selection.isEmpty()) {
         painter.setPen(QPen(QColor(tk::accent()), 1));
@@ -391,7 +406,15 @@ void CaptureOverlay::updateCursorShape(const QPoint &canvas)
 {
     const Tool tool = m_session->tool();
     const Handle handle = m_session->selection().hitTest(canvas, handleTolerance());
-    if ((tool == Tool::Select || tool == Tool::Text) && m_session->textAt(canvas) >= 0) {
+    if (tool == Tool::Select) {
+        const int corner = m_session->imageHandleAt(canvas, handleTolerance());
+        if (corner >= 0) {
+            setCursor(corner % 2 == 0 ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+            return;
+        }
+    }
+    if ((tool == Tool::Select || tool == Tool::Text) && m_session->textAt(canvas) >= 0
+        || (tool == Tool::Select && m_session->imageAt(canvas) >= 0)) {
         setCursor(Qt::SizeAllCursor);
         return;
     }
@@ -476,6 +499,10 @@ void CaptureOverlay::dragTool(const QPoint &point, bool constrain)
 void CaptureOverlay::wheelEvent(QWheelEvent *event)
 {
     const int step = event->angleDelta().y() > 0 ? 1 : -1;
+    if (m_session->imageSelected()) {
+        m_session->scaleSelectedImage(step > 0 ? 1.06 : 1.0 / 1.06);
+        return;
+    }
     // Num texto, a roda muda o tamanho da letra.
     if (m_session->tool() == Tool::Text || m_session->focusedText()) {
         const auto text = m_session->focusedText();
@@ -506,9 +533,20 @@ void CaptureOverlay::mousePressEvent(QMouseEvent *event)
     m_session->pointerEntered(m_index);
     m_message.clear();
     const QPoint point = canvasPoint(event);
+    if (m_session->tool() == Tool::Select) {
+        const int corner = m_session->imageHandleAt(point, handleTolerance());
+        if (corner >= 0) {
+            const QRectF box = m_session->selectedImageBounds();
+            const QPointF corners[] = {box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()};
+            m_resizeFixed = corners[(corner + 2) % 4];
+            m_resizingImage = true;
+            return;
+        }
+    }
     // Um texto já posto se seleciona e arrasta, com a ferramenta de texto ou a de seleção.
     if (m_session->tool() == Tool::Select || m_session->tool() == Tool::Text) {
-        const int hit = m_session->textAt(point);
+        int hit = m_session->textAt(point);
+        if (hit < 0 && m_session->tool() == Tool::Select) hit = m_session->imageAt(point);
         if (hit >= 0 && !(m_session->editingText() && m_session->editedItem() == hit)) {
             m_session->commitDraft();
             m_session->selectItem(hit);
@@ -534,7 +572,9 @@ void CaptureOverlay::mouseMoveEvent(QMouseEvent *event)
 {
     m_session->pointerEntered(m_index);
     const QPoint point = canvasPoint(event);
-    if ((event->buttons() & Qt::LeftButton) && m_movingText) {
+    if ((event->buttons() & Qt::LeftButton) && m_resizingImage) {
+        m_session->resizeSelectedImageTo(m_resizeFixed, QPointF(point));
+    } else if ((event->buttons() & Qt::LeftButton) && m_movingText) {
         const QPointF to = QPointF(point) - m_textGrab;
         const int selected = m_session->selectedItem();
         // Um tremor do mouse num clique não conta como arrasto.
@@ -555,6 +595,12 @@ void CaptureOverlay::mouseMoveEvent(QMouseEvent *event)
 void CaptureOverlay::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton) return;
+    if (m_resizingImage) {
+        m_resizingImage = false;
+        m_session->commitDraft();
+        m_session->notifyChanged();
+        return;
+    }
     if (m_movingText) {
         const bool moved = m_textMoved;
         if (moved) m_session->commitDraft();
@@ -611,6 +657,10 @@ bool CaptureOverlay::handleToolKey(QKeyEvent *event)
         }
         if (event->key() == Qt::Key_T) {
             m_session->request(CaptureAction::Ocr);
+            return true;
+        }
+        if (event->key() == Qt::Key_V) {
+            m_toolbar->pasteImage();
             return true;
         }
         if (event->key() == Qt::Key_Y) {

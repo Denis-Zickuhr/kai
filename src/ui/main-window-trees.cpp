@@ -80,6 +80,7 @@ QWidget *MainWindow::createTreePanel(const QString &treeId)
     auto *tree = new CommandTreeWidget();
     tree->setView(*it);
     tree->setTabsPosition(m_treeTabsPosition);
+    tree->setSideTabsWidth(m_treeSideTabsAutoWidth, m_treeSideTabsWidth);
     wireExtraTree(tree);
     // A principal passa a repassar dados e estado a esta árvore (e já entrega o de agora).
     m_commandTree->addFollower(tree);
@@ -308,6 +309,7 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
 {
     using T = CommandTreeWidget;
     connect(tree, &T::commandActivated, this, &MainWindow::handleCommandActivated);
+    connect(tree, &T::sideTabsWidthChanged, this, &MainWindow::setTreeSideTabsWidth);
     connect(tree, &T::editRequested, this, &MainWindow::handleEditRequested);
     connect(tree, &T::deleteRequested, this, &MainWindow::handleDeleteRequested);
     connect(tree, &T::projectSyncRequested, this, &MainWindow::startProjectSync);

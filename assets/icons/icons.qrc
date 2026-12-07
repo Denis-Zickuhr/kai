@@ -317,6 +317,7 @@
     <file alias="undo.svg">lucide/undo.svg</file>
     <file alias="unfold-vertical.svg">lucide/unfold-vertical.svg</file>
     <file alias="unlink.svg">lucide/unlink.svg</file>
+    <file alias="image.svg">lucide/image.svg</file>
     <file alias="upload.svg">lucide/upload.svg</file>
     <file alias="user-check.svg">lucide/user-check.svg</file>
     <file alias="user-cog.svg">lucide/user-cog.svg</file>

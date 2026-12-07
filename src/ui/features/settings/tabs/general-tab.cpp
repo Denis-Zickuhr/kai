@@ -86,6 +86,9 @@ GeneralTab::GeneralTab(const core::SettingsData &currentSettings, QWidget *paren
     }
     m_treeTabsPosition->setCurrentIndex(qMax(0, m_treeTabsPosition->findData(currentSettings.treeTabsPosition)));
     sf::addField(grid, treeGroup, utils::tr(QStringLiteral("settings.tree.tabs_position")), m_treeTabsPosition);
+    m_treeSideTabsAutoWidth = sf::addSwitch(grid, treeGroup, utils::tr(QStringLiteral("settings.tree.side_tabs_auto_width")),
+        currentSettings.treeSideTabsAutoWidth);
+    m_treeSideTabsAutoWidth->setObjectName(QStringLiteral("treeSideTabsAutoWidthField"));
     layout->addWidget(treeGroup);
 
     auto *outputGroup = sf::makeGroup(this, utils::tr(QStringLiteral("settings.group.output")), &grid);

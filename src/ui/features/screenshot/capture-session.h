@@ -69,6 +69,25 @@ public:
 
     // --- textos já postos: selecionar, editar, mover, apagar ---
     int textAt(const QPointF &canvasPoint) const; // índice do texto sob o ponto, ou -1
+    int imageAt(const QPointF &canvasPoint) const; // idem, para imagens coladas
+    // --- imagens coladas ---
+    // Põe a imagem no centro da seleção (ou do canvas), com a moldura atual, e a seleciona. false se nula.
+    bool addImage(const QImage &image);
+    // A imagem da área de transferência (ou o arquivo de imagem copiado). false se não há.
+    bool pasteImage();
+    QString imageFrame() const { return m_imageFrame; }
+    void setImageFrame(const QString &frame); // vale também para a imagem selecionada
+    bool imageSelected() const;
+    void scaleSelectedImage(double factor);
+    // A caixa da imagem selecionada, já com o arrasto em curso.
+    QRectF selectedImageBounds() const;
+    // Alça de canto sob o ponto (0 TL, 1 TR, 2 BR, 3 BL) ou -1.
+    int imageHandleAt(const QPointF &canvasPoint, double tolerance) const;
+    // Arrasta o canto oposto a `fixed` até `point`, mantendo a proporção da moldura.
+    void resizeSelectedImageTo(const QPointF &fixed, const QPointF &point);
+    // Ajusta a imagem selecionada: cabe na seleção ou volta ao tamanho original.
+    void fitSelectedImage();
+    void resetSelectedImageSize();
     int selectedItem() const { return m_selected; }
     void selectItem(int index);
     void removeSelectedItem();
@@ -122,6 +141,7 @@ private:
     int m_edited = -1; // item do documento que o rascunho substitui
     QString m_font;
     int m_textSize = 24;
+    QString m_imageFrame = QStringLiteral("original");
 
     template <typename Change> void changeText(Change change);
 };

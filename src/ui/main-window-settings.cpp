@@ -148,6 +148,9 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
     m_terminalDrawer->setTabsPosition(newSettings.outputTabsPosition);
     m_treeTabsPosition = newSettings.treeTabsPosition;
     m_commandTree->setTabsPosition(m_treeTabsPosition);
+    m_treeSideTabsAutoWidth = newSettings.treeSideTabsAutoWidth;
+    m_treeSideTabsWidth = newSettings.treeSideTabsWidth;
+    m_commandTree->setSideTabsWidth(m_treeSideTabsAutoWidth, m_treeSideTabsWidth);
     refreshOutputTabs();
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
     if (m_documentPanel) {
@@ -258,6 +261,9 @@ void MainWindow::handleSettingsRequested()
     m_terminalDrawer->setTabsPosition(newSettings.outputTabsPosition);
     m_treeTabsPosition = newSettings.treeTabsPosition;
     m_commandTree->setTabsPosition(m_treeTabsPosition);
+    m_treeSideTabsAutoWidth = newSettings.treeSideTabsAutoWidth;
+    m_treeSideTabsWidth = newSettings.treeSideTabsWidth;
+    m_commandTree->setSideTabsWidth(m_treeSideTabsAutoWidth, m_treeSideTabsWidth);
     refreshOutputTabs();
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
     if (m_documentPanel) {

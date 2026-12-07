@@ -3,7 +3,9 @@
 #include <QtTest>
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
@@ -316,6 +318,48 @@ private slots:
         QCOMPARE(saved.size(), QSize(200, 150));
         QCOMPARE(saved.pixelColor(60, 55), QColor(Qt::red)); // canvas (70,65) dentro do retângulo
         QCOMPARE(saved.pixelColor(10, 140), QColor(Qt::white));
+    }
+
+    // Imagem colada: entra no centro da seleção, a moldura define a proporção e o recorte, e arrasta/apaga.
+    void pastedImageGetsFrameAndMoves()
+    {
+        QImage wide(200, 100, QImage::Format_ARGB32_Premultiplied);
+        wide.fill(Qt::blue);
+        // Moldura quadrada: a caixa vira 1:1 e a imagem cobre-a recortada (nada transparente dentro).
+        const QRectF box = engine::framedBox(QRectF(0, 0, 100, 50), QStringLiteral("square"), wide.size());
+        QCOMPARE(box, QRectF(0, -25, 100, 100));
+        QCOMPARE(engine::frameAspect(QStringLiteral("original"), wide.size()), 2.0);
+
+        engine::Annotation item;
+        item.tool = engine::AnnotationTool::Image;
+        item.image = wide;
+        item.frame = QStringLiteral("circle");
+        item.points = {QPointF(10, 10), QPointF(50, 50)};
+        QImage out(60, 60, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::white);
+        QPainter painter(&out);
+        engine::renderAnnotations(painter, {item}, {});
+        painter.end();
+        QCOMPARE(out.pixelColor(30, 30), QColor(Qt::blue));
+        QCOMPARE(out.pixelColor(11, 11), QColor(Qt::white)); // quina fora do círculo
+
+        core::ScreenshotSettings settings;
+        ui::CaptureSession session(engine::FakeCaptureBackend::fromEnvironment(QString(), QString()), settings);
+        QGuiApplication::clipboard()->setImage(wide);
+        QVERIFY(session.pasteImage());
+        QCOMPARE(session.document().items().size(), 1);
+        QVERIFY(session.imageSelected());
+        session.setImageFrame(QStringLiteral("9:16"));
+        const QRectF framed = session.document().items().first().bounds();
+        QVERIFY(qAbs(framed.width() / framed.height() - 9.0 / 16.0) < 0.01);
+        const QPointF before = framed.center();
+        session.moveSelectedTo(framed.topLeft() + QPointF(20, 5));
+        session.commitDraft();
+        QCOMPARE(session.document().items().first().bounds().center(), before + QPointF(20, 5));
+        session.undo(); // mover
+        session.undo(); // moldura
+        session.undo(); // colar
+        QVERIFY(session.document().items().isEmpty());
     }
 
     // Os efeitos usam os pixels originais da região.

@@ -62,6 +62,8 @@ private:
     CaptureTextEditor *m_editor = nullptr;
     bool m_movingText = false;
     bool m_textMoved = false;
+    bool m_resizingImage = false;
+    QPointF m_resizeFixed; // o canto oposto ao arrastado
     QPointF m_textGrab; // do canto do texto até o ponteiro
     bool m_drawing = false;
     QString m_thicknessText; // indicador temporário

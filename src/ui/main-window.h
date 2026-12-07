@@ -591,6 +591,9 @@ private:
     bool m_outputHideFinished = false; // Configurações → Saída (ou o menu do painel)
     QString m_outputTabsPosition;
     QString m_treeTabsPosition;
+    bool m_treeSideTabsAutoWidth = true;
+    int m_treeSideTabsWidth = 140;
+    void setTreeSideTabsWidth(int width); // arrastar a borda das guias laterais: guarda a largura fixa
     void setTreeTabsPosition(const QString &position);
     void populateTreeTabsPositionMenu(QMenu *menu);
     // Grava e aplica a escolha feita no menu do painel Saída.

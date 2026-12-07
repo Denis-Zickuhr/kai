@@ -11,6 +11,28 @@ QRectF Annotation::bounds() const
     return QRectF(points.first(), points.last()).normalized();
 }
 
+QStringList imageFrames()
+{
+    return {QStringLiteral("original"), QStringLiteral("square"), QStringLiteral("4:3"), QStringLiteral("16:9"),
+            QStringLiteral("9:16"), QStringLiteral("circle")};
+}
+
+double frameAspect(const QString &frame, const QSizeF &original)
+{
+    if (frame == QLatin1String("square") || frame == QLatin1String("circle")) return 1.0;
+    if (frame == QLatin1String("4:3")) return 4.0 / 3.0;
+    if (frame == QLatin1String("16:9")) return 16.0 / 9.0;
+    if (frame == QLatin1String("9:16")) return 9.0 / 16.0;
+    return original.height() > 0 ? original.width() / original.height() : 1.0;
+}
+
+QRectF framedBox(const QRectF &box, const QString &frame, const QSizeF &original)
+{
+    const double width = qMax(1.0, box.width());
+    const QSizeF size(width, width / frameAspect(frame, original));
+    return QRectF(box.center() - QPointF(size.width() / 2, size.height() / 2), size);
+}
+
 class AddAnnotationCommand : public QUndoCommand {
 public:
     AddAnnotationCommand(AnnotationDocument *document, const Annotation &item) : m_document(document), m_item(item) {}

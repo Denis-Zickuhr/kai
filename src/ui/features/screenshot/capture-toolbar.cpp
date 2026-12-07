@@ -1,6 +1,8 @@
 #include "ui/features/screenshot/capture-toolbar.h"
 
+#include <QApplication>
 #include <QFontComboBox>
+#include <QMouseEvent>
 #include <QClipboard>
 #include <QColorDialog>
 #include <QFileDialog>
@@ -24,8 +26,10 @@
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
 #include "ui/features/screenshot/stamp-picker-popup.h"
+#include "ui/shared/combo-popup-filter.h"
 #include "ui/shared/lucide-icons.h"
 #include "utils/design-tokens.h"
+#include "utils/last-directory.h"
 #include "utils/translation-manager.h"
 
 namespace kai::ui {
@@ -86,8 +90,9 @@ QString panelStyle(const QString &name)
         "QWidget#%1 QLabel { background: transparent; color: %8; }"
         "QWidget#%1 QSpinBox { background: %2; color: %9; border: 1px solid %3; border-radius: %5px; padding: 2px 4px; }")
         .arg(name, tk::surface2(), tk::borderColor())
-        .arg(tk::radiusLg())
-        .arg(tk::radiusMd())
+        // Tetos pela altura das barras (~36 px) e dos botões (~26 px): raio maior que a metade o QSS ignora.
+        .arg(qMin(tk::radiusLg(), 16))
+        .arg(tk::radiusMdForHeight(26))
         .arg(tk::hoverBg(), tk::accent(), tk::mutedFg(), tk::fg())
         + QStringLiteral("QWidget#%1 QToolButton { color: %2; }").arg(name, tk::fg());
 }
@@ -203,15 +208,22 @@ void CaptureToolbar::toggleSidePanel()
     m_panel->setObjectName(QStringLiteral("captureSidePanel"));
     m_panel->setAttribute(Qt::WA_StyledBackground, true);
     m_panel->setStyleSheet(panelStyle(QStringLiteral("captureSidePanel")));
-    m_panel->setCursor(Qt::ArrowCursor);
+    // Arrasta pelo fundo, pelos rótulos e pela alça; os controles continuam com o cursor normal.
+    m_panel->setCursor(Qt::SizeAllCursor);
+    m_panel->installEventFilter(this);
     auto *column = new QVBoxLayout(m_panel);
-    column->setContentsMargins(10, 10, 10, 10);
+    column->setContentsMargins(10, 4, 10, 10);
+    auto *grip = new QLabel(m_panel);
+    grip->setPixmap(LucideIcons::icon(QStringLiteral("grip-horizontal"), QColor(tk::mutedFg()), 14).pixmap(14, 14));
+    grip->setAlignment(Qt::AlignCenter);
+    column->addWidget(grip);
     column->addWidget(new QLabel(utils::tr(QStringLiteral("settings.screenshot.thickness")), m_panel));
     m_thickness = new QSpinBox(m_panel);
     m_thickness->setRange(1, core::ScreenshotSettings::kMaxThickness);
     m_thickness->setValue(m_session->thickness());
     m_thickness->setFocusPolicy(Qt::ClickFocus);
     connect(m_thickness, &QSpinBox::valueChanged, m_session, &CaptureSession::setThickness);
+    m_thickness->setCursor(Qt::ArrowCursor);
     column->addWidget(m_thickness);
     column->addWidget(new QLabel(utils::tr(QStringLiteral("screenshot.tool.opacity")), m_panel));
     m_opacity = new QSlider(Qt::Horizontal, m_panel);
@@ -219,16 +231,38 @@ void CaptureToolbar::toggleSidePanel()
     m_opacity->setValue(qRound(m_session->opacity() * 100));
     m_opacity->setFocusPolicy(Qt::NoFocus);
     connect(m_opacity, &QSlider::valueChanged, this, [this](int v) { m_session->setOpacity(v / 100.0); });
+    m_opacity->setCursor(Qt::ArrowCursor);
     column->addWidget(m_opacity);
     auto *color = new QToolButton(m_panel);
     color->setText(utils::tr(QStringLiteral("screenshot.tool.color")));
     color->setFocusPolicy(Qt::NoFocus);
     connect(color, &QToolButton::clicked, this, &CaptureToolbar::showColorPopup);
+    color->setCursor(Qt::PointingHandCursor);
     column->addWidget(color);
     m_panel->adjustSize();
     m_panel->move(12, 12);
     m_panel->show();
     m_panel->raise();
+}
+
+bool CaptureToolbar::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched != m_panel) return QWidget::eventFilter(watched, event);
+    const auto type = event->type();
+    if (type != QEvent::MouseButtonPress && type != QEvent::MouseMove && type != QEvent::MouseButtonRelease) {
+        return QWidget::eventFilter(watched, event);
+    }
+    // Consumido sempre: um clique no painel não pode virar seleção ou desenho no overlay.
+    auto *mouse = static_cast<QMouseEvent *>(event);
+    if (type == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton) {
+        m_panelGrab = mouse->position().toPoint();
+    } else if (type == QEvent::MouseMove && (mouse->buttons() & Qt::LeftButton)) {
+        const QPoint target = m_panel->pos() + mouse->position().toPoint() - m_panelGrab;
+        const QWidget *host = m_panel->parentWidget();
+        m_panel->move(qBound(0, target.x(), qMax(0, host->width() - m_panel->width())),
+                      qBound(0, target.y(), qMax(0, host->height() - m_panel->height())));
+    }
+    return true;
 }
 
 namespace {
@@ -246,7 +280,7 @@ QIcon frameIcon(const QString &frame, const QColor &color)
     const double w = aspect >= 1 ? 14 : 14 * aspect, h = aspect >= 1 ? 14 / aspect : 14;
     const QRectF box(9 - w / 2, 9 - h / 2, w, h);
     if (frame == QLatin1String("circle")) painter.drawEllipse(box);
-    else painter.drawRoundedRect(box, 2, 2);
+    else painter.drawRoundedRect(box, qMin(tk::radiusSm(), 2), qMin(tk::radiusSm(), 2));
     return QIcon(pixmap);
 }
 
@@ -257,6 +291,7 @@ void CaptureToolbar::showImageMenu()
     auto *popup = new QFrame(this, Qt::Popup);
     popup->setAttribute(Qt::WA_DeleteOnClose);
     popup->setObjectName(QStringLiteral("captureImageMenu"));
+    makeRoundedPopup(popup);
     popup->setStyleSheet(panelStyle(QStringLiteral("captureImageMenu"))
         + QStringLiteral("QWidget#captureImageMenu QToolButton { padding: 6px 10px; text-align: left; }"
                          "QWidget#captureImageMenu QToolButton:checked { color: %1; }"
@@ -345,15 +380,15 @@ private:
 
 void CaptureToolbar::pickImageFile()
 {
-    auto *dialog = new QFileDialog(window(), utils::tr(QStringLiteral("screenshot.tool.upload_image")));
+    // O diálogo nativo do sistema, como no resto do Kai.
+    auto *dialog = new QFileDialog(window(), utils::tr(QStringLiteral("screenshot.tool.upload_image")),
+                                   utils::LastDirectory::startFor(QString()));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setOption(QFileDialog::DontUseNativeDialog);
     dialog->setFileMode(QFileDialog::ExistingFile);
     dialog->setNameFilter(utils::tr(QStringLiteral("screenshot.image.filter")));
-    dialog->setWindowFlags(dialog->windowFlags() | Qt::WindowStaysOnTopHint
-                           | (window()->windowFlags() & Qt::BypassWindowManagerHint));
     connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &path) {
         if (path.isEmpty()) return;
+        utils::LastDirectory::remember(path);
         QThreadPool::globalInstance()->start(new ImageLoad(path, this, [this](const QImage &image) {
             if (m_session->addImage(image)) return;
             if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) {
@@ -362,6 +397,20 @@ void CaptureToolbar::pickImageFile()
         }));
     });
     if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) overlay->releaseForPopup(dialog);
+#ifndef Q_OS_WIN
+    // No Windows o diálogo fica acima da janela dona. Nos outros, o overlay (sempre no topo, e no X11 fora do
+    // gerenciador de janelas) o cobriria: sai da frente enquanto se escolhe.
+    QVector<QPointer<QWidget>> hidden;
+    for (QWidget *top : QApplication::allWidgets()) {
+        if (qobject_cast<CaptureOverlay *>(top) && top->isVisible()) hidden.append(top);
+    }
+    for (const QPointer<QWidget> &overlay : std::as_const(hidden)) overlay->hide();
+    connect(dialog, &QFileDialog::finished, this, [hidden]() {
+        for (const QPointer<QWidget> &overlay : hidden) {
+            if (overlay) overlay->show();
+        }
+    });
+#endif
     dialog->open();
 }
 
@@ -432,6 +481,7 @@ void CaptureToolbar::showColorPopup()
     auto *popup = new QFrame(this, Qt::Popup);
     popup->setAttribute(Qt::WA_DeleteOnClose);
     popup->setObjectName(QStringLiteral("captureColorPopup"));
+    makeRoundedPopup(popup);
     popup->setStyleSheet(panelStyle(QStringLiteral("captureColorPopup")));
     auto *grid = new QGridLayout(popup);
     grid->setContentsMargins(8, 8, 8, 8);

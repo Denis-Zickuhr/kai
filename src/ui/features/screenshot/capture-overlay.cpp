@@ -298,14 +298,20 @@ void CaptureOverlay::paintMagnifier(QPainter &painter) const
     if (box.bottom() + 24 > height()) box.moveBottom(at.y() - 20);
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath shape;
+    shape.addRoundedRect(box, tk::radiusMd(), tk::radiusMd());
+    painter.save();
+    painter.setClipPath(shape);
     painter.fillRect(box, Qt::black);
     painter.drawPixmap(box, m_frozen,
                        QRectF(inImage.x() - kPixels / 2, inImage.y() - kPixels / 2, kPixels, kPixels));
+    painter.restore();
     painter.setPen(QPen(QColor(tk::accent()), 1));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(QRectF(box.center() - QPointF(kZoom / 2.0, kZoom / 2.0), QSizeF(kZoom, kZoom)));
     painter.setPen(QColor(tk::borderColor()));
-    painter.drawRect(box);
+    painter.drawPath(shape);
     painter.restore();
     paintChip(painter, QStringLiteral("%1, %2").arg(cursor.x()).arg(cursor.y()), box.bottomLeft() + QPointF(0, 4));
 }
@@ -360,7 +366,8 @@ void CaptureOverlay::paintEvent(QPaintEvent *)
         painter.setPen(QPen(Qt::black, 1));
         painter.setBrush(QColor(tk::accent()));
         for (const QPointF &corner : {box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()}) {
-            painter.drawRect(QRectF(corner - QPointF(kHandleSize / 2.0, kHandleSize / 2.0), QSizeF(kHandleSize, kHandleSize)));
+            painter.drawRoundedRect(QRectF(corner - QPointF(kHandleSize / 2.0, kHandleSize / 2.0), QSizeF(kHandleSize, kHandleSize)),
+                                    tk::radiusSm(), tk::radiusSm());
         }
     }
 

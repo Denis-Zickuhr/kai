@@ -113,6 +113,12 @@ the radius with the token, otherwise the element goes square regardless of
 the user's setting. Exception: perfect circles (e.g. a status dot), where
 the radius is half the side by geometric definition.
 
+Check every new element in all three corner styles. Two Qt traps make it come out square:
+- a **top-level popup** (`Qt::Popup`, dropdowns, floating menus) is a square native window: pass it through
+  `makeRoundedPopup()` (`ui/shared/combo-popup-filter.h`);
+- a radius **larger than half the element's height** is ignored by QSS: use `radiusMdForHeight()` or cap it.
+Shapes drawn with `QPainter` use the tokens too.
+
 ## 10. UI conventions — REQUIRED
 - **Short text.** Labels, placeholders, empty states and tooltips are a few
   words ("No headers added yet", "Path (optional)"). No explanatory

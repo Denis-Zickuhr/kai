@@ -228,6 +228,8 @@ SettingsData ConfigManager::loadSettings()
     data.smartFocus = root.value("smart_focus").toBool(data.smartFocus);
     data.outputTabsPosition = root.value("output_tabs_position").toString(data.outputTabsPosition);
     data.treeTabsPosition = root.value("tree_tabs_position").toString(data.treeTabsPosition);
+    data.treeSideTabsAutoWidth = root.value("tree_side_tabs_auto_width").toBool(data.treeSideTabsAutoWidth);
+    data.treeSideTabsWidth = root.value("tree_side_tabs_width").toInt(data.treeSideTabsWidth);
     data.outputHideFinished = root.value("output_hide_finished").toBool(data.outputHideFinished);
     data.outputTabsWidth = root.value("output_tabs_width").toInt(data.outputTabsWidth);
     data.inlineActions = root.value("inline_actions").toBool(data.inlineActions);
@@ -489,6 +491,8 @@ bool ConfigManager::saveSettings(const SettingsData &data)
     root["smart_focus"] = data.smartFocus;
     root["output_tabs_position"] = data.outputTabsPosition;
     root["tree_tabs_position"] = data.treeTabsPosition;
+    root["tree_side_tabs_auto_width"] = data.treeSideTabsAutoWidth;
+    root["tree_side_tabs_width"] = data.treeSideTabsWidth;
     root["output_hide_finished"] = data.outputHideFinished;
     root["output_tabs_width"] = data.outputTabsWidth;
     root["inline_actions"] = data.inlineActions;

@@ -16,9 +16,31 @@ public:
 
     bool isSide() const;
 
+    // Largura das guias laterais: automática (a do maior texto) ou fixa e redimensionável arrastando a borda
+    // voltada para o conteúdo. Só vale em West/East.
+    void setSideWidth(bool autoWidth, int width);
+    bool sideAutoWidth() const { return m_autoWidth; }
+    int sideWidth() const { return m_width; }
+
+signals:
+    void sideWidthChanged(int width);
+
 protected:
     QSize tabSizeHint(int index) const override;
     void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+
+private:
+    bool canResize() const;
+    bool onResizeEdge(const QPoint &pos) const;
+    void relayout();
+
+    bool m_autoWidth = true;
+    int m_width = 140;
+    bool m_resizing = false;
 };
 
 // QTabWidget que usa a FlatTabBar (setTabBar é protegido).

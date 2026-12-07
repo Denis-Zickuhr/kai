@@ -3,7 +3,12 @@
 #include "ui/features/screenshot/stamps.h"
 #include "utils/design-tokens.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QImageReader>
 #include <QLineF>
+#include <QMimeData>
+#include <QUrl>
 #include <QPainter>
 
 #include <limits>
@@ -118,6 +123,143 @@ int CaptureSession::textAt(const QPointF &canvasPoint) const
     return -1;
 }
 
+int CaptureSession::imageAt(const QPointF &canvasPoint) const
+{
+    const auto &items = m_document.items();
+    for (int i = static_cast<int>(items.size()) - 1; i >= 0; --i) {
+        if (items.at(i).tool == engine::AnnotationTool::Image && items.at(i).bounds().contains(canvasPoint)) return i;
+    }
+    return -1;
+}
+
+bool CaptureSession::imageSelected() const
+{
+    return m_selected >= 0 && m_selected < m_document.items().size()
+        && m_document.items().at(m_selected).tool == engine::AnnotationTool::Image;
+}
+
+bool CaptureSession::addImage(const QImage &image)
+{
+    if (image.isNull()) return false;
+    commitDraft();
+    const QRectF area = m_selection.isEmpty() ? QRectF(m_layout.canvas()) : QRectF(m_selection.rect());
+    // Cabe em 60% da área, sem ampliar além do tamanho original.
+    const double fit = qMin(1.0, qMin(area.width() * 0.6 / image.width(), area.height() * 0.6 / image.height()));
+    const QRectF raw(area.center() - QPointF(image.width() * fit / 2, image.height() * fit / 2),
+                     QSizeF(image.size()) * fit);
+    engine::Annotation item;
+    item.tool = engine::AnnotationTool::Image;
+    item.image = image;
+    item.frame = m_imageFrame;
+    const QRectF box = engine::framedBox(raw, m_imageFrame, image.size());
+    item.points = {box.topLeft(), box.bottomRight()};
+    m_document.add(item);
+    m_selected = static_cast<int>(m_document.items().size()) - 1;
+    emit changed();
+    return true;
+}
+
+bool CaptureSession::pasteImage()
+{
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    if (!mime) return false;
+    if (mime->hasImage()) {
+        if (addImage(qvariant_cast<QImage>(mime->imageData()))) return true;
+    }
+    // Um arquivo de imagem copiado no gerenciador de arquivos.
+    for (const QUrl &url : mime->urls()) {
+        if (url.isLocalFile() && addImage(QImageReader(url.toLocalFile()).read())) return true;
+    }
+    return false;
+}
+
+void CaptureSession::setImageFrame(const QString &frame)
+{
+    if (!engine::imageFrames().contains(frame)) return;
+    m_imageFrame = frame;
+    if (imageSelected()) {
+        engine::Annotation item = m_document.items().at(m_selected);
+        const QRectF box = engine::framedBox(item.bounds(), frame, item.image.size());
+        item.frame = frame;
+        item.points = {box.topLeft(), box.bottomRight()};
+        m_document.replace(m_selected, item);
+    }
+    emit changed();
+}
+
+QRectF CaptureSession::selectedImageBounds() const
+{
+    if (!imageSelected()) return {};
+    if (m_draft && m_edited == m_selected) return m_draft->bounds();
+    return m_document.items().at(m_selected).bounds();
+}
+
+int CaptureSession::imageHandleAt(const QPointF &canvasPoint, double tolerance) const
+{
+    if (!imageSelected()) return -1;
+    const QRectF box = selectedImageBounds();
+    const QPointF corners[] = {box.topLeft(), box.topRight(), box.bottomRight(), box.bottomLeft()};
+    for (int i = 0; i < 4; ++i) {
+        if (QLineF(corners[i], canvasPoint).length() <= tolerance) return i;
+    }
+    return -1;
+}
+
+void CaptureSession::resizeSelectedImageTo(const QPointF &fixed, const QPointF &point)
+{
+    if (!imageSelected()) return;
+    if (!m_draft) {
+        m_edited = m_selected;
+        m_draft = m_document.items().at(m_selected);
+    }
+    const QRectF current = m_draft->bounds();
+    const double aspect = current.height() > 0 ? current.width() / current.height() : 1.0;
+    const double width = qMax(16.0, qMax(qAbs(point.x() - fixed.x()), qAbs(point.y() - fixed.y()) * aspect));
+    const double height = width / aspect;
+    const double dx = point.x() < fixed.x() ? -width : width;
+    const double dy = point.y() < fixed.y() ? -height : height;
+    const QRectF box = QRectF(fixed, fixed + QPointF(dx, dy)).normalized();
+    m_draft->points = {box.topLeft(), box.bottomRight()};
+    emit changed();
+}
+
+void CaptureSession::fitSelectedImage()
+{
+    if (!imageSelected()) return;
+    engine::Annotation item = m_document.items().at(m_selected);
+    const QRectF area = m_selection.isEmpty() ? QRectF(m_layout.canvas()) : QRectF(m_selection.rect());
+    const QRectF box = item.bounds();
+    const double factor = qMin(area.width() / box.width(), area.height() / box.height());
+    const QSizeF size = box.size() * factor;
+    const QRectF fitted(area.center() - QPointF(size.width() / 2, size.height() / 2), size);
+    item.points = {fitted.topLeft(), fitted.bottomRight()};
+    m_document.replace(m_selected, item);
+}
+
+void CaptureSession::resetSelectedImageSize()
+{
+    if (!imageSelected()) return;
+    engine::Annotation item = m_document.items().at(m_selected);
+    const QRectF box = item.bounds();
+    // Largura original da imagem, na proporção da moldura.
+    const QRectF reset = engine::framedBox(QRectF(0, 0, item.image.width(), 1), item.frame, item.image.size());
+    const QRectF centered(box.center() - QPointF(reset.width() / 2, reset.height() / 2), reset.size());
+    item.points = {centered.topLeft(), centered.bottomRight()};
+    m_document.replace(m_selected, item);
+}
+
+void CaptureSession::scaleSelectedImage(double factor)
+{
+    if (!imageSelected()) return;
+    engine::Annotation item = m_document.items().at(m_selected);
+    const QRectF box = item.bounds();
+    const QSizeF size = box.size() * qBound(0.1, factor, 10.0);
+    if (size.width() < 16 || size.height() < 16) return;
+    const QRectF scaled(box.center() - QPointF(size.width() / 2, size.height() / 2), size);
+    item.points = {scaled.topLeft(), scaled.bottomRight()};
+    m_document.replace(m_selected, item);
+}
+
 void CaptureSession::selectItem(int index)
 {
     m_selected = index >= 0 && index < m_document.items().size() ? index : -1;
@@ -207,7 +349,8 @@ void CaptureSession::moveSelectedTo(const QPointF &topLeft)
         m_edited = m_selected;
         m_draft = m_document.items().at(m_selected);
     }
-    m_draft->points = {topLeft};
+    const QPointF delta = topLeft - m_draft->points.first();
+    for (QPointF &point : m_draft->points) point += delta;
     emit changed();
 }
 

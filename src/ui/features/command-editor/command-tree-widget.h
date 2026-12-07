@@ -175,6 +175,8 @@ public:
     void setTabBarHeight(int height);
     // Lado das abas das pastas-raiz: "top", "bottom", "left" ou "right". Vale também para as seguidoras.
     void setTabsPosition(const QString &position);
+    // Guias nas laterais: largura automática (a do maior texto) ou fixa, com resize arrastando a borda.
+    void setSideTabsWidth(bool autoWidth, int width);
 
     // Linhas de conexão: 0=nativa, 1=nenhuma, 2=contínua (estilo `tree -d`). Vale para as árvores
     // existentes e futuras; `lineColor` opcional recolore com a cor do tema.
@@ -214,6 +216,8 @@ public:
     bool showRootTab(const QString &rootFolderId);
 
 signals:
+    // O usuário arrastou a borda das guias laterais (largura fixa).
+    void sideTabsWidthChanged(int width);
     // Esta árvore passou a ser (ou deixou de ser) a ativa: as barras de ação só valem para a ativa.
     void activeTreeChanged();
     void commandActivated(const QString &commandId);

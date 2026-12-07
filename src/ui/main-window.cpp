@@ -512,6 +512,10 @@ void MainWindow::setupUi()
     m_terminalDrawer->setTabsPosition(m_outputTabsPosition);
     m_treeTabsPosition = outputSettings.treeTabsPosition;
     m_commandTree->setTabsPosition(m_treeTabsPosition);
+    m_treeSideTabsAutoWidth = outputSettings.treeSideTabsAutoWidth;
+    m_treeSideTabsWidth = outputSettings.treeSideTabsWidth;
+    m_commandTree->setSideTabsWidth(m_treeSideTabsAutoWidth, m_treeSideTabsWidth);
+    connect(m_commandTree, &CommandTreeWidget::sideTabsWidthChanged, this, &MainWindow::setTreeSideTabsWidth);
     m_terminalDrawer->outputTabs()->setSideWidth(outputSettings.outputTabsWidth);
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::sideWidthChanged, this, [this](int width) {
         core::SettingsData settings = m_configManager.loadSettings();

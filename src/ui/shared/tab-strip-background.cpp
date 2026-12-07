@@ -104,13 +104,14 @@ void TabStripBackground::paintEvent(QPaintEvent *)
     const qreal radius = panelInnerRadius();
     const QRectF r(rect());
     QPainterPath path;
+    path.setFillRule(Qt::WindingFill); // sobreposição une; no odd-even padrão ela abriria um furo no canto
     path.addRoundedRect(r, radius, radius);
     // Cantos retos: cobre o arco com um quadrado do tamanho do raio.
     if (!tl) path.addRect(QRectF(r.left(), r.top(), radius, radius));
     if (!tr) path.addRect(QRectF(r.right() - radius, r.top(), radius, radius));
     if (!bl) path.addRect(QRectF(r.left(), r.bottom() - radius, radius, radius));
     if (!br) path.addRect(QRectF(r.right() - radius, r.bottom() - radius, radius, radius));
-    painter.fillPath(path.simplified(), color);
+    painter.fillPath(path, color);
 }
 
 } // namespace kai::ui

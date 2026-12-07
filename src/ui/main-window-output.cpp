@@ -386,6 +386,14 @@ void MainWindow::setTreeTabsPosition(const QString &position)
     m_commandTree->setTabsPosition(position);
 }
 
+void MainWindow::setTreeSideTabsWidth(int width)
+{
+    core::SettingsData settings = m_configManager.loadSettings();
+    settings.treeSideTabsWidth = width;
+    m_configManager.saveSettings(settings);
+    m_treeSideTabsWidth = width;
+}
+
 void MainWindow::populateTreeTabsPositionMenu(QMenu *menu)
 {
     QMenu *positions = menu->addMenu(utils::tr(QStringLiteral("output_tabs.menu.position")));

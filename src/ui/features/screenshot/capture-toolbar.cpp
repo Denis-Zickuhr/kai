@@ -1,7 +1,12 @@
 #include "ui/features/screenshot/capture-toolbar.h"
 
 #include <QFontComboBox>
+#include <QClipboard>
 #include <QColorDialog>
+#include <QFileDialog>
+#include <QImageReader>
+#include <QPointer>
+#include <QThreadPool>
 #include <QCursor>
 #include <QFrame>
 #include <QGridLayout>
@@ -13,6 +18,8 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <functional>
 
 #include "ui/features/screenshot/capture-overlay.h"
 #include "ui/features/screenshot/capture-session.h"
@@ -37,6 +44,20 @@ QIcon swatchIcon(const QColor &color)
     painter.setPen(QColor(tk::borderColor()));
     painter.setBrush(color);
     painter.drawRoundedRect(QRectF(1, 1, 14, 14), tk::radiusSm(), tk::radiusSm());
+    return QIcon(pixmap);
+}
+
+// O ícone do retângulo preenchido: um quadrado de verdade, mesmo com o raio do tema grande o bastante para
+// virar bolinha num swatch de 16 px.
+QIcon filledIcon(const QColor &color)
+{
+    QPixmap pixmap(16, 16);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawRoundedRect(QRectF(2, 2, 12, 12), qMin<double>(tk::radiusSm(), 2.0), qMin<double>(tk::radiusSm(), 2.0));
     return QIcon(pixmap);
 }
 
@@ -113,8 +134,8 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
         QToolButton *b = button(QString::fromLatin1(spec.icon), QStringLiteral("screenshot.tool.") + key,
                                 QStringLiteral("captureTool_") + key);
         if (spec.tool == Tool::FilledRect) {
-            QIcon filled = swatchIcon(QColor(tk::fg()));
-            filled.addPixmap(swatchIcon(onAccent()).pixmap(16, 16), QIcon::Normal, QIcon::On);
+            QIcon filled = filledIcon(QColor(tk::fg()));
+            filled.addPixmap(filledIcon(onAccent()).pixmap(16, 16), QIcon::Normal, QIcon::On);
             b->setIcon(filled);
         }
         b->setCheckable(true);
@@ -131,6 +152,8 @@ CaptureToolbar::CaptureToolbar(CaptureSession *session, QWidget *parent) : QWidg
         showStampPicker();
     });
     m_tools.insert(static_cast<int>(Tool::Stamp), m_stamp);
+    m_image = button(QStringLiteral("image"), QStringLiteral("screenshot.tool.image"), QStringLiteral("captureImage"));
+    connect(m_image, &QToolButton::clicked, this, &CaptureToolbar::showImageMenu);
     m_color = button(QString(), QStringLiteral("screenshot.tool.color"), QStringLiteral("captureColor"));
     connect(m_color, &QToolButton::clicked, this, &CaptureToolbar::showColorPopup);
     m_undo = button(QStringLiteral("undo-2"), QStringLiteral("screenshot.tool.undo"), QStringLiteral("captureUndo"));
@@ -206,6 +229,140 @@ void CaptureToolbar::toggleSidePanel()
     m_panel->move(12, 12);
     m_panel->show();
     m_panel->raise();
+}
+
+namespace {
+
+// O contorno da moldura, na proporção dela, para reconhecer o formato de relance.
+QIcon frameIcon(const QString &frame, const QColor &color)
+{
+    QPixmap pixmap(18, 18);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(color, 1.5));
+    painter.setBrush(Qt::NoBrush);
+    const double aspect = frame == QLatin1String("original") ? 1.0 : engine::frameAspect(frame, QSizeF(1, 1));
+    const double w = aspect >= 1 ? 14 : 14 * aspect, h = aspect >= 1 ? 14 / aspect : 14;
+    const QRectF box(9 - w / 2, 9 - h / 2, w, h);
+    if (frame == QLatin1String("circle")) painter.drawEllipse(box);
+    else painter.drawRoundedRect(box, 2, 2);
+    return QIcon(pixmap);
+}
+
+} // namespace
+
+void CaptureToolbar::showImageMenu()
+{
+    auto *popup = new QFrame(this, Qt::Popup);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    popup->setObjectName(QStringLiteral("captureImageMenu"));
+    popup->setStyleSheet(panelStyle(QStringLiteral("captureImageMenu"))
+        + QStringLiteral("QWidget#captureImageMenu QToolButton { padding: 6px 10px; text-align: left; }"
+                         "QWidget#captureImageMenu QToolButton:checked { color: %1; }"
+                         "QWidget#captureImageMenu QToolButton:disabled { color: %2; }"
+                         "QWidget#captureImageMenu QLabel { font-size: 10px; padding: 6px 10px 2px 10px; }"
+                         "QWidget#captureImageMenu QFrame#captureImageSep { background: %3; max-height: 1px; border: none; }")
+              .arg(onAccent().name(), tk::mutedFg(), tk::borderColor()));
+    auto *column = new QVBoxLayout(popup);
+    column->setContentsMargins(6, 6, 6, 6);
+    column->setSpacing(1);
+    const auto row = [&](const QIcon &icon, const QString &text, bool checked, bool enabled, auto action) {
+        auto *b = new QToolButton(popup);
+        b->setIcon(icon);
+        b->setIconSize(QSize(18, 18));
+        b->setText(text);
+        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        b->setMinimumWidth(190);
+        b->setCheckable(checked);
+        b->setChecked(checked);
+        b->setEnabled(enabled);
+        b->setCursor(Qt::PointingHandCursor);
+        connect(b, &QToolButton::clicked, popup, [popup, action]() {
+            popup->close();
+            action();
+        });
+        column->addWidget(b);
+    };
+    const auto section = [&](const QString &key) {
+        auto *sep = new QFrame(popup);
+        sep->setObjectName(QStringLiteral("captureImageSep"));
+        column->addWidget(sep);
+        column->addWidget(new QLabel(utils::tr(key).toUpper(), popup));
+    };
+    const QColor fg(tk::fg());
+    row(toolIcon(QStringLiteral("clipboard-paste")), utils::tr(QStringLiteral("screenshot.image.paste")), false, true,
+        [this]() { pasteImage(); });
+    row(toolIcon(QStringLiteral("upload")), utils::tr(QStringLiteral("screenshot.image.upload")), false, true,
+        [this]() { pickImageFile(); });
+    section(QStringLiteral("screenshot.tool.frame"));
+    for (const QString &frame : engine::imageFrames()) {
+        QIcon icon = frameIcon(frame, fg);
+        icon.addPixmap(frameIcon(frame, onAccent()).pixmap(18, 18), QIcon::Normal, QIcon::On);
+        row(icon, utils::tr(QStringLiteral("screenshot.frame.") + frame), frame == m_session->imageFrame(), true,
+            [this, frame]() { m_session->setImageFrame(frame); });
+    }
+    section(QStringLiteral("screenshot.image.resize"));
+    const bool selected = m_session->imageSelected();
+    row(toolIcon(QStringLiteral("maximize")), utils::tr(QStringLiteral("screenshot.image.fit")), false, selected,
+        [this]() { m_session->fitSelectedImage(); });
+    row(toolIcon(QStringLiteral("image")), utils::tr(QStringLiteral("screenshot.image.original_size")), false, selected,
+        [this]() { m_session->resetSelectedImageSize(); });
+    popup->adjustSize();
+    popup->move(mapToGlobal(QPoint(m_image->x(), -popup->height() - 4)));
+    popup->show();
+}
+
+void CaptureToolbar::pasteImage()
+{
+    if (m_session->pasteImage()) return;
+    if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) {
+        overlay->setMessage(utils::tr(QStringLiteral("screenshot.image.clipboard_empty")));
+    }
+}
+
+namespace {
+
+// Lê o arquivo numa thread do pool e entrega a imagem na thread da interface.
+class ImageLoad : public QRunnable {
+public:
+    ImageLoad(const QString &path, QPointer<CaptureToolbar> toolbar, std::function<void(const QImage &)> done)
+        : m_path(path), m_toolbar(toolbar), m_done(std::move(done)) {}
+    void run() override
+    {
+        const QImage image = QImageReader(m_path).read();
+        QMetaObject::invokeMethod(m_toolbar.data(), [done = m_done, image]() { done(image); }, Qt::QueuedConnection);
+    }
+
+private:
+    QString m_path;
+    QPointer<CaptureToolbar> m_toolbar;
+    std::function<void(const QImage &)> m_done;
+};
+
+} // namespace
+
+void CaptureToolbar::pickImageFile()
+{
+    auto *dialog = new QFileDialog(window(), utils::tr(QStringLiteral("screenshot.tool.upload_image")));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setOption(QFileDialog::DontUseNativeDialog);
+    dialog->setFileMode(QFileDialog::ExistingFile);
+    dialog->setNameFilter(utils::tr(QStringLiteral("screenshot.image.filter")));
+    dialog->setWindowFlags(dialog->windowFlags() | Qt::WindowStaysOnTopHint
+                           | (window()->windowFlags() & Qt::BypassWindowManagerHint));
+    connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &path) {
+        if (path.isEmpty()) return;
+        QThreadPool::globalInstance()->start(new ImageLoad(path, this, [this](const QImage &image) {
+            if (m_session->addImage(image)) return;
+            if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) {
+                overlay->setMessage(utils::tr(QStringLiteral("screenshot.image.unreadable")));
+            }
+        }));
+    });
+    if (auto *overlay = qobject_cast<CaptureOverlay *>(window())) overlay->releaseForPopup(dialog);
+    dialog->open();
 }
 
 void CaptureToolbar::refreshTextBar(const QRect &anchor)

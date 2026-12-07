@@ -63,12 +63,25 @@ void CommandTreeWidget::setTabsPosition(const QString &position)
     updateRunningOnlyHint();
 }
 
+void CommandTreeWidget::setSideTabsWidth(bool autoWidth, int width)
+{
+    forFollowers([autoWidth, width](CommandTreeWidget *f) { f->setSideTabsWidth(autoWidth, width); });
+    if (auto *bar = qobject_cast<FlatTabBar *>(m_tabWidget ? m_tabWidget->tabBar() : nullptr)) {
+        bar->setSideWidth(autoWidth, width);
+    }
+}
+
 void CommandTreeWidget::setupUi()
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
     m_tabWidget = new FlatTabWidget(this);
+    connect(qobject_cast<FlatTabBar *>(m_tabWidget->tabBar()), &FlatTabBar::sideWidthChanged, this,
+            [this](int width) {
+                forFollowers([width](CommandTreeWidget *f) { f->setSideTabsWidth(false, width); });
+                emit sideTabsWidthChanged(width);
+            });
     // Abas rolam lateralmente quando há muitas; nomes longos ganham reticências.
     m_tabWidget->setUsesScrollButtons(true);
     m_tabWidget->setElideMode(Qt::ElideRight);

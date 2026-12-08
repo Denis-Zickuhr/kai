@@ -8,6 +8,16 @@
 <tr><td><b>Response</b></td><td>the text sent, as if you had typed it. Use <code>\1</code> to reuse a captured group and <code>{{VAR}}</code> to interpolate variables</td></tr>
 <tr><td><b>Limit triggers</b> / <b>Max triggers</b></td><td>fire at most N times per run, so a repeated prompt can't loop forever</td></tr>
 </table>
+<h3>What the response accepts</h3>
+<p>The <b>Insert</b> button writes the syntax for you, and <b>Test</b> shows what would be sent.</p>
+<table>
+<tr><td><code>\1</code></td><td>a group captured by the condition</td></tr>
+<tr><td><code>{{VAR}}</code></td><td>a variable</td></tr>
+<tr><td><code>{?Name}</code></td><td>a text box (with <b>Show as action</b>)</td></tr>
+<tr><td><code>{?Name=a,b,c}</code></td><td>up to three choices (with <b>Show as action</b>)</td></tr>
+<tr><td><code>{down} {up} {space} {enter} {tab} {esc}</code></td><td>keys, for arrow menus; <code>{down:3}</code> repeats. With keys, Enter is only sent if you ask for it</td></tr>
+</table>
+<p><b>Show as action</b>: nothing is sent by itself; a button appears in the Actions box. The condition ignores terminal colors.</p>
 <h3>Example</h3>
 <pre>Condition: Type the name of the database \((\w+)\) to confirm:
 Response:  \1</pre>

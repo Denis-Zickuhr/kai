@@ -1,3 +1,4 @@
+#include "core/terminal-actions.h"
 #include "engine/process-runner.h"
 
 #include <QCoreApplication>
@@ -1309,6 +1310,20 @@ void ProcessRunner::writeToStdin(const QString &text)
         payload += QLatin1Char('\n');
     }
     writeRaw(payload);
+}
+
+void ProcessRunner::sendReply(const QString &text)
+{
+    bool terminal = m_ptyMasterFd >= 0;
+#if defined(Q_OS_WIN)
+    terminal = m_conProcess != nullptr;
+#endif
+    QString keys = text;
+    if (core::expandReplyKeys(keys, terminal ? QStringLiteral("\r") : QStringLiteral("\n"))) {
+        writeRaw(keys);
+    } else {
+        writeToStdin(text);
+    }
 }
 
 void ProcessRunner::writeRaw(const QString &payload)

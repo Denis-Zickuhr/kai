@@ -17,6 +17,8 @@ struct TerminalAction {
     // Some depois de usada (junto com as outras efêmeras da mesma origem). Padrão só no `send`; `:once` liga e
     // `:keep` desliga.
     bool ephemeral = false;
+    // O valor já teve as {{variáveis}} resolvidas (veio de um responsor): não resolver de novo.
+    bool resolved = false;
 
     bool operator==(const TerminalAction &other) const
     {
@@ -25,10 +27,22 @@ struct TerminalAction {
     }
 };
 
-// Nomes dos `{?Nome}` do valor, sem repetir, na ordem em que aparecem.
+struct ActionInput {
+    QString name;
+    QStringList options; // vazio = caixa de texto; senão chips (no máximo kMaxActionOptions)
+};
+constexpr int kMaxActionOptions = 3;
+
+// `{?Nome}` e `{?Nome=a,b,c}` do valor, sem repetir o nome, na ordem em que aparecem.
+QVector<ActionInput> actionInputSpecs(const QString &payload);
+// Só os nomes.
 QStringList actionInputs(const QString &payload);
 // Troca cada `{?Nome}` pelo digitado (vazio se não houver); o que foi digitado não é reprocessado.
 QString fillActionInputs(const QString &payload, const QStringList &names, const QStringList &values);
+
+// Teclas na resposta (`{enter}`, `{down}`, `{down:3}`, `{up}`, `{left}`, `{right}`, `{space}`, `{tab}`, `{esc}`), para
+// listas de terminal. Havendo alguma, devolve true e troca-as pelas sequências; `enter` é o que o Enter envia.
+bool expandReplyKeys(QString &text, const QString &enter);
 
 // Lê marcadores no fluxo de saída, em pedaços. Tira os marcadores válidos do texto devolvido; um marcador
 // cortado entre dois pedaços fica retido até o fim da linha. Marcador inválido segue como texto.

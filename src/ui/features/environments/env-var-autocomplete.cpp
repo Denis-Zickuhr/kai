@@ -62,6 +62,8 @@ QVector<ManualSnippet> manualSnippets(const QStringList &vars, bool markers, boo
         add(QStringLiteral("autocomplete.marker.send"), QStringLiteral("send"), QStringLiteral("y"));
         add(QStringLiteral("autocomplete.marker.send_input"), QStringLiteral("send"),
             QStringLiteral("{?%1}").arg(name));
+        add(QStringLiteral("autocomplete.marker.send_options"), QStringLiteral("send"),
+            QStringLiteral("{?%1=a,b,c}").arg(name));
     }
     for (const QString &var : vars) {
         all.append({QStringLiteral("{{%1}}").arg(var), QStringLiteral("{{%1}}").arg(var)});

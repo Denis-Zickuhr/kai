@@ -1,7 +1,7 @@
 #include "ui/features/command-editor/output-responders-editor-widget.h"
 
 #include "ui/shared/table-utils.h"
-#include "ui/shared/row-edit-dialog.h"
+#include "ui/features/command-editor/responder-dialog.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
@@ -121,52 +121,11 @@ bool OutputRespondersEditorWidget::editRowViaForm(int row)
     if (row < 0 || row >= m_responders.size()) {
         return false;
     }
-    const core::OutputResponder &r = m_responders.at(row);
-
-    QVector<RowEditDialog::FieldSpec> fields;
-    fields.append({QStringLiteral("name"), utils::tr(QStringLiteral("responders.field.name")),
-                   RowEditDialog::FieldType::Text, r.name,
-                   {}, utils::tr(QStringLiteral("responders.field.name.placeholder")), false,
-                   utils::tr(QStringLiteral("responders.field.name.tip"))});
-    fields.append({QStringLiteral("enabled"), utils::tr(QStringLiteral("responders.field.enabled")),
-                   RowEditDialog::FieldType::Bool,
-                   r.enabled ? QStringLiteral("true") : QStringLiteral("false"),
-                   {}, {}, false, {}});
-    // Os placeholders "pattern"/"response" são exemplos de sintaxe (regex literal, resposta de uma
-    // letra), não prosa da UI: não traduzir (AGENTS.md §8).
-    fields.append({QStringLiteral("pattern"), utils::tr(QStringLiteral("responders.field.pattern")),
-                   RowEditDialog::FieldType::Text, r.pattern,
-                   {}, QStringLiteral("Continuar\\? \\[y/N\\]"), false,
-                   utils::tr(QStringLiteral("responders.field.pattern.tip"))});
-    fields.append({QStringLiteral("response"), utils::tr(QStringLiteral("responders.field.response")),
-                   RowEditDialog::FieldType::Text, r.response,
-                   {}, QStringLiteral("y"), false,
-                   utils::tr(QStringLiteral("responders.field.response.tip"))});
-    fields.append({QStringLiteral("limit"), utils::tr(QStringLiteral("responders.field.limit")),
-                   RowEditDialog::FieldType::Bool,
-                   r.limitTriggers ? QStringLiteral("true") : QStringLiteral("false"),
-                   {}, {}, false,
-                   utils::tr(QStringLiteral("responders.field.limit.tip"))});
-    // O RowEditDialog não tem visibilidade condicional: o campo aparece sempre, mas só vale com o limite marcado.
-    fields.append({QStringLiteral("max"), utils::tr(QStringLiteral("responders.field.max")),
-                   RowEditDialog::FieldType::Text,
-                   QString::number(r.maxTriggers > 0 ? r.maxTriggers : 1),
-                   {}, QStringLiteral("1"), false,
-                   utils::tr(QStringLiteral("responders.field.max.tip"))});
-
-    RowEditDialog dialog(utils::tr(QStringLiteral("responders.edit_row")), fields, this);
+    ResponderDialog dialog(m_responders.at(row), this);
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
-    core::OutputResponder updated;
-    updated.name = dialog.value(QStringLiteral("name")).trimmed();
-    updated.enabled = dialog.value(QStringLiteral("enabled")) == QStringLiteral("true");
-    updated.pattern = dialog.value(QStringLiteral("pattern"));
-    updated.response = dialog.value(QStringLiteral("response"));
-    updated.limitTriggers = dialog.value(QStringLiteral("limit")) == QStringLiteral("true");
-    const int maxv = dialog.value(QStringLiteral("max")).toInt();
-    updated.maxTriggers = maxv > 0 ? maxv : 1;
-    m_responders[row] = updated;
+    m_responders[row] = dialog.responder();
     return true;
 }
 

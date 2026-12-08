@@ -63,7 +63,10 @@ QVector<OutputResponderMatcher::Reply> OutputResponderMatcher::feed(const QStrin
         return replies;
     }
 
-    m_buffer += chunk;
+    // A condição casa com o texto que se lê: sem cores e movimentos de cursor, que prompts de lista usam à vontade.
+    static const QRegularExpression ansi(
+        QStringLiteral("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)"));
+    m_buffer += QString(chunk).remove(ansi);
 
     // Uma regra pode casar mais de uma vez (vários prompts no buffer): repete enquanto alguma casar numa posição nova.
     bool progressed = true;
@@ -78,10 +81,10 @@ QVector<OutputResponderMatcher::Reply> OutputResponderMatcher::feed(const QStrin
             if (!rule.valid) {
                 continue;
             }
-            const int cap = rule.spec.limitTriggers
-                ? qMin(rule.spec.maxTriggers, kSanityCap)
-                : kSanityCap;
-            if (rule.fired >= cap) {
+            // Como ação não há laço a conter (só um clique responde): o teto vale só se pedido.
+            const int cap = rule.spec.limitTriggers ? qMin(rule.spec.maxTriggers, kSanityCap)
+                : rule.spec.asAction ? -1 : kSanityCap;
+            if (cap >= 0 && rule.fired >= cap) {
                 continue;
             }
             const QRegularExpressionMatch m = rule.regex.match(m_buffer, m_scanFrom);
@@ -106,6 +109,8 @@ QVector<OutputResponderMatcher::Reply> OutputResponderMatcher::feed(const QStrin
                 reply.text = m_envManager->interpolate(reply.text);
             }
             reply.ruleIndex = bestRule;
+            reply.asAction = rule.spec.asAction;
+            reply.name = rule.spec.name;
             replies.append(reply);
             rule.fired += 1;
             // Avança o cursor; max() protege contra regex de largura zero (evita loop).

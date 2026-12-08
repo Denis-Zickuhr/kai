@@ -13,6 +13,9 @@ They show the **Actions** box that appears in the bottom-right corner of the Out
 | 6. Reply to the terminal | *Yes*/*No* answer the question and leave; the next one takes an optional note (empty is just Enter). *Say hi* and *Leave* are `send:keep`: they stay until the command ends |
 | 7. Actions with text boxes | Boxes above the buttons (Enter clicks the button): two for *Send my data*, one each for run, copy and link |
 | 8. Hook that asks for a reply | The buttons, marked `(hook Ask the version)`, answer the hook; the main command runs afterwards |
+| 10. Choice chips | Clicking *dev*, *staging* or *prod* answers at once; in the second question the chip is selected and the button sends it with the ticket |
+| 11. Responders as actions | No markers in the script: the buttons appear when the prompts match the command's auto-replies |
+| 12. Responder on an arrow menu | *Pick production* presses ↓ ↓ Enter in the menu |
 | 9. Markers ignored | Same markers, but the option is off: they stay as plain text |
 
 Syntax (one marker per line, inside the command's output):
@@ -26,6 +29,6 @@ Syntax (one marker per line, inside the command's output):
 
 Replies leave once answered. `send:keep` stays; `run:once` / `link:once` / `copy:once` leave after a click.
 
-`{?Name}` in any value adds a text box above the button.
+`{?Name}` in any value adds a text box above the button; `{?Name=a,b,c}` adds up to three chips.
 
 Turn it on per command in **Edit → Advanced → Terminal actions**, or `terminal_actions: true` in `kai.yml`.

@@ -197,6 +197,15 @@ void MainWindow::connectPipelineAuxSignals(engine::ExecutionPipeline *pipeline)
             actionsOverlay->closeReplies(result.mainCommandId, QString());
         }
     });
+    connect(pipeline, &engine::ExecutionPipeline::responderOffered, this,
+            [this, actionsOverlay](const QString &commandId, const QString &name, const QString &response) {
+        const QString mainId = m_hookMainIds.value(commandId, commandId);
+        const bool fromHook = mainId != commandId;
+        core::TerminalAction action{core::TerminalAction::Kind::Send, name, response, true};
+        action.resolved = true;
+        actionsOverlay->addAction(mainId, fromHook ? commandId : QString(),
+                                  fromHook ? m_commandsById.value(commandId).name : QString(), action);
+    });
     connect(pipeline, &engine::ExecutionPipeline::httpRequestStarted, this,
             [this](const QString &commandId, int timeoutSec) {
         const HttpWait wait{QDateTime::currentDateTime(), timeoutSec};

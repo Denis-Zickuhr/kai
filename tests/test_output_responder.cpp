@@ -1,3 +1,7 @@
+#include <QLabel>
+#include <QPlainTextEdit>
+#include "core/terminal-actions.h"
+#include "ui/features/command-editor/responder-dialog.h"
 #include <QtTest>
 
 #include "engine/output-responder-matcher.h"
@@ -161,6 +165,56 @@ private slots:
     }
 
     // O buffer é cortado ao exceder o teto, sem perder um casamento recente.
+    // Como ação só um clique responde: sem teto anti-laço, e o JSON guarda a flag.
+    void asActionIsFlaggedAndNotCapped()
+    {
+        OutputResponder r;
+        r.name = QStringLiteral("ok");
+        r.pattern = QStringLiteral("go\\?");
+        r.response = QStringLiteral("y");
+        r.asAction = true;
+        QVERIFY(OutputResponder::fromJson(r.toJson()).asAction);
+        OutputResponderMatcher m({r});
+        const auto out = m.feed(QStringLiteral("go?").repeated(OutputResponderMatcher::kSanityCap + 5));
+        QCOMPARE(out.size(), OutputResponderMatcher::kSanityCap + 5);
+        QVERIFY(out.at(0).asAction);
+        QCOMPARE(out.at(0).name, QStringLiteral("ok"));
+    }
+
+    void colorsDoNotBreakThePattern()
+    {
+        OutputResponder r;
+        r.name = QStringLiteral("c");
+        r.pattern = QStringLiteral("Continue\\?");
+        r.response = QStringLiteral("y");
+        OutputResponderMatcher m({r});
+        QCOMPARE(m.feed(QStringLiteral("\x1b[1mCont\x1b[0m\x1b[32minue\x1b[0m?")).size(), 1);
+    }
+
+    void keysAreExpandedAndVariablesAreNot()
+    {
+        QString menu = QStringLiteral("{down:2}{enter}");
+        QVERIFY(kai::core::expandReplyKeys(menu, QStringLiteral("\r")));
+        QCOMPARE(menu, QStringLiteral("\x1b[B\x1b[B\r"));
+        QString plain = QStringLiteral("{{down}} {?down} ok");
+        QVERIFY(!kai::core::expandReplyKeys(plain, QStringLiteral("\r")));
+    }
+
+    void theDialogTestsTheConditionAndKeepsTheFields()
+    {
+        OutputResponder r;
+        r.name = QStringLiteral("tag");
+        r.pattern = QStringLiteral("suggested (\\S+):");
+        r.response = QStringLiteral("\\1");
+        r.limitTriggers = true;
+        r.maxTriggers = 3;
+        kai::ui::ResponderDialog dialog(r);
+        dialog.findChild<QPlainTextEdit *>(QStringLiteral("responderSample"))
+            ->setPlainText(QStringLiteral("Tag (suggested v1): "));
+        QVERIFY(dialog.findChild<QLabel *>(QStringLiteral("responderResult"))->text().contains(QStringLiteral("v1")));
+        QCOMPARE(dialog.responder().toJson(), r.toJson());
+    }
+
     void bufferIsTrimmedButStillMatchesRecent()
     {
         OutputResponder r;

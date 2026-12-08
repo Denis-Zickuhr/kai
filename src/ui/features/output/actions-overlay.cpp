@@ -6,10 +6,12 @@
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
+#include <QButtonGroup>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -29,6 +31,26 @@ QString iconFor(core::TerminalAction::Kind kind)
     }
     return QStringLiteral("play");
 }
+
+// Chip pintado à mão: a borda fina do QSS em canto arredondado sai falhada, sobretudo com escala de tela.
+class ActionChip : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const int radius = tk::radiusMdForHeight(height());
+        painter.setPen(isChecked() ? QPen(QColor(tk::accent()), 1) : QPen(Qt::NoPen));
+        painter.setBrush(QColor(isChecked() || underMouse() ? tk::hoverBg() : tk::bg()));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+        painter.setPen(QColor(tk::fg()));
+        painter.drawText(rect(), Qt::AlignCenter,
+                         fontMetrics().elidedText(text(), Qt::ElideRight, width() - tk::space(2)));
+    }
+};
 
 QString tooltipFor(const core::TerminalAction &action)
 {
@@ -90,7 +112,11 @@ void ActionsOverlay::addAction(const QString &mainId, const QString &sourceId, c
             return; // o mesmo marcador repetido na saída vira um botão só
         }
     }
-    run.entries.append({sourceId, sourceName, action, QStringList(core::actionInputs(action.payload).size())});
+    QStringList values;
+    for (const core::ActionInput &input : core::actionInputSpecs(action.payload)) {
+        values << input.options.value(0); // chips começam no primeiro
+    }
+    run.entries.append({sourceId, sourceName, action, values});
     run.expanded = true; // ação nova pede atenção
     if (mainId == m_current) {
         refresh();
@@ -209,11 +235,53 @@ void ActionsOverlay::rebuild()
             emit actionTriggered(mainId, entry.sourceId, entry.action, entry.values);
         };
         connect(row, &QToolButton::clicked, this, trigger);
-        const QStringList inputs = core::actionInputs(e.action.payload);
+        const QVector<core::ActionInput> inputs = core::actionInputSpecs(e.action.payload);
+        // Uma escolha só e nada a digitar: o chip já é o clique, e o botão vira apenas o rótulo.
+        const bool chipsAct = inputs.size() == 1 && !inputs.first().options.isEmpty();
         for (int i = 0; i < inputs.size(); ++i) {
+            const core::ActionInput &input = inputs.at(i);
+            if (!input.options.isEmpty()) {
+                if (chipsAct) {
+                    auto *title = new QLabel(row->text(), m_box);
+                    title->setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; color: %1; }").arg(tk::fg()));
+                    m_rows->addWidget(title);
+                    title->show();
+                }
+                auto *chips = new QWidget(m_box);
+                chips->setStyleSheet(QStringLiteral("background: transparent;"));
+                auto *line = new QHBoxLayout(chips);
+                line->setContentsMargins(0, 0, 0, 0);
+                line->setSpacing(tk::space(1));
+                auto *group = new QButtonGroup(chips);
+                for (const QString &option : input.options) {
+                    auto *chip = new ActionChip(chips);
+                    chip->setAttribute(Qt::WA_Hover);
+                    chip->setObjectName(QStringLiteral("actionsChip"));
+                    chip->setText(option);
+                    chip->setToolTip(chipsAct ? tooltipFor(e.action) : input.name);
+                    chip->setCursor(Qt::PointingHandCursor);
+                    // A altura vai por QSS: o min-height global de botão passava por cima do setFixedHeight e a linha o cortava.
+                    chip->setStyleSheet(QStringLiteral("QToolButton { min-height: %1px; max-height: %1px; padding: 0px; border: none; }")
+                                            .arg(tk::controlHeight()));
+                    chip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+                    chip->setCheckable(!chipsAct);
+                    chip->setChecked(!chipsAct && e.values.value(i) == option);
+                    group->addButton(chip);
+                    connect(chip, &QToolButton::clicked, this, [this, mainId, index, i, option, chipsAct, trigger]() {
+                        m_runs[mainId].entries[index].values[i] = option;
+                        if (chipsAct) {
+                            trigger();
+                        }
+                    });
+                    line->addWidget(chip);
+                }
+                m_rows->addWidget(chips);
+                chips->show();
+                continue;
+            }
             auto *field = new QLineEdit(e.values.value(i), m_box);
             field->setObjectName(QStringLiteral("actionsInput"));
-            field->setPlaceholderText(inputs.at(i));
+            field->setPlaceholderText(input.name);
             field->setStyleSheet(QStringLiteral(
                 "QLineEdit { background: %1; color: %2; border: 1px solid %3; border-radius: %4px; padding: %5px %6px; }")
                 .arg(tk::bg(), tk::fg(), tk::borderColor()).arg(tk::radiusMd()).arg(tk::space(1)).arg(tk::space(2)));
@@ -223,6 +291,10 @@ void ActionsOverlay::rebuild()
             connect(field, &QLineEdit::returnPressed, this, trigger);
             m_rows->addWidget(field);
             field->show();
+        }
+        if (chipsAct) {
+            delete row;
+            continue;
         }
         m_rows->addWidget(row);
         row->show();

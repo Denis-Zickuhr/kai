@@ -275,6 +275,7 @@ QJsonObject OutputResponder::toJson() const
     if (!response.isEmpty()) obj["response"] = response;
     if (limitTriggers) obj["limit_triggers"] = true;
     if (maxTriggers != 1) obj["max_triggers"] = maxTriggers;
+    if (asAction) obj["as_action"] = true;
     return obj;
 }
 
@@ -287,6 +288,7 @@ OutputResponder OutputResponder::fromJson(const QJsonObject &obj)
     r.response = obj.value("response").toString();
     r.limitTriggers = obj.value("limit_triggers").toBool(false);
     r.maxTriggers = obj.value("max_triggers").toInt(1);
+    r.asAction = obj.value("as_action").toBool(false);
     return r;
 }
 

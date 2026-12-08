@@ -190,6 +190,8 @@ struct OutputResponder {
     // `maxTriggers` disparos por execução.
     bool limitTriggers = false;
     int maxTriggers = 1;
+    // Em vez de responder sozinho, oferece a resposta como botão na caixa Ações.
+    bool asAction = false;
 
     QJsonObject toJson() const;
     static OutputResponder fromJson(const QJsonObject &obj);

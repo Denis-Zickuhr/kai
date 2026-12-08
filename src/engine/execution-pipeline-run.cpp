@@ -303,9 +303,13 @@ void ExecutionPipeline::runSingleCommand(const core::Command &command, std::func
             if (matcher && rawRunner->isRunning()) {
                 const auto replies = matcher->feed(text);
                 for (const auto &reply : replies) {
+                    if (reply.asAction) {
+                        emit responderOffered(id, reply.name, reply.text);
+                        continue;
+                    }
                     emit logMessage(id,
                         utils::tr(QStringLiteral("execution_pipeline.auto_reply")).arg(reply.text) + QStringLiteral("\n"), false);
-                    rawRunner->writeToStdin(reply.text);
+                    rawRunner->sendReply(reply.text);
                 }
             }
         });

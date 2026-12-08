@@ -8,6 +8,16 @@
 <tr><td><b>Resposta</b></td><td>o texto enviado, como se você tivesse digitado. Use <code>\1</code> para reaproveitar um grupo capturado e <code>{{VAR}}</code> para interpolar variáveis</td></tr>
 <tr><td><b>Limitar disparos</b> / <b>Máx. de disparos</b></td><td>dispara no máximo N vezes por execução, para um prompt repetido não virar laço infinito</td></tr>
 </table>
+<h3>O que a resposta aceita</h3>
+<p>O botão <b>Inserir</b> escreve a sintaxe para você, e <b>Testar</b> mostra o que seria enviado.</p>
+<table>
+<tr><td><code>\1</code></td><td>grupo capturado pela condição</td></tr>
+<tr><td><code>{{VAR}}</code></td><td>variável</td></tr>
+<tr><td><code>{?Nome}</code></td><td>caixa de texto (com <b>Mostrar como ação</b>)</td></tr>
+<tr><td><code>{?Nome=a,b,c}</code></td><td>até três escolhas (com <b>Mostrar como ação</b>)</td></tr>
+<tr><td><code>{down} {up} {space} {enter} {tab} {esc}</code></td><td>teclas, para menus de seta; <code>{down:3}</code> repete. Com teclas, o Enter só vai se você pedir</td></tr>
+</table>
+<p><b>Mostrar como ação</b>: nada é enviado sozinho; aparece um botão na caixa Ações. A condição ignora as cores do terminal.</p>
 <h3>Exemplo</h3>
 <pre>Condição: Digite o nome do banco \((\w+)\) para confirmar:
 Resposta: \1</pre>

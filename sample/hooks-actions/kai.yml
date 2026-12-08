@@ -136,6 +136,61 @@ commands:
       read version
       echo "Releasing $version"
 
+  # 10. Chips: up to three options. One choice alone acts on click; with more fields it only selects.
+  - name: "10. Choice chips"
+    type: "command"
+    terminal_actions: true
+    command: |
+      echo "[KAI:send Environment|{?Env=dev,staging,prod}]"
+      printf 'Deploy where? '
+      read env
+      echo "Deploying to $env"
+      echo "[KAI:send Confirm release|{?Bump=patch,minor,major} {?Ticket}]"
+      printf 'Bump and ticket: '
+      read bump ticket
+      echo "Bump: $bump / Ticket: ${ticket:-none}"
+
+  # 11. Auto-replies as actions: the script prints plain prompts, the buttons come from the command's responders.
+  - name: "11. Responders as actions"
+    type: "command"
+    responders:
+      - name: "Continue?"
+        pattern: "Continue\\? \\[y/n\\]"
+        response: "{?Answer=y,n}"
+        as_action: true
+      - name: "Use the suggested tag"
+        pattern: "Tag \\(suggested (\\S+)\\):"
+        response: "\\1"
+        as_action: true
+    command: |
+      printf 'Continue? [y/n] '
+      read answer
+      echo "You said $answer"
+      printf 'Tag (suggested v1.4.2): '
+      read tag
+      echo "Tag: $tag"
+
+  # 12. Arrow menu: the responder presses keys. Open it in the editor to try the Insert menu and Test.
+  - name: "12. Responder on an arrow menu"
+    type: "command"
+    responders:
+      - name: "Pick production"
+        pattern: "Choose a target"
+        response: "{down:2}{enter}"
+        as_action: true
+    command: |
+      targets=(dev staging production); at=0
+      printf '\033[36mChoose a target\033[0m (arrows + Enter)\n'
+      while true; do
+        printf '\r> %-12s' "${targets[$at]}"
+        IFS= read -rsn1 key
+        case "$key" in
+          $'\033') read -rsn2 rest; [ "$rest" = "[B" ] && at=$(( (at + 1) % 3 )); [ "$rest" = "[A" ] && at=$(( (at + 2) % 3 )) ;;
+          "") break ;;
+        esac
+      done
+      printf '\nPicked: %s\n' "${targets[$at]}"
+
   # 9. Safety: without "Terminal actions" the same markers stay plain text and nothing becomes a button.
   - name: "9. Markers ignored (option off)"
     type: "command"

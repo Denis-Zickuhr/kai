@@ -23,6 +23,8 @@ public:
     struct Reply {
         QString text;       // resposta já com os grupos (\1..) substituídos
         int ruleIndex = -1; // índice da regra que casou (para log)
+        bool asAction = false;
+        QString name;
     };
 
     // `envManager` (opcional; nulo = sem interpolação) permite {{VAR}} na resposta, além dos grupos \1..\9.

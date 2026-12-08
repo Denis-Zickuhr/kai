@@ -1,3 +1,4 @@
+#include <QApplication>
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QTest>
@@ -45,6 +46,34 @@ private slots:
         }
         QCOMPARE(spy.count(), 1);
         QCOMPARE(spy.at(0).at(3).toStringList(), QStringList{QStringLiteral("Ana")});
+    }
+
+    void aSingleChoiceActsOnTheChip()
+    {
+        QWidget host;
+        ui::ActionsOverlay overlay(&host);
+        host.show();
+        overlay.showCommand(QStringLiteral("c"));
+        overlay.addAction(QStringLiteral("c"), {}, {},
+                          {core::TerminalAction::Kind::Send, QStringLiteral("Env"), QStringLiteral("{?Env=dev,prod}"), true});
+        QSignalSpy spy(&overlay, &ui::ActionsOverlay::actionTriggered);
+        const auto chips = overlay.findChildren<QToolButton *>(QStringLiteral("actionsChip"));
+        QCOMPARE(chips.size(), 2);
+        // Com o tema do app (botões com min-height) o chip continua inteiro dentro da linha.
+        qApp->setStyleSheet(QStringLiteral("QToolButton { min-height: 44px; }"));
+        overlay.addAction(QStringLiteral("c"), {}, {},
+                          {core::TerminalAction::Kind::Copy, QStringLiteral("Copy"), QStringLiteral("x")});
+        QTest::qWait(30);
+        for (QToolButton *chip : overlay.findChildren<QToolButton *>(QStringLiteral("actionsChip"))) {
+            if (chip->isVisible()) {
+                QVERIFY2(chip->parentWidget()->rect().contains(chip->geometry()), "chip cortado");
+            }
+        }
+        qApp->setStyleSheet(QString());
+        overlay.findChildren<QToolButton *>(QStringLiteral("actionsChip")).last()->click();
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(3).toStringList(), QStringList{QStringLiteral("prod")});
+        QCOMPARE(overlay.actionCount(QStringLiteral("c")), 1);
     }
 
     void answeringRemovesEphemeralActions()

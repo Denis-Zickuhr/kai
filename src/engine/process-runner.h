@@ -80,6 +80,8 @@ public:
     // Escrita CRUA no stdin, sem '\n': caracteres de controle (Ctrl+C \x03, Ctrl+D \x04), que a disciplina de linha do
     // PTY/ConPTY converte em SIGINT/EOF. Não-op se não estiver rodando.
     void writeRaw(const QString &text);
+    // Resposta de um responsor ou ação: texto + Enter; com teclas (`{down}`...), exatamente as teclas pedidas.
+    void sendReply(const QString &text);
 
     // Escrita crua de BYTES (PtyTerminalWidget): as sequências da libvterm já vêm prontas; passar por QString arriscaria
     // a codificação. Não-op se não estiver rodando.

@@ -36,6 +36,18 @@ private slots:
                  QStringLiteral("{?Idade} {{ENV}} 7 {?Idade}"));
     }
 
+    void optionsAreCappedAtThree()
+    {
+        const QString payload = QStringLiteral("{?Env=dev, staging,prod,extra} {?Ticket}");
+        const auto specs = actionInputSpecs(payload);
+        QCOMPARE(specs.size(), 2);
+        QCOMPARE(specs.at(0).name, QStringLiteral("Env"));
+        QCOMPARE(specs.at(0).options, QStringList({QStringLiteral("dev"), QStringLiteral("staging"), QStringLiteral("prod")}));
+        QVERIFY(specs.at(1).options.isEmpty());
+        QCOMPARE(fillActionInputs(payload, actionInputs(payload), {QStringLiteral("prod"), QStringLiteral("7")}),
+                 QStringLiteral("prod 7"));
+    }
+
     void onceAndKeepModifiers()
     {
         TerminalActionScanner scanner;

@@ -416,7 +416,8 @@ void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceI
     // As variáveis são resolvidas antes de entrar o que foi digitado nas caixinhas.
     const QStringList inputs = core::actionInputs(action.payload);
     const QString payload =
-        core::fillActionInputs(m_envManager.interpolate(action.payload), inputs, values).trimmed();
+        core::fillActionInputs(action.resolved ? action.payload : m_envManager.interpolate(action.payload), inputs, values)
+            .trimmed();
     if (action.kind == core::TerminalAction::Kind::Send) {
         // Vai para o processo de quem emitiu; vazio é um Enter.
         engine::ProcessRunner *runner = runnerForCommandId(originId);
@@ -428,7 +429,7 @@ void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceI
             QToolTip::showText(QCursor::pos(), utils::tr(QStringLiteral("mainwindow.terminal.no_active_process")));
             return;
         }
-        runner->writeToStdin(payload);
+        runner->sendReply(payload);
         return;
     }
     if (payload.isEmpty()) {

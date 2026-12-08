@@ -35,14 +35,63 @@ const QRegularExpression &inputRe()
 
 } // namespace
 
+bool expandReplyKeys(QString &text, const QString &enter)
+{
+    // `{{down}}` é uma variável, não a tecla.
+    static const QRegularExpression re(
+        QStringLiteral(R"((?<!\{)\{(enter|up|down|left|right|space|tab|esc)(?::(\d{1,2}))?\}(?!\}))"));
+    QString out;
+    int from = 0;
+    bool found = false;
+    for (auto it = re.globalMatch(text); it.hasNext();) {
+        const QRegularExpressionMatch match = it.next();
+        const QString key = match.captured(1);
+        const QString sequence = key == QLatin1String("enter") ? enter
+            : key == QLatin1String("up") ? QStringLiteral("\x1b[A")
+            : key == QLatin1String("down") ? QStringLiteral("\x1b[B")
+            : key == QLatin1String("right") ? QStringLiteral("\x1b[C")
+            : key == QLatin1String("left") ? QStringLiteral("\x1b[D")
+            : key == QLatin1String("space") ? QStringLiteral(" ")
+            : key == QLatin1String("tab") ? QStringLiteral("\t") : QStringLiteral("\x1b");
+        const int times = match.captured(2).isEmpty() ? 1 : match.captured(2).toInt();
+        out += text.mid(from, match.capturedStart() - from) + sequence.repeated(times);
+        from = match.capturedEnd();
+        found = true;
+    }
+    if (found) {
+        text = out + text.mid(from);
+    }
+    return found;
+}
+
+QVector<ActionInput> actionInputSpecs(const QString &payload)
+{
+    QVector<ActionInput> specs;
+    QStringList seen;
+    for (auto it = inputRe().globalMatch(payload); it.hasNext();) {
+        const QString body = it.next().captured(1);
+        ActionInput input;
+        input.name = body.section(QLatin1Char('='), 0, 0).trimmed();
+        if (input.name.isEmpty() || seen.contains(input.name)) {
+            continue;
+        }
+        const QStringList options = body.section(QLatin1Char('='), 1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (const QString &option : options) {
+            if (!option.trimmed().isEmpty() && input.options.size() < kMaxActionOptions) {
+                input.options << option.trimmed();
+            }
+        }
+        seen << input.name;
+        specs << input;
+    }
+    return specs;
+}
+
 QStringList actionInputs(const QString &payload)
 {
     QStringList names;
-    for (auto it = inputRe().globalMatch(payload); it.hasNext();) {
-        const QString name = it.next().captured(1).trimmed();
-        if (!name.isEmpty() && !names.contains(name)) {
-            names << name;
-        }
+    for (const ActionInput &input : actionInputSpecs(payload)) {
+        names << input.name;
     }
     return names;
 }
@@ -53,7 +102,7 @@ QString fillActionInputs(const QString &payload, const QStringList &names, const
     int from = 0;
     for (auto it = inputRe().globalMatch(payload); it.hasNext();) {
         const QRegularExpressionMatch match = it.next();
-        const int index = names.indexOf(match.captured(1).trimmed());
+        const int index = names.indexOf(match.captured(1).section(QLatin1Char('='), 0, 0).trimmed());
         if (index < 0) {
             continue;
         }

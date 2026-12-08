@@ -636,6 +636,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/command-editor/parameter-editor-widget.cpp
     src/ui/features/command-editor/parameter-row-dialog.h
     src/ui/features/command-editor/parameter-row-dialog.cpp
+    src/ui/features/command-editor/responder-dialog.h
+    src/ui/features/command-editor/responder-dialog.cpp
     src/ui/features/command-editor/output-responders-editor-widget.h
     src/ui/features/command-editor/output-responders-editor-widget.cpp
     src/ui/features/command-editor/pipeline-steps-editor-widget.h

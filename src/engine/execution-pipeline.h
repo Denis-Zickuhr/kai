@@ -163,6 +163,8 @@ public:
 
 signals:
     void logMessage(const QString &commandId, const QString &text, bool isError);
+    // Um responsor "como ação" casou: a UI oferece `response`; nada é enviado sozinho.
+    void responderOffered(const QString &commandId, const QString &name, const QString &response);
     // Resultado HTTP estruturado (status, headers, tempo, corpo, request) para as abas; logMessage segue para o terminal.
     void httpResultReady(const QString &commandId, const engine::HttpResult &result);
     // A requisição saiu e a resposta ainda não chegou. `timeoutSec` 0 = sem limite de tempo.

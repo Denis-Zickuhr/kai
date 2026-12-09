@@ -420,7 +420,7 @@ void CaptureOverlay::updateCursorShape(const QPoint &canvas)
             return;
         }
     }
-    if ((tool == Tool::Select || tool == Tool::Text) && m_session->textAt(canvas) >= 0
+    if (((tool == Tool::Select || tool == Tool::Text) && m_session->textAt(canvas) >= 0)
         || (tool == Tool::Select && m_session->imageAt(canvas) >= 0)) {
         setCursor(Qt::SizeAllCursor);
         return;

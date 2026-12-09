@@ -22,7 +22,8 @@ many times. `run`, `link` and `copy` stay; `[KAI:run:once …]` (also `link:once
 together with the other ephemeral actions of that command, which suits an Approve / Reject choice.
 
 `{?Name}` in a value adds a small text box above the button, e.g. `[KAI:send Answer|{?Name}]`; Enter in the box clicks the
-button. `{?Name=a,b,c}` shows up to three **chips** instead. When it is the only thing to fill in, clicking a chip runs the action;
+button. `{?Name=a,b,c}` shows up to three **chips** instead; write `value::Label` to show a label and use the value
+(`{?Env=dev::Development,prod::Production}`). When it is the only thing to fill in, clicking a chip runs the action;
 otherwise the chip is selected and the button runs it. An [auto-reply](responders.md) can also show up here as a button.
 
 In the command field, **Ctrl+Space** lists these markers and the variables.

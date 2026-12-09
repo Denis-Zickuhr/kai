@@ -169,6 +169,18 @@ QString treeStripeBg()
     return hex(mix(QColor(bg()), QColor(fg()), isDarkTheme() ? 0.035 : 0.028));
 }
 
+// A luz do app vem de cima; as duas cores saem só do tema, calculadas aqui.
+QString backdrop()
+{
+    return hex(mix(QColor(bg()), QColor(Qt::black), isDarkTheme() ? 0.30 : 0.05));
+}
+
+QString lightEdge()
+{
+    // No claro um fio mais claro que a borda apagaria o contorno: fica a borda.
+    return isDarkTheme() ? hex(mix(QColor(borderColor()), QColor(Qt::white), 0.25)) : borderColor();
+}
+
 QString surface()
 {
     // 0.08: em temas sem "surface" próprio (ex.: Dracula) o derivado ficava claro demais perto de bg() e o card

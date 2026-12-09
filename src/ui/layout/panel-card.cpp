@@ -1,4 +1,5 @@
 #include "ui/layout/panel-card.h"
+#include "ui/shared/card-light.h"
 
 #include "ui/shared/panel-metrics.h"
 
@@ -63,6 +64,7 @@ QWidget *wrapInPanelCard(QWidget *content, const QSize &minContent)
     card->setObjectName(QStringLiteral("panelCard"));
     card->setAttribute(Qt::WA_StyledBackground, true);
     card->setProperty("kaiCardHost", true);
+    installCardLight(card);
     auto *layout = new QVBoxLayout(card);
     const int inset = panelFrameInset();
     layout->setContentsMargins(inset, inset, inset, inset);

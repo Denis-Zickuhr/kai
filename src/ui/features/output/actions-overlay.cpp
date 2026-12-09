@@ -59,9 +59,15 @@ QString tooltipFor(const core::TerminalAction &action)
 
 } // namespace
 
-ActionsOverlay::ActionsOverlay(QWidget *host)
+ActionsOverlay::ActionsOverlay(QWidget *host, ActionsStore *store)
     : QWidget(host)
+    , m_store(store ? store : new ActionsStore(this))
 {
+    connect(m_store, &ActionsStore::changed, this, [this](const QString &mainId) {
+        if (mainId == m_current) {
+            refresh();
+        }
+    });
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
@@ -78,8 +84,8 @@ ActionsOverlay::ActionsOverlay(QWidget *host)
     m_collapsedButton->setCursor(Qt::PointingHandCursor);
     m_collapsedButton->setFixedSize(tk::controlHeight() + tk::space(1), tk::controlHeight() + tk::space(1));
     connect(m_collapsedButton, &QToolButton::clicked, this, [this]() {
-        m_runs[m_current].expanded = true;
-        refresh();
+        m_store->runs[m_current].expanded = true;
+        emit m_store->changed(m_current);
     });
     layout->addWidget(m_collapsedButton, 0, Qt::AlignRight);
 
@@ -97,16 +103,14 @@ void ActionsOverlay::setFooter(QWidget *footer)
 
 void ActionsOverlay::reset(const QString &mainId)
 {
-    m_runs.remove(mainId);
-    if (mainId == m_current) {
-        refresh();
-    }
+    m_store->runs.remove(mainId);
+    emit m_store->changed(mainId);
 }
 
 void ActionsOverlay::addAction(const QString &mainId, const QString &sourceId, const QString &sourceName,
                                const core::TerminalAction &action)
 {
-    Run &run = m_runs[mainId];
+    Run &run = m_store->runs[mainId];
     for (const Entry &e : std::as_const(run.entries)) {
         if (e.sourceId == sourceId && e.action == action) {
             return; // o mesmo marcador repetido na saída vira um botão só
@@ -118,9 +122,7 @@ void ActionsOverlay::addAction(const QString &mainId, const QString &sourceId, c
     }
     run.entries.append({sourceId, sourceName, action, values});
     run.expanded = true; // ação nova pede atenção
-    if (mainId == m_current) {
-        refresh();
-    }
+    emit m_store->changed(mainId);
 }
 
 void ActionsOverlay::consumeReplies(const QString &mainId, const QString &sourceId)
@@ -139,9 +141,18 @@ void ActionsOverlay::closeReplies(const QString &mainId, const QString &sourceId
 
 void ActionsOverlay::removeIf(const QString &mainId, const std::function<bool(const Entry &)> &matches)
 {
-    const auto it = m_runs.find(mainId);
-    if (it != m_runs.end() && it->entries.removeIf(matches) > 0 && mainId == m_current) {
-        refresh();
+    const auto it = m_store->runs.find(mainId);
+    if (it != m_store->runs.end() && it->entries.removeIf(matches) > 0) {
+        emit m_store->changed(mainId);
+    }
+}
+
+void ActionsOverlay::setValue(const QString &mainId, int index, int input, const QString &value)
+{
+    auto &entries = m_store->runs[mainId].entries;
+    if (index < entries.size() && input < entries[index].values.size() && entries[index].values[input] != value) {
+        entries[index].values[input] = value;
+        emit m_store->valueEdited(mainId, index, input, value);
     }
 }
 
@@ -156,8 +167,8 @@ void ActionsOverlay::showCommand(const QString &commandId)
 
 void ActionsOverlay::refresh()
 {
-    const auto it = m_runs.constFind(m_current);
-    if (it == m_runs.constEnd() || it->entries.isEmpty()) {
+    const auto it = m_store->runs.constFind(m_current);
+    if (it == m_store->runs.constEnd() || it->entries.isEmpty()) {
         hide();
         return;
     }
@@ -185,11 +196,13 @@ void ActionsOverlay::rebuild()
     const QString fill = QStringLiteral("rgba(%1,%2,%3,%4)").arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha());
     setStyleSheet(QStringLiteral(
         "QFrame#actionsBox { background-color: %1; border: 1px solid %2; border-radius: %3px; }"
-        "QToolButton#actionsCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px; }")
-        .arg(fill, tk::borderColor()).arg(tk::radiusLg()).arg(tk::radiusMd()));
+        "QToolButton#actionsCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px;"
+        " padding: 0px; min-width: %5px; max-width: %5px; min-height: %5px; max-height: %5px; }")
+        .arg(fill, tk::borderColor()).arg(tk::radiusLg())
+        .arg(tk::radiusMdForHeight(tk::controlHeight() + tk::space(1))).arg(tk::controlHeight() + tk::space(1) - 2));
     m_collapsedButton->setIcon(LucideIcons::icon(QStringLiteral("mouse-pointer-click"), QColor(tk::infoFg()), 18));
 
-    const Run run = m_runs.value(m_current);
+    const Run run = m_store->runs.value(m_current);
     auto *header = new QWidget(m_box);
     header->setStyleSheet(QStringLiteral("background: transparent;"));
     auto *headerLayout = new QHBoxLayout(header);
@@ -200,8 +213,8 @@ void ActionsOverlay::rebuild()
     auto *collapse = makeIconButton(header, QStringLiteral("minimize-2"),
                                     utils::tr(QStringLiteral("actions_overlay.collapse")), QColor(tk::mutedFg()));
     connect(collapse, &QToolButton::clicked, this, [this]() {
-        m_runs[m_current].expanded = false;
-        QTimer::singleShot(0, this, &ActionsOverlay::refresh);
+        m_store->runs[m_current].expanded = false;
+        QTimer::singleShot(0, this, [this]() { emit m_store->changed(m_current); });
     });
     headerLayout->addWidget(collapse);
     m_rows->addWidget(header);
@@ -227,7 +240,7 @@ void ActionsOverlay::rebuild()
         const QString mainId = m_current;
         // O digitado mora na entrada, não no widget: uma ação nova reconstrói a caixa sem apagar nada.
         const auto trigger = [this, mainId, index]() {
-            const Entry entry = m_runs.value(mainId).entries.value(index);
+            const Entry entry = m_store->runs.value(mainId).entries.value(index);
             // Sai antes de agir: a ação pode fazer o processo oferecer as próximas.
             if (entry.action.ephemeral) {
                 removeIf(mainId, [&entry](const Entry &e) { return e.sourceId == entry.sourceId && e.action.ephemeral; });
@@ -253,11 +266,12 @@ void ActionsOverlay::rebuild()
                 line->setContentsMargins(0, 0, 0, 0);
                 line->setSpacing(tk::space(1));
                 auto *group = new QButtonGroup(chips);
-                for (const QString &option : input.options) {
+                for (int o = 0; o < input.options.size(); ++o) {
+                    const QString option = input.options.at(o);
                     auto *chip = new ActionChip(chips);
                     chip->setAttribute(Qt::WA_Hover);
                     chip->setObjectName(QStringLiteral("actionsChip"));
-                    chip->setText(option);
+                    chip->setText(input.labels.at(o));
                     chip->setToolTip(chipsAct ? tooltipFor(e.action) : input.name);
                     chip->setCursor(Qt::PointingHandCursor);
                     // A altura vai por QSS: o min-height global de botão passava por cima do setFixedHeight e a linha o cortava.
@@ -267,8 +281,14 @@ void ActionsOverlay::rebuild()
                     chip->setCheckable(!chipsAct);
                     chip->setChecked(!chipsAct && e.values.value(i) == option);
                     group->addButton(chip);
+                    connect(m_store, &ActionsStore::valueEdited, chip,
+                            [chip, mainId, index, i, option](const QString &id, int at, int in, const QString &value) {
+                        if (chip->isCheckable() && id == mainId && at == index && in == i && value == option) {
+                            chip->setChecked(true);
+                        }
+                    });
                     connect(chip, &QToolButton::clicked, this, [this, mainId, index, i, option, chipsAct, trigger]() {
-                        m_runs[mainId].entries[index].values[i] = option;
+                        setValue(mainId, index, i, option);
                         if (chipsAct) {
                             trigger();
                         }
@@ -286,7 +306,13 @@ void ActionsOverlay::rebuild()
                 "QLineEdit { background: %1; color: %2; border: 1px solid %3; border-radius: %4px; padding: %5px %6px; }")
                 .arg(tk::bg(), tk::fg(), tk::borderColor()).arg(tk::radiusMd()).arg(tk::space(1)).arg(tk::space(2)));
             connect(field, &QLineEdit::textChanged, this, [this, mainId, index, i](const QString &text) {
-                m_runs[mainId].entries[index].values[i] = text;
+                setValue(mainId, index, i, text);
+            });
+            connect(m_store, &ActionsStore::valueEdited, field,
+                    [field, mainId, index, i](const QString &id, int at, int in, const QString &value) {
+                if (id == mainId && at == index && in == i && field->text() != value) {
+                    field->setText(value);
+                }
             });
             connect(field, &QLineEdit::returnPressed, this, trigger);
             m_rows->addWidget(field);

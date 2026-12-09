@@ -80,13 +80,15 @@ void OutputPanel::exportOutputToFile()
 void OutputPanel::applyOutputSearchOverlayStyle()
 {
     if (m_outputSearchOverlay) {
-        QColor bg(tk::surface2());
-        bg.setAlphaF(0.92);
-        bindTokenStyle(m_outputSearchOverlay, [=, this]() { return QStringLiteral(
+        bindTokenStyle(m_outputSearchOverlay, []() {
+            QColor bg(tk::surface2());
+            bg.setAlphaF(0.92);
+            return QStringLiteral(
             "QWidget#outputSearchOverlay { background-color: rgba(%1,%2,%3,%4);"
             " border: 1px solid %5; border-radius: %6px; }")
             .arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha())
-            .arg(tk::borderColor()).arg(tk::radiusMd()); });
+            .arg(tk::borderColor()).arg(tk::radiusMd());
+        });
     }
     if (m_outputSearchField) {
         // O raio não pode passar da metade da altura real do campo (com "Arredondado" o token radiusMd é 16 e o Qt

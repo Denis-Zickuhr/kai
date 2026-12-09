@@ -410,6 +410,8 @@ private:
     // fora da árvore — painel ou janela destacada, onde não há a árvore pra agir.
     ActionSidebar *makeCommandActionStrip(const QString &commandId);
     void refreshCommandActionStrips();
+    // Caixas de hooks e de ações numa Saída fora da principal (destacada ou painel), com o mesmo conteúdo.
+    void attachOverlays(OutputPanel *panel, const QString &commandId);
     void setMirrorStatus(const QString &commandId, ExecutionStatus status);
     ExecutionStatus executionStatusFor(const QString &commandId) const;
     QWidget *createDocumentPanel();

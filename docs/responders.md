@@ -29,7 +29,7 @@ Every automatic answer is echoed in the output so you can see who typed it.
 
 **Show as action** (`as_action: true`): nothing is sent by itself. When the pattern matches, a button with the responder's
 name appears in the [Actions box](terminal-actions.md) and clicking it sends the response. The response may use
-`{?Name}` (text box) or `{?Name=a,b,c}` (up to three chips). The command needs no markers in its output.
+`{?Name}` (text box) or `{?Name=a,b,c}` (up to three chips, each optionally `value::Label`). The command needs no markers in its output.
 
 **Keys**, for arrow menus: `{down}`, `{up}`, `{left}`, `{right}`, `{space}`, `{tab}`, `{esc}`, `{enter}`; `{down:3}` repeats.
 A response with keys sends exactly those, so end it with `{enter}`. The editor's **Insert** menu writes any of this, and

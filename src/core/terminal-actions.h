@@ -30,10 +30,11 @@ struct TerminalAction {
 struct ActionInput {
     QString name;
     QStringList options; // vazio = caixa de texto; senão chips (no máximo kMaxActionOptions)
+    QStringList labels;  // texto de cada chip (`valor::Rótulo`; sem `::`, o próprio valor)
 };
 constexpr int kMaxActionOptions = 3;
 
-// `{?Nome}` e `{?Nome=a,b,c}` do valor, sem repetir o nome, na ordem em que aparecem.
+// `{?Nome}`, `{?Nome=a,b,c}` e `{?Nome=a::Rótulo A,b}` do valor, sem repetir o nome, na ordem em que aparecem.
 QVector<ActionInput> actionInputSpecs(const QString &payload);
 // Só os nomes.
 QStringList actionInputs(const QString &payload);

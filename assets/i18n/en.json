@@ -1547,7 +1547,6 @@
   "execution_pipeline.aborted": "Pipeline aborted: %1",
   "execution_pipeline.auto_reply": "[auto-reply: \"%1\"]",
   "execution_pipeline.process_ended": "Process ended with code %1",
-  "execution_pipeline.cleanup.running": "[cleanup] %1",
   "execution_pipeline.cleanup.start_failed": "[cleanup] failed to start '%1'",
   "execution_pipeline.condition_skipped": "'%1' skipped: execution condition \"%2\" not satisfied.",
   "execution_pipeline.condition_failed": "'%1' skipped (execution condition \"%2\" not satisfied) and configured to fail the pipeline.",
@@ -3104,6 +3103,7 @@
   "hook_overlay.title": "Hooks",
   "hook_overlay.expand": "Show hooks",
   "hook_overlay.collapse": "Collapse",
+  "hook_overlay.show_command": "Show command",
   "hook_overlay.open": "Open output",
   "hook_overlay.needs_input": "⚠ Waiting for input",
   "menu.file.store": "Store"

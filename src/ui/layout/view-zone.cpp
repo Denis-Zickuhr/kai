@@ -1,4 +1,5 @@
 #include "ui/layout/view-zone.h"
+#include "ui/shared/card-light.h"
 
 #include "ui/shared/lucide-icons.h"
 #include "utils/design-tokens.h"
@@ -195,6 +196,7 @@ void ZoneTabStrip::paintEvent(QPaintEvent *)
     p.setBrush(QColor(tk::altBg()));
     p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() + radius), radius, radius);
     p.drawLine(QPointF(0.5, height() - 0.5), QPointF(width() - 0.5, height() - 0.5));
+    paintCardLight(p, width(), radius, radius);
 
     const QFontMetrics metrics = fontMetrics();
     for (int i = 0; i < m_tabs.size(); ++i) {

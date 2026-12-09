@@ -819,6 +819,7 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/layout/fit-board.cpp
     src/ui/layout/panel-card.h
     src/ui/layout/panel-card.cpp
+    src/ui/shared/card-light.cpp
     src/ui/layout/layout-controller.h
     src/ui/layout/layout-controller.cpp
     src/ui/main-window.h

@@ -405,6 +405,21 @@ QString MainWindow::extractTerminalActions(const QString &commandId, const QStri
     return shown;
 }
 
+void MainWindow::attachOverlays(OutputPanel *panel, const QString &commandId)
+{
+    HookProgressOverlay *main = m_terminalDrawer->hookOverlay();
+    auto *hooks = new HookProgressOverlay(panel, main->store());
+    connect(hooks, &HookProgressOverlay::skipRequested, main, &HookProgressOverlay::skipRequested);
+    connect(hooks, &HookProgressOverlay::openRequested, main, &HookProgressOverlay::openRequested);
+    connect(hooks, &HookProgressOverlay::commandRequested, main, &HookProgressOverlay::commandRequested);
+    hooks->showCommand(commandId);
+
+    auto *overlay = new ActionsOverlay(panel, m_terminalDrawer->actionsOverlay()->store());
+    overlay->setFooter(panel->inputFooter());
+    connect(overlay, &ActionsOverlay::actionTriggered, this, &MainWindow::runTerminalAction);
+    overlay->showCommand(commandId);
+}
+
 void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceId, const core::TerminalAction &action,
                                    const QStringList &values)
 {

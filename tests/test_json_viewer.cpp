@@ -6,6 +6,8 @@
 
 #include "ui/shared/json-viewer-widget.h"
 #include "ui/shared/foldable-json-view.h"
+#include "ui/shared/token-style.h"
+#include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
 using namespace kai::ui;
@@ -176,6 +178,19 @@ private slots:
         }
         QVERIFY(view->toPlainText().contains(QStringLiteral("\"field_0\"")));
         QVERIFY(view->toPlainText().contains(QStringLiteral("\"field_199\"")));
+    }
+
+    void floatingBarFollowsAThemeChange()
+    {
+        kai::utils::tokens::publishTheme({{QStringLiteral("surface_2"), QStringLiteral("#112233")}});
+        JsonViewerWidget w;
+        auto *bar = w.findChild<QWidget *>(QStringLiteral("jsonOverlayBar"));
+        QVERIFY(bar->styleSheet().contains(QStringLiteral("rgba(17,34,51,")));
+        kai::utils::tokens::publishTheme({{QStringLiteral("surface_2"), QStringLiteral("#445566")}});
+        refreshTokenStyles();
+        const QString style = bar->styleSheet();
+        kai::utils::tokens::publishTheme({});
+        QVERIFY2(style.contains(QStringLiteral("rgba(68,85,102,")), qPrintable(style));
     }
 };
 

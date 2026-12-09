@@ -214,7 +214,7 @@ the comment above it. Many combinations are exclusive (a KIP command cannot also
   interactive_terminal: true
   # Render each JSON log line as a card; non-JSON lines stay text. Default: false.
   formatted_output: true
-  # Turn `[KAI:run|link|copy Label|value]` lines of the output into buttons (§9.6). Default: false.
+  # Turn `[KAI:run|link|copy|send Label|value]` lines of the output into buttons (§9.6). Default: false.
   terminal_actions: true
   # Run as a KIP session: the program draws native screens (see the KIP manifesto). Default: false.
   kip: true
@@ -938,6 +938,24 @@ Output and becomes a button in the **Actions** box over it. Nothing runs until t
 | `run` | runs the text after `\|` as a new command, in the folder, working directory and environment of the command that printed it (no hooks, no actions of its own) |
 | `link` | opens an `http(s)` URL, `mailto:` or a file/folder (a relative path starts at the command's working directory); any other scheme is refused |
 | `copy` | copies the text |
+| `send` | types the text plus Enter into the process that printed it, while it is running |
+
+**How long a button stays.** `send` leaves after one answer (clicked or typed), together with the other ephemeral
+buttons, and every `send` is gone when the process ends. `send:keep` stays while the process runs. `run`, `link` and
+`copy` stay; `run:once` (also `link:once`, `copy:once`) leaves after a click, which suits Approve / Reject.
+
+**Asking for a value.** `{?Name}` in the value adds a text box above the button (Enter clicks it). `{?Name=a,b,c}` shows
+up to three chips instead; `value::Label` shows the label and uses the value. With a single chip group and nothing else
+to fill in, clicking a chip runs the action. Options cannot contain `,`, `{` or `}`. In `run`, what was typed is pasted
+into the command text as is.
+
+```
+[KAI:send Yes|y]
+[KAI:send:keep Say hi|hi]
+[KAI:send Environment|{?Env=dev::Development,prod::Production}]
+[KAI:send Send my data|{?Name},{?Age}]
+[KAI:run:once Release|./release.sh {?Bump=patch,minor,major}]
+```
 
 Rules: one marker per line; the label comes first, then `|`, then the value (it may contain `[` `]`, e.g. `[ -f a ]`); `{{VAR}}`
 is filled in when the button is clicked (and, inside the command's own text, as usual). A marker that is unknown, empty or

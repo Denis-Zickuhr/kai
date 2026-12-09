@@ -652,6 +652,7 @@ QWidget *MainWindow::createMirrorPanel(const QString &commandId, bool kip)
     panel->setFormattedOutput(it != m_commandsById.constEnd() && it->formattedOutput && !kipCommand);
     panel->setAcceptsInput(ownsOutput && !kipCommand);
     panel->output()->addHeaderWidget(makeCommandActionStrip(commandId));
+    attachOverlays(panel->output(), commandId);
     connect(panel->output(), &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     OutputPanel *embedded = m_terminalDrawer->embeddedPanel();
     panel->applyBarHeight(embedded->barHeight());

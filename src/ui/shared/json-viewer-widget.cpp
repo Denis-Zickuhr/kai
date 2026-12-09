@@ -54,13 +54,15 @@ void JsonViewerWidget::setupUi()
     m_overlayBar->setObjectName(QStringLiteral("jsonOverlayBar"));
     m_overlayBar->setAttribute(Qt::WA_StyledBackground, true);
     {
-        QColor bg(utils::tokens::surface2());
-        bg.setAlphaF(0.92); // leve translucidez pra "flutuar" sobre o código
-        bindTokenStyle(m_overlayBar, [=, this]() { return QStringLiteral(
+        bindTokenStyle(m_overlayBar, []() {
+            QColor bg(utils::tokens::surface2()); // lida aqui: o tema pode trocar
+            bg.setAlphaF(0.92); // leve translucidez pra "flutuar" sobre o código
+            return QStringLiteral(
             "QWidget#jsonOverlayBar { background-color: rgba(%1,%2,%3,%4);"
             " border: 1px solid %5; border-radius: %6px; }")
             .arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha())
-            .arg(utils::tokens::borderColor()).arg(utils::tokens::radiusMd()); });
+            .arg(utils::tokens::borderColor()).arg(utils::tokens::radiusMd());
+        });
     }
     auto *bar = new QHBoxLayout(m_overlayBar);
     bar->setContentsMargins(utils::tokens::space(1), utils::tokens::space(1) / 2,

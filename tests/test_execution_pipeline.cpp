@@ -1547,6 +1547,35 @@ private slots:
         QVERIFY(found);
     }
 
+    // O andamento dos hooks é da caixa de hooks: a saída do comando não ganha linhas sobre o cleanup.
+    void cleanupLeavesNoLineInTheCommandOutput()
+    {
+        Command cleanup;
+        cleanup.id = "cleanup_quiet";
+        cleanup.name = "Faxina silenciosa";
+        cleanup.type = CommandType::Command;
+        cleanup.command = "true";
+        Command main;
+        main.id = "main_quiet";
+        main.type = CommandType::Command;
+        main.command = "true";
+        main.hooks.cleanup = QStringList{"cleanup_quiet"};
+
+        QMap<QString, Command> all;
+        all[cleanup.id] = cleanup;
+        all[main.id] = main;
+
+        EnvironmentManager env;
+        ExecutionPipeline pipeline;
+        QString logs;
+        connect(&pipeline, &ExecutionPipeline::logMessage, this,
+                [&logs](const QString &, const QString &text, bool) { logs += text; });
+        QSignalSpy spy(&pipeline, &ExecutionPipeline::pipelineFinished);
+        pipeline.run(main, all, env);
+        QVERIFY(!spy.isEmpty() || spy.wait(5000));
+        QVERIFY2(logs.trimmed().isEmpty(), qPrintable(logs));
+    }
+
     void cleanupHooksToleratesMissingIds()
     {
         Command c;

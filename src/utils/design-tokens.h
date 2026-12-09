@@ -36,6 +36,8 @@ QString hoverBg();       // hover de item/botão
 QString treeStripeBg();  // listra de zebra sutil de árvores/listas
 
 QString surface();       // painel sobre o fundo
+QString backdrop();      // fundo da janela, atrás dos painéis (o plano mais baixo)
+QString lightEdge();     // fio de luz na borda de cima de um cartão
 QString surface2();      // painel sobre painel (diálogos, popovers)
 
 QString terminalBg();

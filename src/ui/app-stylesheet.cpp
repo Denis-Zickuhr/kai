@@ -504,7 +504,7 @@ QString buildModernStylesheet()
     // Moldura dos painéis principais ("panelCard"): mesma borda de 1px + raio dos tokens; o miolo mantém a cor de cada
     // painel. Os widgets precisam de WA_StyledBackground.
     qss += QStringLiteral(
-        "QWidget#panelCard { background: transparent; border: 1px solid %1;"
+        "QWidget#panelCard { background: %3; border: 1px solid %1;"
         " border-radius: %2px; }\n"
         // Painel que fica logo abaixo da faixa de abas de uma zona: a faixa é a borda de cima (arredondada), então o
         // cartão cola nela — sem a própria borda e os cantos de cima retos; só os de baixo seguem o raio.
@@ -516,7 +516,12 @@ QString buildModernStylesheet()
         "QWidget#panelCard[kaiJoinLeft=\"true\"] { border-top-left-radius: 0px; border-bottom-left-radius: 0px; }\n"
         // Painéis que eram diálogos: dentro de um cartão, o fundo do diálogo some (o cartão é a moldura).
         "QDialog[kaiEmbedded=\"true\"] { background: transparent; border: none; border-radius: 0px; }\n")
-        .arg(border).arg(rMd);
+        .arg(border).arg(rMd).arg(bg);
+
+    // Fundo atrás dos painéis, um plano abaixo deles.
+    qss += QStringLiteral("QWidget#rootContainer { background-color: %1; }\n").arg(tk::backdrop());
+    qss += QStringLiteral("QWidget#mainContent, QWidget#mainArea, QWidget#dockHost, QWidget#dockRow, QWidget#viewZone, QWidget#zoneSection,"
+                          " QSplitter#outerSplitter, QSplitter#zoneSplitter { background: transparent; }\n");
 
     // Moldura de um painel DENTRO de outro painel (Store): mesma borda e raio, mas com outro nome para a faixa de abas da zona
     // (view-zone.cpp) não "colar" também estes cartões, o que apagava a borda de cima deles.

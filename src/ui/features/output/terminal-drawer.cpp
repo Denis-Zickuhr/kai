@@ -1,4 +1,5 @@
 #include "ui/features/output/hook-progress-overlay.h"
+#include "ui/shared/card-light.h"
 #include "ui/features/output/actions-overlay.h"
 #include "ui/features/output/terminal-drawer.h"
 
@@ -102,6 +103,7 @@ TerminalDrawer::TerminalDrawer(QWidget *parent)
 {
     // Mesma moldura (borda + raio dos tokens) da caixa de comandos; a regra de "panelCard" está em app-stylesheet.cpp.
     setObjectName(QStringLiteral("panelCard"));
+    installCardLight(this);
     setAttribute(Qt::WA_StyledBackground, true);
 
     auto *root = new QVBoxLayout(this);
@@ -678,6 +680,7 @@ void TerminalDrawer::detachOutput()
     // Mesma moldura (borda + raio das preferências de canto) da Saída embutida.
     auto *card = new QWidget(frame->contentWidget());
     card->setObjectName(QStringLiteral("panelCard"));
+    installCardLight(card);
     card->setAttribute(Qt::WA_StyledBackground, true);
     m_detachedCardLayout = new QVBoxLayout(card);
     const int inset = panelFrameInset();

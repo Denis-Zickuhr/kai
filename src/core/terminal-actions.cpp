@@ -77,8 +77,12 @@ QVector<ActionInput> actionInputSpecs(const QString &payload)
         }
         const QStringList options = body.section(QLatin1Char('='), 1).split(QLatin1Char(','), Qt::SkipEmptyParts);
         for (const QString &option : options) {
-            if (!option.trimmed().isEmpty() && input.options.size() < kMaxActionOptions) {
-                input.options << option.trimmed();
+            const int mark = option.indexOf(QLatin1String("::"));
+            const QString value = (mark < 0 ? option : option.left(mark)).trimmed();
+            const QString label = mark < 0 ? QString() : option.mid(mark + 2).trimmed();
+            if (!value.isEmpty() && input.options.size() < kMaxActionOptions) {
+                input.options << value;
+                input.labels << (label.isEmpty() ? value : label);
             }
         }
         seen << input.name;

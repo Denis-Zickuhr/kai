@@ -141,7 +141,7 @@ commands:
     type: "command"
     terminal_actions: true
     command: |
-      echo "[KAI:send Environment|{?Env=dev,staging,prod}]"
+      echo "[KAI:send Environment|{?Env=dev::Development,staging::Staging,prod::Production}]"
       printf 'Deploy where? '
       read env
       echo "Deploying to $env"

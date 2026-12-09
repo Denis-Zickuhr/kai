@@ -1,6 +1,7 @@
 
 
 #include "ui/features/output/hook-progress-overlay.h"
+#include "ui/shared/card-light.h"
 #include "ui/features/output/actions-overlay.h"
 #include "ui/features/docs/document-panel.h"
 
@@ -505,6 +506,7 @@ void MainWindow::setupUi()
     m_terminalDrawer = new TerminalDrawer(central);
     connect(m_terminalDrawer, &TerminalDrawer::detachedPanelCreated, this, [this](OutputPanel *panel, const QString &commandId) {
         panel->addHeaderWidget(makeCommandActionStrip(commandId));
+        attachOverlays(panel, commandId);
         connect(panel, &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     });
     connect(m_terminalDrawer->embeddedPanel(), &OutputPanel::discardRequested, this,
@@ -608,6 +610,13 @@ void MainWindow::setupUi()
     // Uma vez só: connectPipelineAuxSignals roda a cada pipeline novo e repetiria o clique.
     connect(m_terminalDrawer->actionsOverlay(), &ActionsOverlay::actionTriggered, this, &MainWindow::runTerminalAction);
     connect(m_terminalDrawer->hookOverlay(), &HookProgressOverlay::openRequested, this, &MainWindow::activateOutputTab);
+    connect(m_terminalDrawer->hookOverlay(), &HookProgressOverlay::commandRequested, this, [this](const QString &id) {
+        m_commandTree->selectCommand(id);
+        if (isVisible()) { // o clique pode ter vindo de uma saída destacada
+            raise();
+            activateWindow();
+        }
+    });
     connect(m_terminalDrawer, &TerminalDrawer::closeRequested, this, &MainWindow::handleTerminalCloseRequested);
     // O colapso da Saída (só a tela de boas-vindas e o modo foco o usam) não é lembrado entre sessões.
     connect(m_terminalDrawer, &TerminalDrawer::expandedChanged, this,
@@ -633,6 +642,7 @@ void MainWindow::setupUi()
     // Mesma moldura da Saída (regra "panelCard" em app-stylesheet.cpp).
     auto *treeContainer = new QWidget(central);
     treeContainer->setObjectName(QStringLiteral("panelCard"));
+    installCardLight(treeContainer);
     treeContainer->setAttribute(Qt::WA_StyledBackground, true);
     auto *treeContainerLayout = new QVBoxLayout(treeContainer);
     m_treeContainerLayout = treeContainerLayout;
@@ -671,6 +681,7 @@ void MainWindow::setupUi()
 
     // Construído uma vez; o DockHost decide depois onde ele entra, sem recriar.
     m_mainAreaWrapper = new QWidget(central);
+    m_mainAreaWrapper->setObjectName(QStringLiteral("mainArea"));
     auto *mainAreaLayout = new QVBoxLayout(m_mainAreaWrapper);
     mainAreaLayout->setContentsMargins(0, 0, 0, 0);
     mainAreaLayout->setSpacing(12);
@@ -679,6 +690,7 @@ void MainWindow::setupUi()
     layout->addWidget(m_topBar);
 
     m_content = new QWidget(central);
+    m_content->setObjectName(QStringLiteral("mainContent"));
     auto *contentLayout = new QVBoxLayout(m_content);
     contentLayout->setContentsMargins(16, 8, 16, 16);
     contentLayout->setSpacing(12);

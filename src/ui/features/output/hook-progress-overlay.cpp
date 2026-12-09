@@ -19,8 +19,6 @@ namespace tk = utils::tokens;
 
 namespace {
 
-constexpr int kCollapseDelayMs = 3000;
-
 QString formatElapsed(qint64 ms)
 {
     if (ms < 0) return QString();
@@ -44,9 +42,13 @@ QLabel *plainLabel(const QString &text, const QString &color, QWidget *parent)
 
 } // namespace
 
-HookProgressOverlay::HookProgressOverlay(QWidget *host)
+HookProgressOverlay::HookProgressOverlay(QWidget *host, HookProgressStore *store)
     : QWidget(host)
+    , m_store(store ? store : new HookProgressStore(this))
 {
+    connect(m_store, &HookProgressStore::changed, this, [this](const QString &mainId) {
+        if (mainId == m_current) refresh();
+    });
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
@@ -63,8 +65,8 @@ HookProgressOverlay::HookProgressOverlay(QWidget *host)
     m_collapsedButton->setCursor(Qt::PointingHandCursor);
     m_collapsedButton->setFixedSize(tk::controlHeight() + tk::space(1), tk::controlHeight() + tk::space(1));
     connect(m_collapsedButton, &QToolButton::clicked, this, [this]() {
-        m_runs[m_current].expanded = true;
-        refresh();
+        m_store->runs[m_current].expanded = true;
+        emit m_store->changed(m_current);
     });
     layout->addWidget(m_collapsedButton, 0, Qt::AlignRight);
 
@@ -100,14 +102,14 @@ bool HookProgressOverlay::isActive(const Run &run)
 
 void HookProgressOverlay::reset(const QString &mainId)
 {
-    m_runs.remove(mainId);
-    if (mainId == m_current) refresh();
+    m_store->runs.remove(mainId);
+    emit m_store->changed(mainId);
 }
 
 void HookProgressOverlay::setHookState(const QString &mainId, const QString &hookId, const QString &name,
                                        engine::PipelineStage stage, engine::HookState state, bool needsInput, bool expand)
 {
-    Run &run = m_runs[mainId];
+    Run &run = m_store->runs[mainId];
     Entry *entry = nullptr;
     for (Entry &e : run.entries) {
         if (e.hookId == hookId && e.stage == stage) entry = &e;
@@ -131,49 +133,36 @@ void HookProgressOverlay::setHookState(const QString &mainId, const QString &hoo
         entry->prompting = false;
         if (entry->startedAt.isValid()) entry->elapsedMs = entry->startedAt.msecsTo(QDateTime::currentDateTime());
     }
-    const bool settled = state != engine::HookState::Running && state != engine::HookState::Pending;
-    if (settled && !isActive(run)) scheduleCollapse(mainId);
-    if (mainId == m_current) refresh();
+    emit m_store->changed(mainId);
 }
 
 void HookProgressOverlay::finishRun(const QString &mainId)
 {
-    auto it = m_runs.find(mainId);
-    if (it == m_runs.end()) return;
+    auto it = m_store->runs.find(mainId);
+    if (it == m_store->runs.end()) return;
     for (Entry &e : it->entries) {
         const bool unreached = e.state == engine::HookState::Pending && e.stage != engine::PipelineStage::Cleanup;
         if (unreached || e.state == engine::HookState::Running) e.state = engine::HookState::Skipped;
     }
-    scheduleCollapse(mainId);
-    if (mainId == m_current) refresh();
-}
-
-void HookProgressOverlay::scheduleCollapse(const QString &mainId)
-{
-    QTimer::singleShot(kCollapseDelayMs, this, [this, mainId]() {
-        auto it = m_runs.find(mainId);
-        if (it == m_runs.end() || isActive(*it)) return;
-        it->expanded = false;
-        if (mainId == m_current) refresh();
-    });
+    emit m_store->changed(mainId);
 }
 
 void HookProgressOverlay::noteOutput(const QString &hookId, const QString &text)
 {
     if (text.isEmpty()) return;
-    bool changed = false;
-    for (auto it = m_runs.begin(); it != m_runs.end(); ++it) {
+    QStringList changed;
+    for (auto it = m_store->runs.begin(); it != m_store->runs.end(); ++it) {
         for (Entry &e : it->entries) {
             if (e.hookId != hookId || e.state != engine::HookState::Running) continue;
             const bool prompting = looksLikePrompt(text);
             if (prompting != e.prompting) {
                 e.prompting = prompting;
                 if (prompting) it->expanded = true;
-                changed = true;
+                changed << it.key();
             }
         }
     }
-    if (changed) refresh();
+    for (const QString &mainId : std::as_const(changed)) emit m_store->changed(mainId);
 }
 
 void HookProgressOverlay::showCommand(const QString &commandId)
@@ -185,8 +174,8 @@ void HookProgressOverlay::showCommand(const QString &commandId)
 
 void HookProgressOverlay::refresh()
 {
-    const auto it = m_runs.constFind(m_current);
-    if (it == m_runs.constEnd() || it->entries.isEmpty()) {
+    const auto it = m_store->runs.constFind(m_current);
+    if (it == m_store->runs.constEnd() || it->entries.isEmpty()) {
         m_tick->stop();
         hide();
         return;
@@ -219,10 +208,13 @@ void HookProgressOverlay::rebuild()
     }
     setStyleSheet(QStringLiteral(
         "QFrame#hookBox { background-color: %1; border: 1px solid %2; border-radius: %3px; }"
-        "QToolButton#hookCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px; }")
-        .arg(tk::surface2(), tk::borderColor()).arg(tk::radiusLg()).arg(tk::radiusMd()));
+        "QToolButton#hookCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px;"
+        " padding: 0px; min-width: %5px; max-width: %5px; min-height: %5px; max-height: %5px; }")
+        .arg(tk::surface2(), tk::borderColor()).arg(tk::radiusLg())
+        .arg(tk::radiusMdForHeight(tk::controlHeight() + tk::space(1)))
+        .arg(tk::controlHeight() + tk::space(1) - 2));
 
-    const Run run = m_runs.value(m_current);
+    const Run run = m_store->runs.value(m_current);
     QString worst = tk::successFg();
     for (const Entry &e : run.entries) {
         if (e.state == engine::HookState::Failed) worst = tk::errorFg();
@@ -237,8 +229,8 @@ void HookProgressOverlay::rebuild()
     auto *collapse = makeIconButton(header, QStringLiteral("minimize-2"),
                                     utils::tr(QStringLiteral("hook_overlay.collapse")), QColor(tk::mutedFg()));
     connect(collapse, &QToolButton::clicked, this, [this]() {
-        m_runs[m_current].expanded = false;
-        QTimer::singleShot(0, this, &HookProgressOverlay::refresh);
+        m_store->runs[m_current].expanded = false;
+        QTimer::singleShot(0, this, [this]() { emit m_store->changed(m_current); });
     });
     headerLayout->addWidget(collapse);
     m_rows->addWidget(header);
@@ -299,11 +291,21 @@ void HookProgressOverlay::rebuild()
             connect(skip, &QToolButton::clicked, this, [this, id = e.hookId]() { emit skipRequested(id); });
             line->addWidget(skip);
         }
+        // Cleanup roda destacado: não há saída dele, então o botão leva ao comando.
+        const bool cleanup = e.stage == engine::PipelineStage::Cleanup;
         auto *open = makeIconButton(row, QStringLiteral("external-link"),
-                                    utils::tr(QStringLiteral("hook_overlay.open")), QColor(tk::mutedFg()));
-        // Cleanup roda destacado: não há saída dele para abrir.
-        open->setEnabled(e.stage != engine::PipelineStage::Cleanup && e.state != engine::HookState::Pending);
-        connect(open, &QToolButton::clicked, this, [this, id = e.hookId]() { emit openRequested(id); });
+                                    utils::tr(cleanup ? QStringLiteral("hook_overlay.show_command")
+                                                      : QStringLiteral("hook_overlay.open")),
+                                    QColor(tk::mutedFg()));
+        open->setObjectName(QStringLiteral("hookOpenButton"));
+        open->setEnabled(cleanup || e.state != engine::HookState::Pending);
+        connect(open, &QToolButton::clicked, this, [this, cleanup, id = e.hookId]() {
+            if (cleanup) {
+                emit commandRequested(id);
+            } else {
+                emit openRequested(id);
+            }
+        });
         line->addWidget(open);
         column->addLayout(line);
         column->addLayout(details);
@@ -319,7 +321,7 @@ void HookProgressOverlay::rebuild()
 
 void HookProgressOverlay::updateTimes()
 {
-    const Run run = m_runs.value(m_current);
+    const Run run = m_store->runs.value(m_current);
     for (int i = 0; i < run.entries.size() && i < m_timeLabels.size(); ++i) {
         const Entry &e = run.entries.at(i);
         if (e.state == engine::HookState::Running) {

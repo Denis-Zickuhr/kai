@@ -505,10 +505,6 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
         // Cleanup roda destacado (fora de runSingleCommand): checa a condição aqui.
         const ConditionEvalResult hookConditionResult = evaluateConditions(hook);
         if (!hookConditionResult.passed) {
-            emit logMessage(command.id,
-                utils::tr(QStringLiteral("execution_pipeline.condition_skipped"))
-                    .arg(hook.name.isEmpty() ? hookId : hook.name, hookConditionResult.decidingConditionLabel) + QStringLiteral("\n"),
-                false);
             reportHook(command, hookId, PipelineStage::Cleanup, HookState::Skipped);
             continue;
         }
@@ -520,9 +516,6 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
         const QString script = applyTerminalProfile(
             hook, commandLineFor(hook, *m_envManager),
             interpolatedHookWorkingDir, QString());
-
-        emit logMessage(command.id,
-            utils::tr(QStringLiteral("execution_pipeline.cleanup.running")).arg(hook.name.isEmpty() ? hookId : hook.name) + QStringLiteral("\n"), false);
 
         bool started = false;
 #if defined(Q_OS_WIN)

@@ -1547,7 +1547,6 @@
   "execution_pipeline.aborted": "Pipeline abortado: %1",
   "execution_pipeline.auto_reply": "[auto-resposta: \"%1\"]",
   "execution_pipeline.process_ended": "Processo terminou com código %1",
-  "execution_pipeline.cleanup.running": "[cleanup] %1",
   "execution_pipeline.cleanup.start_failed": "[cleanup] falha ao iniciar '%1'",
   "execution_pipeline.condition_skipped": "'%1' pulado: condição de execução \"%2\" não satisfeita.",
   "execution_pipeline.condition_failed": "'%1' pulado (condição de execução \"%2\" não satisfeita) e configurado para falhar o pipeline.",
@@ -3104,6 +3103,7 @@
   "hook_overlay.title": "Hooks",
   "hook_overlay.expand": "Mostrar hooks",
   "hook_overlay.collapse": "Recolher",
+  "hook_overlay.show_command": "Ver comando",
   "hook_overlay.open": "Abrir saída",
   "hook_overlay.needs_input": "⚠ Aguardando entrada",
   "menu.file.store": "Loja"

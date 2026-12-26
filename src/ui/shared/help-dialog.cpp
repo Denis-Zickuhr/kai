@@ -9,7 +9,6 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QDialogButtonBox>
-#include <QSplitter>
 #include <QColor>
 #include <QFont>
 #include <QListWidgetItem>
@@ -37,23 +36,37 @@ void HelpDialog::setupUi()
 {
     auto *outer = new QVBoxLayout(this);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    // Respiro em relação à moldura arredondada do diálogo.
+    const int gap = utils::tokens::space(3);
+    outer->setContentsMargins(gap, gap, gap, gap);
+    outer->setSpacing(gap);
 
-    auto *left = new QWidget(splitter);
+    // Sem QSplitter: a alça dele desenhava uma linha reta entre os dois quadros arredondados.
+    auto *body = new QHBoxLayout();
+    body->setSpacing(gap);
+
+    auto *left = new QWidget(this);
+    left->setFixedWidth(260);
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
     m_search = new QLineEdit(left);
     m_search->setPlaceholderText(utils::tr(QStringLiteral("help.search.placeholder")));
     m_search->setClearButtonEnabled(true);
+    // Alinhado à lista e ao texto: alguns temas dão margem ao campo de busca.
+    m_search->setStyleSheet(QStringLiteral("QLineEdit { margin: 0px; }"));
     connect(m_search, &QLineEdit::textChanged, this, &HelpDialog::handleSearchChanged);
     leftLayout->addWidget(m_search);
 
     m_list = new QListWidget(left);
-    m_list->setMinimumWidth(240);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setProperty("kaiRole", QStringLiteral("insetList")); // mesma moldura arredondada do texto ao lado
+    m_list->setStyleSheet(QStringLiteral("QListWidget { border: 1px solid %1; border-radius: %2px; }")
+                              .arg(utils::tokens::borderColor())
+                              .arg(utils::tokens::radiusMd()));
     connect(m_list, &QListWidget::currentRowChanged, this, &HelpDialog::handleTopicSelected);
     leftLayout->addWidget(m_list, 1);
 
-    m_browser = new QTextBrowser(splitter);
+    m_browser = new QTextBrowser(this);
     m_browser->setOpenExternalLinks(true);
     m_browser->setOpenLinks(false);
     connect(m_browser, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
@@ -68,12 +81,13 @@ void HelpDialog::setupUi()
         }
     });
 
-    splitter->addWidget(left);
-    splitter->addWidget(m_browser);
-    splitter->setStretchFactor(0, 0);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({260, 640});
-    outer->addWidget(splitter, 1);
+    body->addWidget(left);
+    // A mesma moldura da lista ao lado.
+    m_browser->setStyleSheet(QStringLiteral("QTextBrowser { border: 1px solid %1; border-radius: %2px; }")
+                                 .arg(utils::tokens::borderColor())
+                                 .arg(utils::tokens::radiusMd()));
+    body->addWidget(m_browser, 1);
+    outer->addLayout(body, 1);
 
     auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, this);
     stripDialogButtonIcons(buttonBox);

@@ -2,6 +2,8 @@
 #include "core/folder-nesting.h"
 #include "ui/shared/json-editor-dialog.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
+#include "ui/shared/section-nav.h"
 #include "ui/shared/working-dir-field.h"
 #include "ui/shared/file-dialogs.h"
 #include "ui/shared/table-utils.h"
@@ -20,6 +22,7 @@
 
 #include <QSpinBox>
 #include <QCheckBox>
+#include <QJsonDocument>
 #include <QGridLayout>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -93,20 +96,9 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     outerLayout->setContentsMargins(0, 0, 0, 0);
     outerLayout->setSpacing(0);
 
-    // Cabeçalho como o de CommandEditorDialog: título à esquerda e botão de modo avançado estilo link à direita, com divisória sutil.
-    auto *modeBar = new QWidget(this);
-    auto *modeBarLayout = new QHBoxLayout(modeBar);
-    modeBarLayout->setContentsMargins(16, 12, 16, 12);
+    auto *nav = new SectionNav(this);
 
-    auto *headerTitle = new QLabel(windowTitle(), modeBar);
-    QFont headerTitleFont = headerTitle->font();
-    headerTitleFont.setPointSize(headerTitleFont.pointSize() + 2);
-    headerTitleFont.setWeight(QFont::Bold);
-    headerTitle->setFont(headerTitleFont);
-    modeBarLayout->addWidget(headerTitle, 0, Qt::AlignVCenter);
-    modeBarLayout->addStretch();
-
-    auto *switchModeButton = new QToolButton(modeBar);
+    auto *switchModeButton = new QToolButton(nav);
     switchModeButton->setText(utils::tr(QStringLiteral("command.switch_to_advanced")));
     switchModeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     switchModeButton->setIcon(LucideIcons::icon(QStringLiteral("code-xml"), QColor(utils::tokens::accent()), 16));
@@ -118,21 +110,9 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
         .arg(utils::tokens::accent()));
     connect(switchModeButton, &QToolButton::clicked, this, &FolderEditorDialog::handleAdvancedMode);
     installEditModeToggleShortcut(this, switchModeButton);
-    modeBarLayout->addWidget(switchModeButton);
-    outerLayout->addWidget(modeBar);
+    nav->addHeaderWidget(switchModeButton);
 
-    auto *headerDivider = new QFrame(this);
-    headerDivider->setFrameShape(QFrame::HLine);
-    headerDivider->setStyleSheet(QStringLiteral("background-color: %1; max-height: 1px; border: none;")
-        .arg(utils::tokens::borderColor()));
-    outerLayout->addWidget(headerDivider);
-
-    // Sidebar de abas (helper de dialog-utils.h, como o SettingsDialog): "Geral" e "Variáveis", cada uma com o próprio
-    // QScrollArea.
-    auto *body = new QWidget(this);
-    SidebarTabsHost tabsHost = buildSidebarTabsHost(body);
-    auto *generalLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("command.tab.general")), QStringLiteral("settings"));
+    auto *generalLayout = nav->addSection(utils::tr(QStringLiteral("command.tab.general")), utils::tr(QStringLiteral("editor.group.basic")));
 
     auto *identityCard = makeSurfaceCard(this);
     auto *identityGrid = new QGridLayout(identityCard);
@@ -210,14 +190,11 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     populateProfileCombo(existingFolder);
 
     // Variáveis de Ambiente (env_vars): aba própria, card sozinho e sempre expandido; o KeyValueEditorWidget não muda.
-    auto *envLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("folder.tab.env")), QStringLiteral("variable"));
-    const int envNavRow = tabsHost.nav->count() - 1;
-    auto bindEnvNavItemCount = [nav = tabsHost.nav, envNavRow](int count) {
-        if (QListWidgetItem *item = nav->item(envNavRow)) {
-            const QString baseTitle = utils::tr(QStringLiteral("folder.tab.env"));
-            item->setText(count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
-        }
+    auto *envLayout = nav->addSection(utils::tr(QStringLiteral("folder.tab.env")), utils::tr(QStringLiteral("editor.group.basic")));
+    const int envNavRow = nav->count() - 1;
+    auto bindEnvNavItemCount = [nav, envNavRow](int count) {
+        const QString baseTitle = utils::tr(QStringLiteral("folder.tab.env"));
+        nav->setText(envNavRow, count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
     };
     m_envVarsCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("folder.group.env")), this);
     m_envVarsCard->setEmptyStateText(utils::tr(QStringLiteral("folder.group.env.empty_state")));
@@ -241,21 +218,18 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     m_envVarsCard->setCount(m_envVarsEditor->values().size());
     bindEnvNavItemCount(m_envVarsEditor->values().size());
     m_envVarsCard->setExpanded(true, false);
-    m_envVarsCard->setCollapsible(false);
+    m_envVarsCard->setExpanded(true, false);
     // SEM addStretch() aqui (ao contrário da aba Geral): o card sozinho deve preencher o espaço sobrando.
     envLayout->addWidget(m_envVarsCard);
 
     // Aba "HTTP": headers, autenticação e opções que todo comando HTTP desta pasta (e subpastas) herda. Ver core/http-resolve.h.
-    auto *httpLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("folder.tab.http")), QStringLiteral("globe"));
-    const int httpNavRow = tabsHost.nav->count() - 1;
+    auto *httpLayout = nav->addSection(utils::tr(QStringLiteral("folder.tab.http")), utils::tr(QStringLiteral("editor.group.request")));
+    const int httpNavRow = nav->count() - 1;
     m_httpDefaultsEditor = new HttpDefaultsEditorWidget(this);
-    auto bindHttpNavItemCount = [this, nav = tabsHost.nav, httpNavRow]() {
-        if (QListWidgetItem *item = nav->item(httpNavRow)) {
-            const QString baseTitle = utils::tr(QStringLiteral("folder.tab.http"));
-            const int count = m_httpDefaultsEditor->definedCount();
-            item->setText(count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
-        }
+    auto bindHttpNavItemCount = [this, nav, httpNavRow]() {
+        const QString baseTitle = utils::tr(QStringLiteral("folder.tab.http"));
+        const int count = m_httpDefaultsEditor->definedCount();
+        nav->setText(httpNavRow, count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
     };
     if (existingFolder) {
         m_httpDefaultsEditor->setDefaults(existingFolder->httpDefaults);
@@ -266,9 +240,8 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
 
     // Aba "Hooks": comandos que rodam antes/depois/ao terminar de TODO comando desta pasta e das subpastas (ver
     // core/hook-resolve.h). Quem não quiser precisa dizer: a pasta filha (interruptor abaixo) ou o comando (aba Hooks dele).
-    auto *hooksLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("command.tab.hooks")), QStringLiteral("hook"));
-    const int hooksNavRow = tabsHost.nav->count() - 1;
+    auto *hooksLayout = nav->addSection(utils::tr(QStringLiteral("command.tab.hooks")), utils::tr(QStringLiteral("editor.group.automation")));
+    const int hooksNavRow = nav->count() - 1;
     auto *hooksCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.hooks")), this);
     hooksCard->setAlwaysShowBody(true);
     auto *hooksBody = new QWidget(hooksCard);
@@ -312,33 +285,28 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     hooksCard->setActionButtonText(utils::tr(QStringLiteral("hooks_editor.add")));
     connect(hooksCard, &CollapsibleSectionCard::actionTriggered, m_hooksEditor, &HooksEditorWidget::handleAddRowClicked);
     hooksCard->setCount(m_hooksEditor->totalCount());
-    auto bindHooksNavItemCount = [this, hooksCard, nav = tabsHost.nav, hooksNavRow]() {
+    auto bindHooksNavItemCount = [this, hooksCard, nav, hooksNavRow]() {
         const int count = m_hooksEditor->totalCount();
         hooksCard->setCount(count);
-        if (QListWidgetItem *item = nav->item(hooksNavRow)) {
-            const QString baseTitle = utils::tr(QStringLiteral("command.tab.hooks"));
-            item->setText(count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
-        }
+        const QString baseTitle = utils::tr(QStringLiteral("command.tab.hooks"));
+        nav->setText(hooksNavRow, count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
     };
     bindHooksNavItemCount();
     connect(m_hooksEditor, &HooksEditorWidget::changed, this, bindHooksNavItemCount);
     connect(m_inheritHooksField, &QCheckBox::toggled, this, [this]() { refreshInheritedHooks(); });
     connect(m_parentField, &FolderPickerWidget::selectionChanged, this, [this]() { refreshInheritedHooks(); });
     hooksCard->setExpanded(true, false);
-    hooksCard->setCollapsible(false);
+    hooksCard->setExpanded(true, false);
     hooksLayout->addWidget(hooksCard);
     refreshInheritedHooks();
 
     // Aba "Ações": comandos existentes que viram ícones na linha da pasta e rodam com ela como contexto (o diretório de
     // trabalho da ação é o da pasta). Ver core/folder-actions.h. Mesmo padrão da aba de Parâmetros do comando.
-    auto *actionsLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("editor.tab.actions")), QStringLiteral("zap"));
-    const int actionsNavRow = tabsHost.nav->count() - 1;
-    auto bindActionsNavItemCount = [nav = tabsHost.nav, actionsNavRow](int count) {
-        if (QListWidgetItem *item = nav->item(actionsNavRow)) {
-            const QString baseTitle = utils::tr(QStringLiteral("editor.tab.actions"));
-            item->setText(count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
-        }
+    auto *actionsLayout = nav->addSection(utils::tr(QStringLiteral("editor.tab.actions")), utils::tr(QStringLiteral("editor.group.automation")));
+    const int actionsNavRow = nav->count() - 1;
+    auto bindActionsNavItemCount = [nav, actionsNavRow](int count) {
+        const QString baseTitle = utils::tr(QStringLiteral("editor.tab.actions"));
+        nav->setText(actionsNavRow, count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
     };
     auto *actionsCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("folder.group.actions")), this);
     actionsCard->setEmptyStateText(utils::tr(QStringLiteral("folder.actions.hint")));
@@ -360,7 +328,7 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     actionsCard->setCount(m_actionsEditor->count());
     bindActionsNavItemCount(m_actionsEditor->count());
     actionsCard->setExpanded(true, false);
-    actionsCard->setCollapsible(false);
+    actionsCard->setExpanded(true, false);
     actionsLayout->addWidget(actionsCard);
 
     // Aba "Interface CLI" (pedido do usuário: as opções de CLI ganham aba
@@ -368,8 +336,7 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     // endereçar esta pasta pela linha de comando (ex: "zephyr" em `kai
     // zephyr env prod`) — vazio = pasta transparente no namespace de CLI.
     // Descrição: texto ao lado do segmento quando o CLI lista esta pasta.
-    auto *cliLayout = addSidebarTabPage(tabsHost,
-        utils::tr(QStringLiteral("editor.tab.cli")), QStringLiteral("square-terminal"));
+    auto *cliLayout = nav->addSection(utils::tr(QStringLiteral("editor.tab.cli")), utils::tr(QStringLiteral("editor.group.integration")));
     auto *cliCard = makeSurfaceCard(this);
     auto *cliCardLayout = new QVBoxLayout(cliCard);
     cliCardLayout->setContentsMargins(utils::tokens::space(3), utils::tokens::space(3),
@@ -400,52 +367,50 @@ void FolderEditorDialog::setupUi(const QVector<core::Folder> &allFolders, const 
     cliLayout->addWidget(cliCard);
     cliLayout->addStretch();
 
-    outerLayout->addWidget(body, 1);
+    outerLayout->addWidget(nav, 1);
 
-    tabsHost.nav->setCurrentRow(0);
+    nav->setCurrentRow(0);
 
-    auto *footerDivider = new QFrame(this);
-    footerDivider->setFrameShape(QFrame::HLine);
-    footerDivider->setStyleSheet(QStringLiteral("background-color: %1; max-height: 1px; border: none;")
-        .arg(utils::tokens::borderColor()));
-    outerLayout->addWidget(footerDivider);
-
-    auto *buttonContainer = new QWidget(this);
-    auto *buttonLayout = new QHBoxLayout(buttonContainer);
-    buttonLayout->setContentsMargins(16, 12, 16, 12);
-
+    m_footer = new EditorFooter(this, QStringLiteral("organizing"));
     // "Excluir Pasta": só ao EDITAR uma pasta existente; sinaliza a exclusão ao MainWindow (remoção recursiva em handleDeleteRequested).
     if (existingFolder) {
-        auto *deleteButton = new QPushButton(utils::tr(QStringLiteral("folder.delete")), buttonContainer);
+        auto *deleteButton = new QPushButton(utils::tr(QStringLiteral("folder.delete")), m_footer);
         deleteButton->setObjectName(QStringLiteral("dangerButton"));
+        deleteButton->setAutoDefault(false);
         connect(deleteButton, &QPushButton::clicked, this, [this]() {
             // Sem confirmação aqui: o MainWindow abre o FolderDeleteDialog
             // (flags de exclusão por tipo), que é a confirmação de verdade.
             m_deleteRequested = true;
             reject(); // fecha sem salvar edição; MainWindow trata a exclusão
         });
-        buttonLayout->addWidget(deleteButton);
+        m_footer->addSideButton(deleteButton);
     }
+    connect(m_footer->buttons(), &QDialogButtonBox::accepted, this, &FolderEditorDialog::handleAcceptRequested);
+    connect(m_footer->buttons(), &QDialogButtonBox::rejected, this, &QDialog::reject);
+    outerLayout->addWidget(m_footer);
+}
 
-    buttonLayout->addStretch();
-
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, buttonContainer);
-    stripDialogButtonIcons(buttonBox);
-    buttonBox->button(QDialogButtonBox::Ok)->setText(utils::tr(QStringLiteral("dialog.save")));
-    buttonBox->button(QDialogButtonBox::Cancel)->setText(utils::tr(QStringLiteral("dialog.cancel")));
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &FolderEditorDialog::handleAcceptRequested);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    buttonLayout->addWidget(buttonBox);
-    outerLayout->addWidget(buttonContainer);
+void FolderEditorDialog::setApplyHandler(std::function<bool(const core::Folder &)> handler)
+{
+    m_footer->setApply(
+        [this]() { return QJsonDocument(buildFolder().toJson()).toJson(QJsonDocument::Compact); },
+        [this, handler]() { return validate() && handler(buildFolder()); });
 }
 
 void FolderEditorDialog::handleAcceptRequested()
+{
+    if (validate()) {
+        accept();
+    }
+}
+
+bool FolderEditorDialog::validate()
 {
     if (m_nameField->text().trimmed().isEmpty()) {
         QMessageBox::warning(this, utils::tr(QStringLiteral("folder.error.name_required.title")),
             utils::tr(QStringLiteral("folder.error.name_required.body")));
         m_nameField->setFocus();
-        return;
+        return false;
     }
     m_nestedRequested = false;
     if (m_existingId.isEmpty() && core::folderNameIsNested(m_nameField->text())) {
@@ -460,10 +425,10 @@ void FolderEditorDialog::handleAcceptRequested()
         if (box.clickedButton() == nest) {
             m_nestedRequested = true;
         } else if (box.clickedButton() != literal) {
-            return;
+            return false;
         }
     }
-    accept();
+    return true;
 }
 
 void FolderEditorDialog::populateParentCombo(const QVector<core::Folder> &allFolders, const QString &excludeId)

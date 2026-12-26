@@ -4,6 +4,9 @@
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSpinBox>
+#include <QStyle>
+#include <QStyleOptionSpinBox>
 #include <QtTest>
 
 #include "ui/app-stylesheet.h"
@@ -18,12 +21,47 @@ class TestStyleGuard : public QObject {
     Q_OBJECT
 
 private slots:
+    // Seletor numérico: "−" e "+" lado a lado, dentro do campo, sem cobrir o texto, nos três estilos de canto.
+    void theNumberStepperSitsSideBySideInsideTheField()
+    {
+        namespace tk = kai::utils::tokens;
+        const tk::Effects before = tk::effects();
+        for (int corner = 0; corner <= 2; ++corner) {
+            tk::Effects effects = before;
+            effects.cornerStyle = corner;
+            tk::setEffects(effects);
+
+            QSpinBox spin;
+            spin.setStyleSheet(kai::ui::buildModernStylesheet());
+            spin.setRange(0, 999999);
+            spin.resize(260, spin.sizeHint().height());
+            spin.ensurePolished();
+
+            QStyleOptionSpinBox option;
+            option.initFrom(&spin);
+            option.buttonSymbols = spin.buttonSymbols();
+            const auto rect = [&](QStyle::SubControl control) {
+                return spin.style()->subControlRect(QStyle::CC_SpinBox, &option, control, &spin);
+            };
+            const QRect minus = rect(QStyle::SC_SpinBoxDown);
+            const QRect plus = rect(QStyle::SC_SpinBoxUp);
+            const QRect text = rect(QStyle::SC_SpinBoxEditField);
+
+            QCOMPARE(minus.center().y(), plus.center().y());
+            QVERIFY(minus.right() < plus.left());
+            QVERIFY(text.right() < minus.left());
+            QVERIFY(plus.right() < spin.width() - 1);
+            QVERIFY(spin.rect().contains(minus) && spin.rect().contains(plus));
+        }
+        tk::setEffects(before);
+    }
+
     void noFixedCornerRadiusOutsideTheGeometricExceptions()
     {
         // arquivo -> valores permitidos (px).
         const QHash<QString, QSet<int>> allowed = {
             {QStringLiteral("src/ui/features/ai/ai-chat-window.cpp"), {17, 18}},           // botões redondos (34/36 px)
-            {QStringLiteral("src/ui/features/settings/tabs/layout-tab.cpp"), {2, 7}},      // trilho e cabeça do slider
+            {QStringLiteral("src/ui/features/settings/form-pages.cpp"), {2, 7}},      // trilho e cabeça do slider
             {QStringLiteral("src/ui/shared/action-group-container.cpp"), {2}},             // cabeça da barra de rolagem fina
             {QStringLiteral("src/ui/app-stylesheet.cpp"), {10}},                           // indicador do interruptor (20 px)
             {QStringLiteral("src/ui/shared/help-content.cpp"), {4, 6}},                    // HTML do leitor de ajuda
@@ -76,5 +114,5 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(TestStyleGuard)
+QTEST_MAIN(TestStyleGuard)
 #include "test_style_guard.moc"

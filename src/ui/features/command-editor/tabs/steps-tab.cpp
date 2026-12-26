@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/features/command-editor/pipeline-steps-editor-widget.h"
 #include "ui/shared/collapsible-section-card.h"
 #include "utils/translation-manager.h"
@@ -11,7 +13,7 @@ namespace kai::ui {
 
 void CommandEditorDialog::buildStepsTab()
 {
-    auto *layout = addNavPage(utils::tr(QStringLiteral("command.tab.steps")), QStringLiteral("list-checks"));
+    auto *layout = addNavPage(utils::tr(QStringLiteral("command.tab.steps")), utils::tr(QStringLiteral("editor.group.execution")));
     m_navRowSteps = m_sideNav->count() - 1;
     auto *card = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.steps")), this);
     card->setEmptyStateText(utils::tr(QStringLiteral("pipeline.steps.empty_state")));
@@ -26,7 +28,7 @@ void CommandEditorDialog::buildStepsTab()
     });
     card->setCount(0);
     card->setExpanded(true, false);
-    card->setCollapsible(false);
+    card->setExpanded(true, false);
     layout->addWidget(card);
 }
 

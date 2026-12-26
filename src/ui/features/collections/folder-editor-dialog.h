@@ -3,6 +3,8 @@
 #include <QDialog>
 #include <QVector>
 
+#include <functional>
+
 #include "core/models.h"
 #include "core/config-manager.h"
 
@@ -22,6 +24,7 @@ class ActionsEditorWidget;
 class HooksEditorWidget;
 class CollapsibleSectionCard;
 class FolderPickerWidget;
+class EditorFooter;
 
 // Criação/edição de Folder: hierarquia via parent_id, env_vars, cabeçalho com modo avançado e card de Identificação,
 // no padrão de CommandEditorDialog.
@@ -40,6 +43,9 @@ public:
 
     core::Folder buildFolder() const;
 
+    // Ao editar uma pasta que já existe: liga o "Aplicar". O retorno falso mantém a mudança pendente.
+    void setApplyHandler(std::function<bool(const core::Folder &)> handler);
+
     // true se o usuário clicou em "Excluir Pasta" e confirmou; o MainWindow remove a pasta (handleDeleteRequested).
     bool deleteWasRequested() const { return m_deleteRequested; }
 
@@ -51,6 +57,11 @@ public:
 private slots:
     void handleAcceptRequested();
     void handleAdvancedMode();
+
+private:
+    // Falso já avisou o que falta.
+    bool validate();
+    EditorFooter *m_footer = nullptr;
 
 private:
     void setupUi(const QVector<core::Folder> &allFolders, const core::Folder *existingFolder,

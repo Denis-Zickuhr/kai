@@ -119,13 +119,9 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
         });
     };
 
-    // Menu ancorado na aba atual: sem um parent na hierarquia da janela o QMenu
-    // não herda o stylesheet global e aparece com o estilo nativo.
-    QWidget *anchor = m_tabWidget->currentWidget();
-    if (!anchor) {
-        anchor = this;
-    }
-    QMenu menu(anchor);
+    // Filho deste widget (herda o stylesheet global), nunca da árvore da aba: as árvores são recriadas a cada
+    // reconstrução, e destruir uma delas com o menu (objeto de pilha) pendurado derrubava o app.
+    QMenu menu(this);
 
     if (item) {
         const bool isCommand = item->data(0, kIsCommandRole).toBool();

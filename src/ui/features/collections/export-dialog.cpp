@@ -108,30 +108,29 @@ void ExportDialog::setupUi()
     QWidget *groupBody = group;
     globalLayout->addWidget(group);
 
-    // kaiRole="switch" (pill, igual à tela de Configurações).
-    auto makeSwitchCheck = [](const QString &text, QWidget *parent) {
+    // Itens a levar no pacote são SELEÇÃO: caixas de marcar, não interruptores.
+    auto makeSelectionCheck = [](const QString &text, QWidget *parent) {
         auto *box = new QCheckBox(text, parent);
-        box->setProperty("kaiRole", QStringLiteral("switch"));
         return box;
     };
 
-    m_settingsField = makeSwitchCheck(utils::tr(QStringLiteral("export.select.settings")), groupBody);
+    m_settingsField = makeSelectionCheck(utils::tr(QStringLiteral("export.select.settings")), groupBody);
     m_settingsField->setChecked(true);
     groupLayout->addWidget(m_settingsField);
 
-    m_commandsField = makeSwitchCheck(utils::tr(QStringLiteral("export.select.commands")), groupBody);
+    m_commandsField = makeSelectionCheck(utils::tr(QStringLiteral("export.select.commands")), groupBody);
     m_commandsField->setChecked(true);
     groupLayout->addWidget(m_commandsField);
 
-    m_environmentsField = makeSwitchCheck(utils::tr(QStringLiteral("export.select.environments")), groupBody);
+    m_environmentsField = makeSelectionCheck(utils::tr(QStringLiteral("export.select.environments")), groupBody);
     m_environmentsField->setChecked(true);
     groupLayout->addWidget(m_environmentsField);
 
-    m_collectionsField = makeSwitchCheck(utils::tr(QStringLiteral("export.select.collections")), groupBody);
+    m_collectionsField = makeSelectionCheck(utils::tr(QStringLiteral("export.select.collections")), groupBody);
     m_collectionsField->setChecked(true);
     groupLayout->addWidget(m_collectionsField);
 
-    m_collectionEntriesField = makeSwitchCheck(
+    m_collectionEntriesField = makeSelectionCheck(
         utils::tr(QStringLiteral("export.select.collection_entries")), groupBody);
     // DESMARCADO por padrão (opt-in): uma entry de coleção pode guardar dado real (token, credencial colada); o caso comum
     // é compartilhar/versionar a ESTRUTURA (schema). Quem quer os dados junto (backup pessoal) marca.
@@ -140,14 +139,14 @@ void ExportDialog::setupUi()
         utils::tr(QStringLiteral("export.select.collection_entries.tip")));
     groupLayout->addWidget(m_collectionEntriesField);
 
-    m_globalTerminalProfilesField = makeSwitchCheck(
+    m_globalTerminalProfilesField = makeSelectionCheck(
         utils::tr(QStringLiteral("export.select.terminal_profiles")), groupBody);
     m_globalTerminalProfilesField->setChecked(true);
     m_globalTerminalProfilesField->setToolTip(
         utils::tr(QStringLiteral("export.select.terminal_profiles.tip")));
     groupLayout->addWidget(m_globalTerminalProfilesField);
 
-    m_globalActionsField = makeSwitchCheck(utils::tr(QStringLiteral("export.select.global_actions")), groupBody);
+    m_globalActionsField = makeSelectionCheck(utils::tr(QStringLiteral("export.select.global_actions")), groupBody);
     m_globalActionsField->setChecked(true);
     m_globalActionsField->setObjectName(QStringLiteral("exportGlobalActions"));
     m_globalActionsField->setToolTip(utils::tr(QStringLiteral("export.select.global_actions.tip")));
@@ -212,7 +211,7 @@ void ExportDialog::setupUi()
     m_scopedCollectionsList = new QListWidget(m_scopedCollectionsGroup);
     m_scopedCollectionsList->setSelectionMode(QAbstractItemView::NoSelection);
     scopedCollectionsLayout->addWidget(m_scopedCollectionsList, 1);
-    m_scopedCollectionEntriesField = makeSwitchCheck(
+    m_scopedCollectionEntriesField = makeSelectionCheck(
         utils::tr(QStringLiteral("export.select.collection_entries")), m_scopedCollectionsGroup);
     m_scopedCollectionEntriesField->setChecked(false);
     m_scopedCollectionEntriesField->setToolTip(utils::tr(QStringLiteral("export.select.collection_entries.tip")));
@@ -220,14 +219,14 @@ void ExportDialog::setupUi()
     scopedLayout->addWidget(m_scopedCollectionsGroup, 1);
 
     // Alvos de terminal: leva TODOS os configurados, como o export global, não só os que a pasta/comando referencia.
-    m_scopedTerminalProfilesField = makeSwitchCheck(
+    m_scopedTerminalProfilesField = makeSelectionCheck(
         utils::tr(QStringLiteral("export.select.terminal_profiles")), scopedPanel);
     m_scopedTerminalProfilesField->setToolTip(utils::tr(QStringLiteral("export.select.terminal_profiles.tip")));
     m_scopedTerminalProfilesField->setVisible(!m_terminalProfiles.isEmpty());
     scopedLayout->addWidget(m_scopedTerminalProfilesField);
 
     // Ações de pasta: leva os comandos que as ações usam e moram fora da pasta, para quem importar trazê-los se ainda não os tiver. Só aparece quando há algum.
-    m_scopedActionCommandsField = makeSwitchCheck(utils::tr(QStringLiteral("export.select.folder_actions")), scopedPanel);
+    m_scopedActionCommandsField = makeSelectionCheck(utils::tr(QStringLiteral("export.select.folder_actions")), scopedPanel);
     m_scopedActionCommandsField->setObjectName(QStringLiteral("exportFolderActions"));
     m_scopedActionCommandsField->setChecked(true);
     m_scopedActionCommandsField->setVisible(false);
@@ -245,7 +244,8 @@ void ExportDialog::setupUi()
 
     // Enxuto vs completo. Marcado por padrão: formato para ler/editar/versionar. Desmarcar volta ao formato com ids
     // estáveis, útil para reimportar ATUALIZANDO no lugar em vez de adicionar cópias novas.
-    m_leanExportField = makeSwitchCheck(utils::tr(QStringLiteral("export.lean.label")), this);
+    m_leanExportField = makeSelectionCheck(utils::tr(QStringLiteral("export.lean.label")), this);
+    m_leanExportField->setProperty("kaiRole", QStringLiteral("switch")); // liga/desliga, não é item de lista
     m_leanExportField->setChecked(true);
     m_leanExportField->setToolTip(utils::tr(QStringLiteral("export.lean.tip")));
     layout->addWidget(m_leanExportField);

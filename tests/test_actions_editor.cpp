@@ -15,6 +15,7 @@
 #include <QTimer>
 
 #include "core/config-manager.h"
+#include "ui/shared/section-nav.h"
 #include "ui/features/collections/folder-editor-dialog.h"
 #include "ui/features/settings/settings-dialog.h"
 #include "ui/features/settings/tabs/actions-tab.h"
@@ -364,9 +365,9 @@ private slots:
         QCOMPARE(editor->actions(), (QStringList{"c_pull", "c_fetch"})); // pré-preenchido, na ordem
         QCOMPARE(editing.buildFolder().actions, (QStringList{"c_pull", "c_fetch"}));
 
-        auto *nav = editing.findChild<QListWidget *>();
+        auto *nav = editing.findChild<SectionNav *>();
         QStringList titles;
-        for (int i = 0; i < nav->count(); ++i) titles << nav->item(i)->text();
+        for (int i = 0; i < nav->count(); ++i) titles << nav->text(i);
         QVERIFY2(titles.contains(kai::utils::tr(QStringLiteral("editor.tab.actions")) + QStringLiteral(" (2)")),
                  qPrintable(titles.join(" | ")));
         QVERIFY(editing.findChild<CollapsibleSectionCard *>() != nullptr);
@@ -390,11 +391,7 @@ private slots:
         QVector<Collection> collections;
         SettingsDialog dialog(settings, {QStringLiteral("dracula")}, themes.path(), data, collections, []() {}, []() {});
 
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
-        QVERIFY(nav);
-        QStringList titles;
-        for (int i = 0; i < nav->count(); ++i) titles << nav->item(i)->text();
-        QVERIFY2(titles.contains(kai::utils::tr(QStringLiteral("settings.group.actions"))), qPrintable(titles.join(',')));
+        QVERIFY(dialog.openPage(QStringLiteral("actions")));
 
         auto *tab = dialog.findChild<ActionsTab *>();
         QVERIFY(tab);
@@ -417,6 +414,7 @@ private slots:
         CommandsData data;
         QVector<Collection> collections;
         SettingsDialog dialog(SettingsData(), {QStringLiteral("dracula")}, themes.path(), data, collections, []() {}, []() {});
+        QVERIFY(dialog.openPage(QStringLiteral("shortcuts")));
         auto *shortcutsCard = dialog.findChild<QGroupBox *>(QStringLiteral("shortcutsCard"));
         QVERIFY(shortcutsCard);
         QVERIFY(!shortcutsCard->findChild<QLabel *>(QStringLiteral("sectionCountBadge")));

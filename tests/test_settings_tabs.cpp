@@ -1,11 +1,7 @@
-// Abas das Configurações: o Layout tem aba própria (saiu da Aparência) e as
-// opções da Saída que não são de layout (tamanho do log, recolher ao selecionar
-// pasta) ficam na aba Geral. Os valores continuam indo e voltando por
-// buildSettings().
+// Páginas das Configurações: os valores vão e voltam por buildSettings() em qualquer página em que morem.
 
 #include <QTest>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
@@ -16,8 +12,6 @@
 #include "core/config-manager.h"
 #include "ui/app-stylesheet.h"
 #include "ui/features/settings/settings-dialog.h"
-#include "ui/features/settings/tabs/appearance-tab.h"
-#include "ui/features/settings/tabs/general-tab.h"
 #include "ui/features/settings/tabs/kip-tab.h"
 #include "ui/features/settings/tabs/layout-tab.h"
 #include "utils/design-tokens.h"
@@ -46,11 +40,7 @@ private slots:
         SettingsDialog dialog(settings, {QStringLiteral("dracula")}, themes.path(), commands, collections,
                               []() {}, []() {});
 
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
-        QVERIFY(nav);
-        QStringList titles;
-        for (int i = 0; i < nav->count(); ++i) titles << nav->item(i)->text();
-        QVERIFY2(titles.contains(kai::utils::tr(QStringLiteral("settings.group.kip"))), qPrintable(titles.join(',')));
+        QVERIFY(dialog.openPage(QStringLiteral("kip")));
 
         auto *tab = dialog.findChild<KipTab *>();
         QVERIFY(tab);
@@ -94,6 +84,7 @@ private slots:
         QVector<Collection> collections;
         SettingsDialog dialog(SettingsData(), {QStringLiteral("dracula")}, themes.path(), commands, collections,
                               [&persisted]() { ++persisted; }, []() {});
+        QVERIFY(dialog.openPage(QStringLiteral("kip")));
         auto *tab = dialog.findChild<KipTab *>();
         QVERIFY(tab);
         tab->clearRememberedButton()->click();
@@ -104,7 +95,7 @@ private slots:
         QCOMPARE(persisted, 1);
     }
 
-    void interpretersLiveInTheGeneralTabAndRoundTrip()
+    void interpretersHaveTheirOwnPageAndRoundTrip()
     {
         QTemporaryDir themes;
         QVERIFY(themes.isValid());
@@ -116,34 +107,31 @@ private slots:
         SettingsDialog dialog(settings, {QStringLiteral("dracula")}, themes.path(), commands, collections,
                               []() {}, []() {});
 
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
-        QVERIFY(nav);
-        QStringList titles;
-        for (int i = 0; i < nav->count(); ++i) titles << nav->item(i)->text();
-        // Os interpretadores são opções simples: moram na aba Geral, sem aba própria.
-        QVERIFY2(!titles.contains(kai::utils::tr(QStringLiteral("settings.group.languages"))), qPrintable(titles.join(',')));
-
-        auto *tab = dialog.findChild<GeneralTab *>();
-        QVERIFY(tab);
-        QCOMPARE(tab->pythonField()->text(), settings.interpreters.python);
-        QCOMPARE(tab->nodeField()->text(), settings.interpreters.node);
+        QVERIFY(dialog.openPage(QStringLiteral("languages")));
+        QWidget *page = dialog.ensurePage(QStringLiteral("languages"));
+        auto *python = page->findChild<QLineEdit *>(QStringLiteral("languagesPythonField"));
+        auto *node = page->findChild<QLineEdit *>(QStringLiteral("languagesNodeField"));
+        auto *php = page->findChild<QLineEdit *>(QStringLiteral("languagesPhpField"));
+        QVERIFY(python && node && php);
+        QCOMPARE(python->text(), settings.interpreters.python);
+        QCOMPARE(node->text(), settings.interpreters.node);
         QCOMPARE(dialog.buildSettings().interpreters, settings.interpreters);
 
-        tab->pythonField()->setText(QStringLiteral("  py -3  "));
-        tab->nodeField()->setText(QString());
+        python->setText(QStringLiteral("  py -3  "));
+        node->setText(QString());
         const SettingsData built = dialog.buildSettings();
         QCOMPARE(built.interpreters.python, QStringLiteral("py -3"));
         QCOMPARE(built.interpreters.node, QStringLiteral("node")); // vazio volta ao padrão
 
         // O PHP tem o seu campo (mesmo padrão: vazio volta ao padrão da linguagem).
-        QCOMPARE(tab->phpField()->text(), settings.interpreters.php);
-        tab->phpField()->setText(QStringLiteral(" /usr/bin/php8.3 "));
+        QCOMPARE(php->text(), settings.interpreters.php);
+        php->setText(QStringLiteral(" /usr/bin/php8.3 "));
         QCOMPARE(dialog.buildSettings().interpreters.php, QStringLiteral("/usr/bin/php8.3"));
-        tab->phpField()->setText(QString());
+        php->setText(QString());
         QCOMPARE(dialog.buildSettings().interpreters.php, QStringLiteral("php"));
     }
 
-    void layoutHasItsOwnTabAndOptionsRoundTrip()
+    void splitPagesKeepEveryOptionRoundTripping()
     {
         QTemporaryDir themes;
         QVERIFY(themes.isValid());
@@ -159,39 +147,28 @@ private slots:
         QVector<Collection> collections;
         SettingsDialog dialog(settings, {QStringLiteral("dracula")}, themes.path(), commands, collections,
                               []() {}, []() {});
-
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
-        QVERIFY(nav != nullptr);
-        QStringList titles;
-        for (int i = 0; i < nav->count(); ++i) {
-            titles << nav->item(i)->text();
+        const auto box = [&dialog](const char *page, const char *name) {
+            return dialog.ensurePage(QLatin1String(page))->findChild<QCheckBox *>(QLatin1String(name));
+        };
+        for (const char *id : {"theme", "panels", "actionbars", "treelook", "processes"}) {
+            QVERIFY(dialog.openPage(QLatin1String(id)));
         }
-        QVERIFY2(titles.contains(kai::utils::tr(QStringLiteral("settings.group.layout"))), qPrintable(titles.join(',')));
-
-        // A aba de layout tem os campos de layout; a Aparência não os tem mais.
-        QVERIFY(dialog.findChild<LayoutTab *>() != nullptr);
         QVERIFY(dialog.findChild<LayoutTab *>()->restoreLayoutButton() != nullptr);
+        QCOMPARE(dialog.ensurePage(QStringLiteral("processes"))
+                     ->findChild<QSpinBox *>(QStringLiteral("outputMaxLogSizeField"))->value(), 2048);
 
-        // Opções da Saída vivem na aba Geral.
-        auto *general = dialog.findChild<GeneralTab *>();
-        QVERIFY(general != nullptr);
-        QCOMPARE(general->outputMaxLogSizeField()->value(), 2048);
-        QVERIFY(!general->smartFocusField()->isChecked()); // Foco inteligente: desligado por padrão
-        general->smartFocusField()->setChecked(true);
+        QCheckBox *smart = box("treebehavior", "smartFocusField");
+        QVERIFY(!smart->isChecked()); // Foco inteligente: desligado por padrão
+        smart->setChecked(true);
         QVERIFY(dialog.buildSettings().smartFocus);
-        QVERIFY(!general->inlineActionsField()->isChecked()); // Ações inline: desligadas por padrão
-        general->inlineActionsField()->setChecked(true);
+        QCheckBox *inlineActions = box("treebehavior", "inlineActionsField");
+        QVERIFY(!inlineActions->isChecked()); // Ações inline: desligadas por padrão
+        inlineActions->setChecked(true);
         QVERIFY(dialog.buildSettings().inlineActions);
-        QVERIFY(general->remoteImagesField()->isChecked()); // Imagens remotas: ligadas por padrão
-        general->remoteImagesField()->setChecked(false);
+        QCheckBox *remote = box("documents", "remoteImagesField");
+        QVERIFY(remote->isChecked()); // Imagens remotas: ligadas por padrão
+        remote->setChecked(false);
         QVERIFY(!dialog.buildSettings().autoLoadRemoteImages);
-        if (const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR"); !shots.isEmpty()) {
-            dialog.setStyleSheet(kai::ui::buildModernStylesheet());
-            dialog.resize(900, 700);
-            dialog.show();
-            QTest::qWait(300);
-            general->grab().save(QString::fromLocal8Bit(shots) + QStringLiteral("/settings-smart-focus.png"));
-        }
 
         const SettingsData built = dialog.buildSettings();
         QCOMPARE(built.outputPosition, QStringLiteral("left"));
@@ -358,10 +335,9 @@ private slots:
         dialog.setStyleSheet(kai::ui::buildModernStylesheet());
         dialog.resize(920, 750);
         dialog.show();
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
-        QVERIFY(nav);
-        for (int i = 0; i < nav->count(); ++i) {
-            nav->setCurrentRow(i);
+        const QStringList ids = dialog.pageIds();
+        for (int i = 0; i < ids.size(); ++i) {
+            dialog.openPage(ids.at(i));
             QTest::qWait(250);
             dialog.grab().save(QStringLiteral("%1/settings-%2.png").arg(dir).arg(i, 2, 10, QLatin1Char('0')));
         }

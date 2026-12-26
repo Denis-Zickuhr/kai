@@ -23,13 +23,24 @@ class ScreenshotTab : public QWidget {
     Q_OBJECT
 
 public:
-    explicit ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *parent = nullptr);
+    enum Section { Capture = 1, Shortcuts = 2, Saving = 4, Editor = 8, All = 15 };
+    explicit ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *parent = nullptr, int sections = All);
 
     core::ScreenshotSettings settings() const;
+    // Escreve só o que esta página mostra.
+    void writeTo(core::ScreenshotSettings &settings) const;
+    // A captura está ligada? (a chave fica na página "Captura"; o resto depende dela)
+    void setCaptureEnabled(bool enabled);
+    QCheckBox *enabledField() const { return m_enabled; }
     // Sequências dos campos de atalho, por id.
     QMap<QString, QString> hotkeys() const;
     // Texto ao lado de um atalho ("Em uso pelo sistema"...); vazio apaga.
     void setHotkeyStatus(const QString &id, const QString &text);
+    // O campo de atalho com esta sequência (para apontar um erro de validação).
+    QWidget *fieldWithSequence(const QString &sequence) const;
+
+signals:
+    void openShortcutsRequested();
 
 private:
     void updateDependencies();
@@ -40,6 +51,7 @@ private:
     core::ScreenshotSettings m_original;
     QString m_color;
     QList<QWidget *> m_groups;
+    bool m_captureEnabled = true;
     QCheckBox *m_enabled = nullptr;
     QComboBox *m_mode = nullptr;
     QSpinBox *m_delay = nullptr;

@@ -154,65 +154,6 @@ inline void capComboBoxWidth(QComboBox *combo, int chars = 26)
     combo->setMinimumContentsLength(chars);
 }
 
-// Navegação lateral + stack de páginas no padrão do SettingsDialog (mesmo objectName "settingsNav" para o QSS).
-struct SidebarTabsHost {
-    QListWidget *nav = nullptr;
-    QStackedWidget *pages = nullptr;
-};
-
-// `navWidth`: largura fixa do nav; itens maiores elidem (tooltip com o texto completo em addSidebarTabPage).
-inline SidebarTabsHost buildSidebarTabsHost(QWidget *parent, int navWidth = 200)
-{
-    auto *bodyLayout = new QHBoxLayout(parent);
-    bodyLayout->setContentsMargins(0, 0, 0, 0);
-    bodyLayout->setSpacing(0);
-
-    SidebarTabsHost host;
-    host.nav = new QListWidget(parent);
-    host.nav->setObjectName(QStringLiteral("settingsNav"));
-    host.nav->setFrameShape(QFrame::NoFrame);
-    host.nav->setFixedWidth(navWidth);
-    host.nav->setIconSize(QSize(16, 16));
-    host.nav->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    host.nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    bodyLayout->addWidget(host.nav, 0);
-
-    host.pages = new QStackedWidget(parent);
-    host.pages->setObjectName(QStringLiteral("sidebarTabsPages"));
-    bodyLayout->addWidget(host.pages, 1);
-    QObject::connect(host.nav, &QListWidget::currentRowChanged, host.pages, &QStackedWidget::setCurrentIndex);
-    return host;
-}
-
-// Nova aba num SidebarTabsHost: página com scroll próprio (regra do viewport qualificada por objectName, nunca
-// um background cru) e tooltip com o título completo. Devolve o QVBoxLayout dos cards.
-inline QVBoxLayout *addSidebarTabPage(SidebarTabsHost &host, const QString &title, const QString &iconName)
-{
-    auto *pageContent = new QWidget();
-    pageContent->setObjectName(QStringLiteral("sidebarTabPageContent"));
-    pageContent->setStyleSheet(QStringLiteral(
-        "QWidget#sidebarTabPageContent { background: transparent; }"));
-    auto *pageLayout = new QVBoxLayout(pageContent);
-    pageLayout->setContentsMargins(16, 16, 16, 12);
-    pageLayout->setSpacing(12);
-
-    auto *pageScroll = new QScrollArea(host.pages);
-    pageScroll->setWidgetResizable(true);
-    pageScroll->setFrameShape(QFrame::NoFrame);
-    pageScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    pageScroll->setWidget(pageContent);
-    pageScroll->viewport()->setObjectName(QStringLiteral("sidebarTabPageViewport"));
-    pageScroll->viewport()->setStyleSheet(QStringLiteral(
-        "QWidget#sidebarTabPageViewport { background: transparent; }"));
-
-    host.pages->addWidget(pageScroll);
-    auto *item = new QListWidgetItem(
-        LucideIcons::icon(iconName, QColor(utils::tokens::mutedFg()), 16), title, host.nav);
-    item->setToolTip(title);
-    item->setSizeHint(QSize(0, 36));
-    return pageLayout;
-}
-
 // Sub-namespace para não colidir com outros wrapWithLabel do app (ex.: fields::wrapWithLabel).
 namespace layout_helpers {
 

@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/command-editor/parameter-editor-widget.h"
 #include "utils/translation-manager.h"
@@ -13,7 +15,7 @@ namespace kai::ui {
 // decide entre o estado vazio e a tabela do ParameterEditorWidget.
 void CommandEditorDialog::buildParamsTab()
 {
-    auto *paramsLayout = addNavPage(utils::tr(QStringLiteral("command.tab.params")), QStringLiteral("sliders-horizontal"));
+    auto *paramsLayout = addNavPage(utils::tr(QStringLiteral("command.tab.params")), utils::tr(QStringLiteral("editor.group.basic")));
     const int paramsNavRow = m_sideNav->count() - 1;
     auto *paramsCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.params")), this);
     paramsCard->setEmptyStateText(utils::tr(QStringLiteral("params.empty_state")));
@@ -29,7 +31,7 @@ void CommandEditorDialog::buildParamsTab()
     });
     paramsCard->setCount(0); // sincronizado de verdade após setParameters() (comando existente, ver setupUi)
     paramsCard->setExpanded(true, false);
-    paramsCard->setCollapsible(false);
+    paramsCard->setExpanded(true, false);
     paramsLayout->addWidget(paramsCard);
 }
 

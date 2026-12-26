@@ -139,10 +139,12 @@ bool DeclaredEnvVarsEditorWidget::editRowViaForm(int row)
     form->addRow(utils::tr(QStringLiteral("declared_env_var.field.name")), nameField);
 
     auto *persistField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.persist")), &dialog);
+    persistField->setProperty("kaiRole", QStringLiteral("switch"));
     persistField->setChecked(d.persist);
     persistField->setToolTip(utils::tr(QStringLiteral("env_extractor.field.persist.tip")));
     form->addRow(QString(), persistField);
     auto *secretField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.secret")), &dialog);
+    secretField->setProperty("kaiRole", QStringLiteral("switch"));
     secretField->setChecked(d.secret);
     form->addRow(QString(), secretField);
 

@@ -33,7 +33,7 @@ StoreTab::StoreTab(const QVector<core::StoreProviderConfig> &providers, QWidget 
     layout->setSpacing(sf::kPageSpacing);
 
     m_card = new CollapsibleSectionCard(utils::tr(QStringLiteral("store.settings.providers")), this);
-    m_card->setCollapsible(false);
+    m_card->setExpanded(true, false);
     m_card->setEmptyStateText(utils::tr(QStringLiteral("store.settings.empty")));
     m_card->setActionButtonText(utils::tr(QStringLiteral("store.settings.add")));
     connect(m_card, &CollapsibleSectionCard::actionTriggered, this, &StoreTab::addProvider);

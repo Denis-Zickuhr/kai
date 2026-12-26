@@ -38,6 +38,8 @@ class HelpDialog : public QDialog {
 public:
     explicit HelpDialog(QWidget *parent = nullptr);
     int currentTopicRow() const;
+    // Abre um tópico pelo id (o "?" das Configurações); id desconhecido não faz nada.
+    void showTopic(const QString &topicId);
 
 signals:
     void checkUpdatesRequested(); // link "Buscar atualização" do tópico Versão
@@ -51,7 +53,6 @@ private:
     void buildTopics();
     void reloadList(const QString &query = QString());
     void selectFirstTopic();
-    void showTopic(const QString &topicId);
 
     QVector<HelpTopic> m_topics;
     // Ordem atual exibida na lista (ids), para mapear a seleção.

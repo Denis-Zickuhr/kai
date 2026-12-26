@@ -15,7 +15,10 @@ class ShortcutsTab : public QWidget {
     Q_OBJECT
 
 public:
-    explicit ShortcutsTab(const core::SettingsData &currentSettings, QWidget *parent = nullptr);
+    enum Section { Global = 1, App = 2, All = Global | App };
+    explicit ShortcutsTab(const core::SettingsData &currentSettings, QWidget *parent = nullptr, int sections = All);
+    // Escreve só o que esta página mostra.
+    void writeTo(core::SettingsData &settings) const;
 
     ShortcutCaptureField *hotkeyField() const { return m_hotkeyField; }
     ShortcutCaptureField *paletteHotkeyField() const { return m_paletteHotkeyField; }

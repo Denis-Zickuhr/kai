@@ -31,7 +31,7 @@ ActionsTab::ActionsTab(const QVector<core::GlobalAction> &actions, const QVector
     m_editor->setGlobalActions(actions);
     card->setCount(m_editor->count());
     card->setExpanded(true, false);
-    card->setCollapsible(false);
+    card->setExpanded(true, false);
     layout->addWidget(card);
 }
 

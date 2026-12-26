@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/features/http/http-auth-editor-widget.h"
 #include "ui/features/http/http-entries-editor-widget.h"
 #include "ui/features/http/http-options-editor-widget.h"
@@ -27,7 +29,7 @@ constexpr int kInhColSource = 2;
 // card de primeiro nível. setExecutionMode() controla a visibilidade.
 void CommandEditorDialog::buildHeadersTab()
 {
-    auto *requestLayout = addNavPage(utils::tr(QStringLiteral("command.group.request")), QStringLiteral("list"));
+    auto *requestLayout = addNavPage(utils::tr(QStringLiteral("command.group.request")), utils::tr(QStringLiteral("editor.group.request")));
     m_navRowHeaders = m_sideNav->count() - 1;
 
     // --- Headers herdados das pastas (só aparece quando há algum); desmarcar desliga o header neste comando ---
@@ -92,7 +94,7 @@ void CommandEditorDialog::buildHeadersTab()
 // Conexão (só HTTP): redirecionamentos, TLS, proxy, tempo limite e cookies.
 void CommandEditorDialog::buildConnectionTab()
 {
-    auto *layout = addNavPage(utils::tr(QStringLiteral("command.group.connection")), QStringLiteral("globe"));
+    auto *layout = addNavPage(utils::tr(QStringLiteral("command.group.connection")), utils::tr(QStringLiteral("editor.group.request")));
     m_navRowConnection = m_sideNav->count() - 1;
 
     auto *card = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.connection")), this);
@@ -101,7 +103,7 @@ void CommandEditorDialog::buildConnectionTab()
     m_optionsEditor = new HttpOptionsEditorWidget(card);
     card->setBody(m_optionsEditor);
     card->setExpanded(true, false);
-    card->setCollapsible(false);
+    card->setExpanded(true, false);
     layout->addWidget(card);
 
     m_askFirstField = new QCheckBox(utils::tr(QStringLiteral("http.ask_first")), this);

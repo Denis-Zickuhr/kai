@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/command-editor/output-responders-editor-widget.h"
 #include "utils/translation-manager.h"
@@ -11,7 +13,7 @@ namespace kai::ui {
 
 void CommandEditorDialog::buildRespondersTab()
 {
-    auto *respLayout = addNavPage(utils::tr(QStringLiteral("command.tab.responders")), QStringLiteral("webhook"));
+    auto *respLayout = addNavPage(utils::tr(QStringLiteral("command.tab.responders")), utils::tr(QStringLiteral("editor.group.execution")));
     const int respNavRow = m_sideNav->count() - 1;
     m_navRowResponders = respNavRow;
     auto *respCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.responders")), this);
@@ -28,7 +30,7 @@ void CommandEditorDialog::buildRespondersTab()
     });
     respCard->setCount(0);
     respCard->setExpanded(true, false);
-    respCard->setCollapsible(false);
+    respCard->setExpanded(true, false);
     respLayout->addWidget(respCard);
     m_respondersCard = respCard;
 }

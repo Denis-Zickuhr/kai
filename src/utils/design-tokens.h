@@ -37,11 +37,14 @@ QString treeStripeBg();  // listra de zebra sutil de árvores/listas
 
 QString surface();       // painel sobre o fundo
 QString backdrop();      // fundo da janela, atrás dos painéis (o plano mais baixo)
-QString lightEdge();     // fio de luz na borda de cima de um cartão
 QString surface2();      // painel sobre painel (diálogos, popovers)
 
 QString terminalBg();
 QString terminalFg();
+// As 16 cores ANSI do terminal (0-7 normais, 8-15 claras): "ansi_red", "ansi_bright_red"... com o padrão do xterm.
+QString ansiKey(int index);
+QColor ansiColor(int index);
+QColor ansiColor(int index, const QMap<QString, QString> &variables);
 QString codeBg();
 QString codeFg();
 QString codeBorder();
@@ -84,6 +87,8 @@ int radiusMdForHeight(int height);
 int space(int steps);    // grade de 4px: space(1)=4, space(2)=8, space(3)=12...
 int iconButtonSize();
 int controlHeight();     // altura padrão de input/botão
+int floatingButtonSize(); // lado dos botões flutuantes sobre a saída (toolbox, busca, hooks, ações)
+int floatingIconSize();   // ícone dentro deles
 
 QString fontFamily();
 // Lista CSS de fallback para QSS (ex.: "'JetBrains Mono', Consolas,monospace"). Nunca passar ao construtor de
@@ -110,9 +115,13 @@ struct Effects {
     bool blur = false;         // blur nativo: Mica/Acrylic no Win11, KWin no KDE
     bool animations = false;   // fade/slide em painéis e diálogos
     int  cornerStyle = 1;      // 0=reto, 1=suave, 2=arredondado (Material)
+    bool borderless = false;   // sem molduras nem divisórias entre os painéis
 };
 const Effects &effects();
 void setEffects(const Effects &e);
+// Densidade compacta: os painéis ocupam a janela como um terminal (sem margens, vãos nem cantos).
+bool flatChrome();
+bool borderless();
 
 // QSS pronto para áreas de código/terminal.
 QString codeAreaQss();

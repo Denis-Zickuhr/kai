@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/command-editor/execution-conditions-editor-widget.h"
 #include "utils/translation-manager.h"
@@ -13,7 +15,7 @@ namespace kai::ui {
 // comando principal e para hooks.
 void CommandEditorDialog::buildConditionsTab()
 {
-    auto *conditionsLayout = addNavPage(utils::tr(QStringLiteral("command.tab.conditions")), QStringLiteral("git-branch"));
+    auto *conditionsLayout = addNavPage(utils::tr(QStringLiteral("command.tab.conditions")), utils::tr(QStringLiteral("editor.group.automation")));
     const int conditionsNavRow = m_sideNav->count() - 1;
     auto *conditionsCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.conditions")), this);
     conditionsCard->setEmptyStateText(utils::tr(QStringLiteral("conditions.empty_state")));
@@ -30,7 +32,7 @@ void CommandEditorDialog::buildConditionsTab()
     });
     conditionsCard->setCount(0);
     conditionsCard->setExpanded(true, false);
-    conditionsCard->setCollapsible(false);
+    conditionsCard->setExpanded(true, false);
     conditionsLayout->addWidget(conditionsCard);
 }
 

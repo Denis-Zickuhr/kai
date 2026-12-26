@@ -19,6 +19,7 @@
 #include <QFrame>
 #include <QImage>
 #include <QListWidget>
+#include "ui/shared/section-nav.h"
 #include "ui/features/command-editor/command-editor-dialog.h"
 #include "utils/theme-manager.h"
 #include "utils/translation-manager.h"
@@ -288,9 +289,9 @@ private slots:
         dialog.resize(900, 700);
         dialog.show();
         QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-        for (auto *nav : dialog.findChildren<QListWidget *>()) {
+        for (auto *nav : dialog.findChildren<kai::ui::SectionNav *>()) {
             for (int i = 0; i < nav->count(); ++i) {
-                if (nav->item(i)->text() == kai::utils::tr(QStringLiteral("command.tab.hooks"))) nav->setCurrentRow(i);
+                if (nav->text(i) == kai::utils::tr(QStringLiteral("command.tab.hooks"))) nav->setCurrentRow(i);
             }
         }
         QTest::qWait(200);

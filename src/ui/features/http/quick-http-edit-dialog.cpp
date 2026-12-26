@@ -2,9 +2,10 @@
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QJsonDocument>
+#include <QPushButton>
 #include <QHBoxLayout>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QVBoxLayout>
 
 #include "ui/features/http/http-auth-editor-widget.h"
@@ -13,6 +14,8 @@
 #include "ui/features/http/http-ui.h"
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
+#include "ui/shared/section-nav.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
@@ -28,10 +31,12 @@ QuickHttpEditDialog::QuickHttpEditDialog(const QString &commandName, const core:
     resize(760, 560);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setSpacing(utils::tokens::space(3));
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(utils::tokens::space(2));
 
     auto *row = new QHBoxLayout();
     row->setSpacing(utils::tokens::space(3));
+    row->setContentsMargins(12, 10, 12, 0);
     m_method = new QComboBox(this);
     m_method->addItems({QStringLiteral("GET"), QStringLiteral("POST"), QStringLiteral("PUT"), QStringLiteral("PATCH"),
                         QStringLiteral("DELETE"), QStringLiteral("QUERY"), QStringLiteral("HEAD"), QStringLiteral("OPTIONS")});
@@ -44,12 +49,12 @@ QuickHttpEditDialog::QuickHttpEditDialog(const QString &commandName, const core:
     row->addWidget(wrapWithLabel(this, utils::tr(QStringLiteral("command.field.url")), m_url), 1);
     layout->addLayout(row);
 
-    // Mesma navegação lateral dos editores de comando e de pasta.
-    auto *body = new QWidget(this);
-    SidebarTabsHost host = buildSidebarTabsHost(body, 170);
-    m_nav = host.nav;
+    // Mesma navegação por seções dos editores de comando e de pasta.
+    m_nav = new SectionNav(this);
+    QWidget *body = m_nav;
+    const QString group = utils::tr(QStringLiteral("editor.group.request"));
 
-    auto *bodyLayout = addSidebarTabPage(host, utils::tr(QStringLiteral("command.group.body")), QStringLiteral("file-text"));
+    auto *bodyLayout = m_nav->addSection(utils::tr(QStringLiteral("command.group.body")), group);
     auto *bodyCard = layout_helpers::makeSurfaceCard(body);
     auto *bodyCardLayout = new QVBoxLayout(bodyCard);
     bodyCardLayout->setContentsMargins(utils::tokens::space(3), utils::tokens::space(3),
@@ -59,12 +64,10 @@ QuickHttpEditDialog::QuickHttpEditDialog(const QString &commandName, const core:
     m_body->setLabelVisible(false);
     bodyCardLayout->addWidget(m_body);
     bodyLayout->addWidget(bodyCard);
-    bodyLayout->addStretch(1);
-
+    
     // Query e headers: card com "+ Adicionar" no cabeçalho, como na página Requisição do editor completo.
-    auto makeEntriesPage = [&](const QString &titleKey, const QString &emptyKey, const QString &icon,
-                               const QVector<core::HttpEntry> &entries) {
-        auto *pageLayout = addSidebarTabPage(host, utils::tr(titleKey), icon);
+    auto makeEntriesPage = [&](const QString &titleKey, const QString &emptyKey, const QVector<core::HttpEntry> &entries) {
+        auto *pageLayout = m_nav->addSection(utils::tr(titleKey), group);
         auto *card = new CollapsibleSectionCard(utils::tr(titleKey), body);
         card->setEmptyStateText(utils::tr(emptyKey));
         card->setActionButtonText(utils::tr(QStringLiteral("keyvalue.add")));
@@ -78,15 +81,15 @@ QuickHttpEditDialog::QuickHttpEditDialog(const QString &commandName, const core:
         });
         editor->setEntries(entries);
         card->setExpanded(true, false);
-        pageLayout->addWidget(card); // sem addStretch: o card sozinho preenche a página de cima a baixo
+        pageLayout->addWidget(card);
         return editor;
     };
     m_query = makeEntriesPage(QStringLiteral("http.group.query"), QStringLiteral("http.query.empty_state"),
-                              QStringLiteral("link"), config.queryParams);
+                              config.queryParams);
     m_headers = makeEntriesPage(QStringLiteral("command.group.headers"), QStringLiteral("command_editor.headers.empty_state"),
-                                QStringLiteral("list"), config.headers);
+                                config.headers);
 
-    auto *authLayout = addSidebarTabPage(host, utils::tr(QStringLiteral("http.group.auth")), QStringLiteral("key-round"));
+    auto *authLayout = m_nav->addSection(utils::tr(QStringLiteral("http.group.auth")), group);
     auto *authCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("http.group.auth")), body);
     authCard->setShowCountBadge(false);
     authCard->setAlwaysShowBody(true);
@@ -94,21 +97,24 @@ QuickHttpEditDialog::QuickHttpEditDialog(const QString &commandName, const core:
     m_auth->setAuth(config.auth);
     authCard->setBody(m_auth);
     authCard->setExpanded(true, false);
-    authCard->setCollapsible(false);
+    authCard->setExpanded(true, false);
     authLayout->addWidget(authCard);
-    authLayout->addStretch(1);
 
     updateNavTitles();
     m_nav->setCurrentRow(0);
-    layout->addWidget(body, 1);
+    layout->addWidget(m_nav, 1);
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    m_buttons = buttons;
-    stripDialogButtonIcons(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    layout->addWidget(buttons);
+    m_footer = new EditorFooter(this, QStringLiteral("commands_http"));
+    connect(m_footer->buttons(), &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(m_footer->buttons(), &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(m_footer);
     centerOnParent(this);
+}
+
+void QuickHttpEditDialog::setApplyHandler(std::function<bool(const core::HttpConfig &)> handler)
+{
+    m_footer->setApply([this]() { return QJsonDocument(config().toJson()).toJson(QJsonDocument::Compact); },
+                       [this, handler]() { return handler(config()); });
 }
 
 void QuickHttpEditDialog::updateNavTitles()
@@ -120,8 +126,8 @@ void QuickHttpEditDialog::updateNavTitles()
         const QString base = utils::tr(key);
         return count > 0 ? QStringLiteral("%1 (%2)").arg(base, QString::number(count)) : base;
     };
-    m_nav->item(1)->setText(titled(QStringLiteral("http.group.query"), m_query->count()));
-    m_nav->item(2)->setText(titled(QStringLiteral("command.group.headers"), m_headers->count()));
+    m_nav->setText(1, titled(QStringLiteral("http.group.query"), m_query->count()));
+    m_nav->setText(2, titled(QStringLiteral("command.group.headers"), m_headers->count()));
 }
 
 core::HttpConfig QuickHttpEditDialog::config() const
@@ -138,9 +144,7 @@ core::HttpConfig QuickHttpEditDialog::config() const
 
 void QuickHttpEditDialog::setAcceptText(const QString &text)
 {
-    if (m_buttons) {
-        m_buttons->button(QDialogButtonBox::Ok)->setText(text);
-    }
+    m_footer->buttons()->button(QDialogButtonBox::Ok)->setText(text);
 }
 
 } // namespace kai::ui

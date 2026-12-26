@@ -4,6 +4,8 @@
 #include <QVector>
 #include <QStringList>
 
+#include <functional>
+
 #include "core/models.h"
 
 class QCheckBox;
@@ -14,8 +16,6 @@ class QLabel;
 class QComboBox;
 class QSpinBox;
 class QHBoxLayout;
-class QListWidget;
-class QStackedWidget;
 class QTimer;
 class QVBoxLayout;
 class QWidget;
@@ -24,6 +24,8 @@ namespace kai::ui {
 
 class FolderPickerWidget;
 class FoldableJsonView;
+class SectionNav;
+class EditorFooter;
 class IconPickerWidget;
 
 // Edição de uma Collection no padrão do editor de comandos (abas laterais): Geral (nome, pasta, ordem, ícone, campos),
@@ -40,6 +42,9 @@ public:
 
     // Coleção resultante (schema + entries + favoritos) após edição.
     core::Collection buildCollection() const;
+
+    // Ao editar uma coleção que já existe: liga o "Aplicar". O retorno falso mantém a mudança pendente.
+    void setApplyHandler(std::function<bool(const core::Collection &)> handler);
 
     // Registros a partir de texto solto (área de transferência ou arquivo): JSON (array de objetos ou um objeto) ou
     // linhas delimitadas por tab (planilha) ou vírgula, com cabeçalho opcional (nome OU rótulo de um campo do schema).
@@ -61,6 +66,9 @@ private slots:
 
 private:
     void setupUi();
+    // Interface (ou o JSON do Avançado) -> modelo; falso se o JSON está inválido.
+    bool commitUi();
+    EditorFooter *m_footer = nullptr;
     void buildGeneralTab();
     void buildDataTab();
     void buildAdvancedTab();
@@ -102,8 +110,7 @@ private:
     IconPickerWidget *m_iconPicker = nullptr;
     QString m_initialIcon;
     QLabel *m_fieldsSummary = nullptr;
-    QListWidget *m_sideNav = nullptr;
-    QStackedWidget *m_sidePages = nullptr;
+    SectionNav *m_sideNav = nullptr;
     int m_navRowData = -1;
     int m_navRowAdvanced = -1;
     int m_lastNavRow = 0;

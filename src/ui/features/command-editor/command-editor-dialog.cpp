@@ -10,6 +10,8 @@
 #include "utils/design-tokens.h"
 #include "ui/app-stylesheet.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
+#include "ui/shared/section-nav.h"
 #include "ui/shared/working-dir-field.h"
 #include "ui/features/http/http-auth-editor-widget.h"
 #include "ui/features/http/http-body-editor-widget.h"
@@ -43,7 +45,6 @@
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QTableWidget>
-#include <QListWidget>
 #include <QInputDialog>
 #include <QPushButton>
 #include "utils/translation-manager.h"
@@ -164,21 +165,9 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
     outerLayout->setContentsMargins(0, 0, 0, 0);
     outerLayout->setSpacing(0);
 
-    // Cabeçalho: título + botão que alterna para o editor de JSON (fecha com Accepted e a
-    // MainWindow reabre no outro modo).
-    auto *modeBar = new QWidget(this);
-    auto *modeBarLayout = new QHBoxLayout(modeBar);
-    modeBarLayout->setContentsMargins(16, 12, 16, 12);
+    m_sideNav = new SectionNav(this);
 
-    auto *headerTitle = new QLabel(windowTitle(), modeBar);
-    QFont headerTitleFont = headerTitle->font();
-    headerTitleFont.setPointSize(headerTitleFont.pointSize() + 2);
-    headerTitleFont.setWeight(QFont::Bold);
-    headerTitle->setFont(headerTitleFont);
-    modeBarLayout->addWidget(headerTitle, 0, Qt::AlignVCenter);
-    modeBarLayout->addStretch();
-
-    auto *switchModeButton = new QToolButton(modeBar);
+    auto *switchModeButton = new QToolButton(m_sideNav);
     switchModeButton->setText(utils::tr(QStringLiteral("command.switch_to_advanced")));
     switchModeButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     switchModeButton->setIcon(LucideIcons::icon(QStringLiteral("code-xml"), QColor(utils::tokens::accent()), 16));
@@ -195,7 +184,7 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
     installEditModeToggleShortcut(this, switchModeButton);
     // Assistente de IA: só existe com um provedor configurado.
     if (aiAssistAvailable()) {
-        auto *aiButton = new QToolButton(modeBar);
+        auto *aiButton = new QToolButton(m_sideNav);
         aiButton->setObjectName(QStringLiteral("aiAssistButton"));
         aiButton->setText(utils::tr(QStringLiteral("ai.editor.button")));
         aiButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -211,25 +200,10 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
                 accept();
             }
         });
-        modeBarLayout->addWidget(aiButton);
-        modeBarLayout->addSpacing(utils::tokens::space(3));
+        m_sideNav->addHeaderWidget(aiButton);
     }
-    modeBarLayout->addWidget(switchModeButton);
-    outerLayout->addWidget(modeBar);
+    m_sideNav->addHeaderWidget(switchModeButton);
 
-    auto *headerDivider = new QFrame(this);
-    headerDivider->setFrameShape(QFrame::HLine);
-    headerDivider->setStyleSheet(QStringLiteral("background-color: %1; max-height: 1px; border: none;")
-        .arg(utils::tokens::borderColor()));
-    outerLayout->addWidget(headerDivider);
-
-    // Sidebar de abas (mesmo padrão do SettingsDialog), cada aba com seu QScrollArea.
-    auto *body = new QWidget(this);
-    SidebarTabsHost tabsHost = buildSidebarTabsHost(body);
-    m_sideNav = tabsHost.nav;
-    m_sidePages = tabsHost.pages;
-
-    // Rótulos do nav são versões curtas dos títulos dos cards (não cabem nos 200px do nav).
     buildGeneralTab();
     buildConfigurationTab();
     buildKipTab();
@@ -318,6 +292,10 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
             m_interactiveTerminalField->setChecked(existingCommand->interactiveTerminal);
             m_formattedOutputField->setChecked(existingCommand->formattedOutput);
             m_terminalActionsField->setChecked(existingCommand->terminalActions);
+            m_ownHistoryField->setChecked(existingCommand->historyLimit > 0);
+            if (existingCommand->historyLimit > 0) {
+                m_historyLimitField->setValue(existingCommand->historyLimit);
+            }
             m_kipWindowField->setChecked(existingCommand->kipOpenInWindow);
             m_kipAutoCloseField->setChecked(existingCommand->kipAutoCloseWindow);
             m_kipAutoCloseDelayField->setValue(existingCommand->kipAutoCloseDelaySec);
@@ -353,41 +331,31 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
     refreshInheritedHttp();
     refreshInheritedHooks();
 
-    m_sideNav->setCurrentRow(0); // aba "Geral" selecionada por padrão
-    outerLayout->addWidget(body, 1);
+    m_sideNav->setCurrentRow(0); // "Geral" selecionada por padrão
+    outerLayout->addWidget(m_sideNav, 1);
 
-    // Rodapé fixo, fora do QScrollArea.
-    auto *footerDivider = new QFrame(this);
-    footerDivider->setFrameShape(QFrame::HLine);
-    footerDivider->setStyleSheet(QStringLiteral("background-color: %1; max-height: 1px; border: none;")
-        .arg(utils::tokens::borderColor()));
-    outerLayout->addWidget(footerDivider);
-
-    auto *buttonContainer = new QWidget(this);
-    auto *buttonLayout = new QVBoxLayout(buttonContainer);
-    buttonLayout->setContentsMargins(16, 12, 16, 12);
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, buttonContainer);
-    stripDialogButtonIcons(buttonBox);
-    buttonBox->button(QDialogButtonBox::Ok)->setText(utils::tr(QStringLiteral("dialog.save")));
-    buttonBox->button(QDialogButtonBox::Cancel)->setText(utils::tr(QStringLiteral("dialog.cancel")));
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &CommandEditorDialog::handleAcceptRequested);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    buttonLayout->addWidget(buttonBox);
-    outerLayout->addWidget(buttonContainer);
+    m_footer = new EditorFooter(this, QStringLiteral("commands_shell"));
+    connect(m_footer->buttons(), &QDialogButtonBox::accepted, this, &CommandEditorDialog::handleAcceptRequested);
+    connect(m_footer->buttons(), &QDialogButtonBox::rejected, this, &QDialog::reject);
+    outerLayout->addWidget(m_footer);
     centerOnParent(this);
 }
 
-QVBoxLayout *CommandEditorDialog::addNavPage(const QString &title, const QString &iconName)
+void CommandEditorDialog::setApplyHandler(std::function<bool(const core::Command &)> handler)
 {
-    SidebarTabsHost host{m_sideNav, m_sidePages};
-    return addSidebarTabPage(host, title, iconName);
+    m_footer->setApply(
+        [this]() { return QJsonDocument(buildCommand().toJson()).toJson(QJsonDocument::Compact); },
+        [this, handler]() { return validate() && handler(buildCommand()); });
+}
+
+QVBoxLayout *CommandEditorDialog::addNavPage(const QString &title, const QString &groupTitle)
+{
+    return m_sideNav->addSection(title, groupTitle);
 }
 
 void CommandEditorDialog::bindNavItemCount(int navRow, const QString &baseTitle, int count)
 {
-    if (QListWidgetItem *item = m_sideNav->item(navRow)) {
-        item->setText(count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
-    }
+    m_sideNav->setText(navRow, count > 0 ? QStringLiteral("%1 (%2)").arg(baseTitle).arg(count) : baseTitle);
 }
 
 void CommandEditorDialog::populateFolderCombo(const QVector<core::Folder> &allFolders, const QString &selectedFolderId)
@@ -410,12 +378,19 @@ QString CommandEditorDialog::currentFolderId() const
 
 void CommandEditorDialog::handleAcceptRequested()
 {
+    if (validate()) {
+        accept();
+    }
+}
+
+bool CommandEditorDialog::validate()
+{
     // Nome e campo principal da aba ativa são obrigatórios (nunca falhar em silêncio).
     if (m_nameField->text().trimmed().isEmpty()) {
         QMessageBox::warning(this, utils::tr(QStringLiteral("command.error.name_required.title")),
             utils::tr(QStringLiteral("command.error.name_required.body")));
         m_nameField->setFocus();
-        return;
+        return false;
     }
 
     const bool isHttp = (m_tabWidget->currentIndex() == 1);
@@ -427,7 +402,7 @@ void CommandEditorDialog::handleAcceptRequested()
             QMessageBox::warning(this, utils::tr(QStringLiteral("command.error.steps_required.title")),
                 utils::tr(QStringLiteral("command.error.steps_required.body")));
             m_sideNav->setCurrentRow(m_navRowSteps);
-            return;
+            return false;
         }
         const QVector<core::PipelineIssue> issues = core::validatePipelineSteps(steps);
         if (!issues.isEmpty()) {
@@ -446,25 +421,25 @@ void CommandEditorDialog::handleAcceptRequested()
             QMessageBox::warning(this, utils::tr(QStringLiteral("command.error.steps_invalid.title")),
                 utils::tr(keyByCode.value(issue.code)).arg(issue.arg));
             m_sideNav->setCurrentRow(m_navRowSteps);
-            return;
+            return false;
         }
     } else if (isHttp) {
         if (m_urlField->text().trimmed().isEmpty()) {
             QMessageBox::warning(this, utils::tr(QStringLiteral("command.error.url_required.title")),
                 utils::tr(QStringLiteral("command.error.url_required.body")));
             m_urlField->setFocus();
-            return;
+            return false;
         }
     } else {
         if (m_commandField->toPlainText().trimmed().isEmpty()) {
             QMessageBox::warning(this, utils::tr(QStringLiteral("command.error.command_required.title")),
                 utils::tr(QStringLiteral("command.error.command_required.body")));
             m_commandField->setFocus();
-            return;
+            return false;
         }
     }
 
-    accept();
+    return true;
 }
 
 void CommandEditorDialog::setExecutionMode(bool isHttp, bool isPipeline)
@@ -604,6 +579,7 @@ core::Command CommandEditorDialog::buildCommand() const
         command.interactiveTerminal = m_interactiveTerminalField->isChecked();
         command.formattedOutput = m_formattedOutputField->isChecked();
         command.terminalActions = m_terminalActionsField->isChecked();
+        command.historyLimit = m_ownHistoryField->isChecked() ? m_historyLimitField->value() : 0;
         command.terminalTarget = m_terminalTargetField->currentData().toString();
         command.kip = m_kipField->isChecked();
         command.kipOpenInWindow = command.kip && m_kipWindowField->isChecked();

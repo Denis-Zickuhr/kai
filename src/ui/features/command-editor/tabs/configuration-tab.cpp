@@ -1,4 +1,7 @@
+#include "core/run-history.h"
 #include "ui/features/command-editor/command-editor-dialog.h"
+
+#include "ui/shared/section-nav.h"
 #include "core/models.h"
 
 #include "ui/shared/inline-code-field.h"
@@ -26,7 +29,7 @@ using layout_helpers::wrapWithLabel;
 void CommandEditorDialog::buildConfigurationTab()
 {
     auto *pageLayout = addNavPage(
-        utils::tr(QStringLiteral("command.tab.configuration")), QStringLiteral("settings-2"));
+        utils::tr(QStringLiteral("command.tab.configuration")), utils::tr(QStringLiteral("editor.group.execution")));
     m_navRowConfiguration = m_sideNav->count() - 1;
 
     auto makeSectionCard = [this](QBoxLayout *targetLayout, const QString &titleKey, QWidget *body) {
@@ -92,6 +95,22 @@ void CommandEditorDialog::buildConfigurationTab()
     executionGrid->addWidget(m_formattedOutputField, 1, 0);
     executionGrid->addWidget(m_ignoreExitCodeField, 1, 1);
     executionGrid->addWidget(m_terminalActionsField, 2, 0);
+
+    m_ownHistoryField = makeFlag(QStringLiteral("command.field.own_history"),
+        QStringLiteral("command.field.own_history.tip"));
+    m_historyLimitField = new QSpinBox(executionBody);
+    m_historyLimitField->setObjectName(QStringLiteral("historyLimitField"));
+    m_historyLimitField->setRange(1, core::RunHistory::kMaxOwnRecords);
+    m_historyLimitField->setValue(50);
+    m_historyLimitField->setSuffix(QStringLiteral(" ") + utils::tr(QStringLiteral("command.field.own_history_runs")));
+    m_historyLimitField->setEnabled(false);
+    connect(m_ownHistoryField, &QCheckBox::toggled, m_historyLimitField, &QWidget::setEnabled);
+    auto *historyRow = new QHBoxLayout();
+    historyRow->setSpacing(utils::tokens::space(2));
+    historyRow->addWidget(m_ownHistoryField);
+    historyRow->addWidget(m_historyLimitField);
+    historyRow->addStretch();
+    executionGrid->addLayout(historyRow, 3, 0, 1, 2);
     
     makeSectionCard(shellLayout, QStringLiteral("command_editor.advanced_settings.section.execution"), executionBody);
 
@@ -199,7 +218,7 @@ void CommandEditorDialog::updateKipExclusions()
     const QString exportReason = utils::tr(QStringLiteral("command_editor.language.export_excluded_tip"));
     const QVector<QWidget *> excluded = {
         m_backgroundField, m_interactiveTerminalField, m_formattedOutputField, m_terminalActionsField,
-        m_captureEnvField, m_openLastLinkField, m_autoRunField, m_autoRunDelayField,
+        m_captureEnvField, m_openLastLinkField, m_autoRunField, m_autoRunDelayField, m_ownHistoryField,
         m_cronExpressionField, m_cronNotifyOnRunField,
     };
     for (QWidget *w : excluded) {

@@ -401,6 +401,24 @@ QString ThemeManager::buildQss(const QMap<QString, QString> &themeVariables, con
     return qss;
 }
 
+QMap<QString, QString> ThemeManager::readVariables(const QString &filePath)
+{
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("variables")).toObject();
+    QMap<QString, QString> variables;
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        variables[it.key()] = it.value().toString();
+    }
+    const QMap<QString, QString> raw = variables;
+    for (auto it = raw.constBegin(); it != raw.constEnd(); ++it) {
+        variables[it.key()] = resolveExpressions(it.value(), variables);
+    }
+    return variables;
+}
+
 bool ThemeManager::loadThemeFromFile(const QString &filePath)
 {
     QFile file(filePath);

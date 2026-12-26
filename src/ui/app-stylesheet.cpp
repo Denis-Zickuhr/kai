@@ -60,6 +60,56 @@ QString themedSwitchSvgPath(bool checked, const QColor &track, const QColor &kno
     return path;
 }
 
+// Ícone do seletor numérico na cor do tema (o QSS não resolve currentColor nem aplica opacidade a sub-controles).
+QString themedStepperSvgPath(bool plus, const QColor &color)
+{
+    const QString dir = QDir::tempPath() + QStringLiteral("/kai-theme");
+    QDir().mkpath(dir);
+    const QString path = dir + QStringLiteral("/step-%1-%2.svg")
+        .arg(plus ? QStringLiteral("plus") : QStringLiteral("minus"), color.name(QColor::HexRgb).mid(1));
+    const QString svg = QStringLiteral(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" "
+        "stroke=\"%1\" stroke-width=\"2.5\" stroke-linecap=\"round\"><path d=\"%2\"/></svg>")
+        .arg(color.name(QColor::HexRgb), plus ? QStringLiteral("M5 12h14M12 5v14") : QStringLiteral("M5 12h14"));
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write(svg.toUtf8());
+    }
+    return path;
+}
+
+// Campo numérico: "−" e "+" lado a lado, centrados na altura e afastados da borda, para não baterem na curva dos cantos.
+QString spinStepperQss()
+{
+    const int side = qMax(16, tk::controlHeight() - 8);
+    const int inset = tk::space(1);
+    const int gap = tk::space(1) / 2;
+    const int radius = qMin(tk::radiusSm(), side / 2);
+    const QColor enabled(tk::fg());
+    const QColor disabled(tk::borderColor());
+
+    return QStringLiteral(
+        // O Qt só desconta a largura de UM botão do texto; o padding cobre o segundo e o afastamento.
+        "QSpinBox, QDoubleSpinBox { padding-right: %10px; }\n"
+        "QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button {"
+        " subcontrol-origin: border; subcontrol-position: center right; width: %1px; height: %1px;"
+        " border: none; border-radius: %2px; background: transparent; }\n"
+        "QSpinBox::up-button, QDoubleSpinBox::up-button { right: %3px; }\n"
+        "QSpinBox::down-button, QDoubleSpinBox::down-button { right: %4px; }\n"
+        "QSpinBox::up-button:hover, QSpinBox::down-button:hover,"
+        " QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover { background: %5; }\n"
+        "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(%6); width: 12px; height: 12px; }\n"
+        "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(%7); width: 12px; height: 12px; }\n"
+        "QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off,"
+        " QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:off { image: url(%8); }\n"
+        "QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off,"
+        " QDoubleSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:off { image: url(%9); }\n")
+        .arg(side).arg(radius).arg(inset).arg(inset + side + gap)
+        .arg(tk::hoverBg(), themedStepperSvgPath(true, enabled), themedStepperSvgPath(false, enabled),
+             themedStepperSvgPath(true, disabled), themedStepperSvgPath(false, disabled))
+        .arg(inset + side + 2 * gap);
+}
+
 } // namespace
 
 QString themeStyleSheet(const QString &themeQss)
@@ -115,35 +165,13 @@ QString buildModernStylesheet()
         "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {"
         " background-color: %1; color: %2; border: 1px solid %3; border-radius: %4px;"
         " padding: %5px %6px; min-height: %7px; }\n"
-        // O padding da regra acima também valia para a área dos botões, empurrando as setas e deixando uma faixa vazia:
-        // zera o padding à direita e dá geometria própria aos sub-controles.
-        "QSpinBox, QDoubleSpinBox { padding-right: 0px; }\n"
-        "QSpinBox::up-button, QDoubleSpinBox::up-button {"
-        " subcontrol-origin: border; subcontrol-position: top right;"
-        " width: %20px; height: %21px; margin: 1px 1px 0px 0px;"
-        " border: none; border-top-right-radius: %4px;"
-        " background: transparent; }\n"
-        "QSpinBox::down-button, QDoubleSpinBox::down-button {"
-        " subcontrol-origin: border; subcontrol-position: bottom right;"
-        " width: %20px; height: %21px; margin: 0px 1px 1px 0px;"
-        " border: none; border-bottom-right-radius: %4px;"
-        " background: transparent; }\n"
-        "QSpinBox::up-button:hover, QSpinBox::down-button:hover,"
-        " QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {"
-        " background: %22; }\n"
-        "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {"
-        " image: url(:/icons/lucide/chevron-up-fg.svg); width: 10px; height: 10px; }\n"
-        "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {"
-        " image: url(:/icons/lucide/chevron-down-fg.svg); width: 10px; height: 10px; }\n"
-        "QSpinBox::up-arrow:disabled, QSpinBox::down-arrow:disabled,"
-        " QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::down-arrow:disabled {"
-        " opacity: 0.3; }\n"
         "QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus,"
         " QTextEdit:focus { border: 1px solid %8; }\n"
         "QLineEdit:disabled, QComboBox:disabled { color: %9; }\n")
         .arg(bg).arg(fg).arg(border).arg(rMd)
-        .arg(padY).arg(padX).arg(ctrlH).arg(accent).arg(muted)
-        .arg(tk::space(4)).arg((ctrlH - 4) / 2).arg(hover);
+        .arg(padY).arg(padX).arg(ctrlH).arg(accent).arg(muted);
+
+    qss += spinStepperQss();
 
     qss += QStringLiteral(
         "QPushButton { background-color: %1; color: %2; border: 1px solid %3;"
@@ -487,20 +515,6 @@ QString buildModernStylesheet()
         "#outputStatusBadge[kaiState=\"skipped\"] { background-color: %1; }\n")
         .arg(hex(shiftToward(QColor(bg), QColor(tk::warningFg()), 0.38)));
 
-    // Navegação lateral (Settings): item selecionado em destaque arredondado; sem faixa de accent à esquerda (borda lateral
-    // num item com raio desenha um arco torto).
-    qss += QStringLiteral(
-        "QListWidget#settingsNav { background-color: %1; border: none;"
-        " border-right: 1px solid %2; padding: %3px %4px; outline: none; }\n"
-        "QListWidget#settingsNav::item { padding: %5px %6px; border-radius: %7px;"
-        " color: %8; }\n"
-        "QListWidget#settingsNav::item:hover { background-color: %9; color: %10; }\n"
-        "QListWidget#settingsNav::item:selected { background-color: %11;"
-        " color: %10; font-weight: %12; }\n")
-        .arg(surface).arg(border).arg(tk::space(2)).arg(tk::space(1))
-        .arg(padY).arg(padX).arg(rSm).arg(muted).arg(hover).arg(fg)
-        .arg(sel).arg(wTitle);
-
     // Moldura dos painéis principais ("panelCard"): mesma borda de 1px + raio dos tokens; o miolo mantém a cor de cada
     // painel. Os widgets precisam de WA_StyledBackground.
     qss += QStringLiteral(
@@ -514,9 +528,29 @@ QString buildModernStylesheet()
         "QWidget#panelCard[kaiJoinRight=\"true\"] { border-right: none;"
         " border-top-right-radius: 0px; border-bottom-right-radius: 0px; }\n"
         "QWidget#panelCard[kaiJoinLeft=\"true\"] { border-top-left-radius: 0px; border-bottom-left-radius: 0px; }\n"
+        // Só a Saída na janela: sem moldura; só os cantos de baixo acompanham os da janela (retos se maximizada).
+        "QWidget#panelCard[kaiBare=\"true\"], QWidget#panelCard[kaiBare=\"true\"] QStackedWidget#outputPages {"
+        " border: none; border-radius: 0px; border-bottom-left-radius: %2px; border-bottom-right-radius: %2px; }\n"
+        "QWidget#rootContainer[kaiMaximized=\"true\"] QWidget#panelCard[kaiBare=\"true\"],"
+        " QWidget#rootContainer[kaiMaximized=\"true\"] QWidget#panelCard[kaiBare=\"true\"] QStackedWidget#outputPages {"
+        " border-radius: 0px; }\n"
         // Painéis que eram diálogos: dentro de um cartão, o fundo do diálogo some (o cartão é a moldura).
         "QDialog[kaiEmbedded=\"true\"] { background: transparent; border: none; border-radius: 0px; }\n")
         .arg(border).arg(rMd).arg(bg);
+
+    // Compacto: painéis sem moldura nem cantos; a divisória é só a linha ENTRE eles (splitters e FitBoard).
+    if (tk::flatChrome()) {
+        qss += QStringLiteral(
+            "QWidget#panelCard, QWidget#panelCard[kaiTabbed=\"true\"], QStackedWidget#outputPages"
+            " { border: none; border-radius: 0px; }\n"
+            "QSplitter#outerSplitter::handle, QSplitter#actionsSplitter::handle { background: %1; }\n"
+            "QSplitter#outerSplitter::handle:horizontal, QSplitter#actionsSplitter::handle:horizontal { width: 1px; }\n"
+            "QSplitter#outerSplitter::handle:vertical, QSplitter#actionsSplitter::handle:vertical { height: 1px; }\n")
+            .arg(tk::borderless() ? QStringLiteral("transparent") : border);
+    }
+    if (tk::borderless()) {
+        qss += QStringLiteral("QWidget#panelCard, QWidget#panelCard[kaiTabbed=\"true\"], QLineEdit#outputInput { border: none; }\n");
+    }
 
     // Fundo atrás dos painéis, um plano abaixo deles.
     qss += QStringLiteral("QWidget#rootContainer { background-color: %1; }\n").arg(tk::backdrop());

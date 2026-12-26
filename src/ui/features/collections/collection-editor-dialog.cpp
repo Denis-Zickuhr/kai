@@ -6,6 +6,8 @@
 #include "utils/translation-manager.h"
 #include "ui/shared/json-editor-dialog.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
+#include "ui/shared/section-nav.h"
 #include "ui/shared/lucide-icons.h"
 #include "ui/shared/fuzzy-search.h"
 #include "ui/shared/loading-overlay.h"
@@ -19,7 +21,6 @@
 #include <QClipboard>
 #include <QGridLayout>
 #include <QGuiApplication>
-#include <QListWidget>
 #include <QRegularExpression>
 #include <QStackedWidget>
 #include <QTimer>
@@ -116,71 +117,41 @@ void CollectionEditorDialog::setupUi()
     outerLayout->setContentsMargins(0, 0, 0, 0);
     outerLayout->setSpacing(0);
 
-    auto *header = new QWidget(this);
-    auto *headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(16, 12, 16, 12);
-    auto *headerTitle = new QLabel(windowTitle(), header);
-    QFont headerTitleFont = headerTitle->font();
-    headerTitleFont.setPointSize(headerTitleFont.pointSize() + 2);
-    headerTitleFont.setWeight(QFont::Bold);
-    headerTitle->setFont(headerTitleFont);
-    headerLayout->addWidget(headerTitle, 0, Qt::AlignVCenter);
-    headerLayout->addStretch();
-    outerLayout->addWidget(header);
-
-    auto makeDivider = [this]() {
-        auto *divider = new QFrame(this);
-        divider->setFrameShape(QFrame::HLine);
-        divider->setStyleSheet(QStringLiteral("background-color: %1; max-height: 1px; border: none;")
-            .arg(utils::tokens::borderColor()));
-        return divider;
-    };
-    outerLayout->addWidget(makeDivider());
-
-    auto *body = new QWidget(this);
-    SidebarTabsHost tabsHost = buildSidebarTabsHost(body);
-    m_sideNav = tabsHost.nav;
-    m_sidePages = tabsHost.pages;
+    m_sideNav = new SectionNav(this);
     buildGeneralTab();
     buildDataTab();
     buildAdvancedTab();
-    connect(m_sideNav, &QListWidget::currentRowChanged, this, &CollectionEditorDialog::handleNavChanged);
+    connect(m_sideNav, &SectionNav::currentRowChanged, this, &CollectionEditorDialog::handleNavChanged);
     m_sideNav->setCurrentRow(0);
-    outerLayout->addWidget(body, 1);
+    outerLayout->addWidget(m_sideNav, 1);
 
-    outerLayout->addWidget(makeDivider());
-    auto *buttonContainer = new QWidget(this);
-    auto *buttonLayout = new QVBoxLayout(buttonContainer);
-    buttonLayout->setContentsMargins(16, 12, 16, 12);
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, buttonContainer);
-    stripDialogButtonIcons(buttonBox);
-    buttonBox->button(QDialogButtonBox::Ok)->setText(utils::tr(QStringLiteral("dialog.save")));
-    buttonBox->button(QDialogButtonBox::Cancel)->setText(utils::tr(QStringLiteral("dialog.cancel")));
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &CollectionEditorDialog::handleAccepted);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    buttonLayout->addWidget(buttonBox);
-    outerLayout->addWidget(buttonContainer);
+    m_footer = new EditorFooter(this, QStringLiteral("collections"));
+    connect(m_footer->buttons(), &QDialogButtonBox::accepted, this, &CollectionEditorDialog::handleAccepted);
+    connect(m_footer->buttons(), &QDialogButtonBox::rejected, this, &QDialog::reject);
+    outerLayout->addWidget(m_footer);
 
     m_loadingOverlay = new LoadingOverlay(this);
 }
 
-QVBoxLayout *CollectionEditorDialog::addNavPage(const QString &title, const QString &iconName, bool scrolling)
+QVBoxLayout *CollectionEditorDialog::addNavPage(const QString &title, const QString &, bool scrolling)
 {
-    SidebarTabsHost host{m_sideNav, m_sidePages};
-    if (scrolling) {
-        return addSidebarTabPage(host, title, iconName);
-    }
-    // Dados e Avançado usam a área toda (a tabela e o editor já rolam sozinhos).
-    auto *page = new QWidget(m_sidePages);
-    auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(16, 16, 16, 12);
-    layout->setSpacing(12);
-    m_sidePages->addWidget(page);
-    auto *item = new QListWidgetItem(
-        LucideIcons::icon(iconName, QColor(utils::tokens::mutedFg()), 16), title, m_sideNav);
-    item->setToolTip(title);
-    item->setSizeHint(QSize(0, 36));
-    return layout;
+    return m_sideNav->addSection(title, QString(), scrolling);
+}
+
+void CollectionEditorDialog::setApplyHandler(std::function<bool(const core::Collection &)> handler)
+{
+    m_footer->setApply(
+        [this]() {
+            if (!m_advancedDirty) {
+                syncModelFromUi();
+            }
+            QByteArray state = QJsonDocument(buildCollection().toJson()).toJson(QJsonDocument::Compact);
+            if (m_advancedDirty) {
+                state += m_advancedEdit->toPlainText().toUtf8();
+            }
+            return state;
+        },
+        [this, handler]() { return commitUi() && handler(buildCollection()); });
 }
 
 // Aba "Geral": identificação (nome, ícone, pasta, ordem) e um resumo dos campos, que se editam no editor de schema.
@@ -490,9 +461,9 @@ void CollectionEditorDialog::updateFieldsSummary()
 
 void CollectionEditorDialog::updateDataNavTitle(int total)
 {
-    if (QListWidgetItem *item = m_sideNav ? m_sideNav->item(m_navRowData) : nullptr) {
+    if (m_sideNav) {
         const QString base = utils::tr(QStringLiteral("collection.tab.data"));
-        item->setText(total > 0 ? QStringLiteral("%1 (%2)").arg(base).arg(total) : base);
+        m_sideNav->setText(m_navRowData, total > 0 ? QStringLiteral("%1 (%2)").arg(base).arg(total) : base);
     }
 }
 
@@ -593,18 +564,25 @@ void CollectionEditorDialog::updateAdvancedStatus()
 
 void CollectionEditorDialog::handleAccepted()
 {
+    if (commitUi()) {
+        accept();
+    }
+}
+
+bool CollectionEditorDialog::commitUi()
+{
     if (m_advancedDirty) {
         if (!applyAdvancedJson()) {
             m_navGuard = true;
             m_sideNav->setCurrentRow(m_navRowAdvanced);
             m_navGuard = false;
             m_lastNavRow = m_navRowAdvanced;
-            return;
+            return false;
         }
     } else {
         syncModelFromUi();
     }
-    accept();
+    return true;
 }
 
 void CollectionEditorDialog::rebuildTable()

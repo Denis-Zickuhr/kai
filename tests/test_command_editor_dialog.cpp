@@ -14,6 +14,8 @@
 #include <QTableWidget>
 
 #include "core/pipeline-model.h"
+#include "ui/features/command-editor/parameter-editor-widget.h"
+#include "ui/shared/section-nav.h"
 #include "ui/features/command-editor/pipeline-step-dialog.h"
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/command-editor/pipeline-steps-editor-widget.h"
@@ -39,10 +41,10 @@ private:
     // Troca de aba pelo item do nav lateral, como um clique real.
     static void selectTab(CommandEditorDialog &dialog, const QString &titleKey)
     {
-        auto *nav = dialog.findChild<QListWidget *>();
+        auto *nav = dialog.findChild<SectionNav *>();
         QVERIFY(nav);
         for (int i = 0; i < nav->count(); ++i) {
-            if (nav->item(i)->text() == kai::utils::tr(titleKey)) {
+            if (nav->text(i) == kai::utils::tr(titleKey)) {
                 nav->setCurrentRow(i);
                 return;
             }
@@ -55,6 +57,55 @@ private:
     }
 
 private slots:
+    // O "Aplicar" só acende com mudança, grava sem fechar e respeita a validação.
+    void applySavesWithoutClosingOnlyWhenSomethingChanged()
+    {
+        Command existing;
+        existing.id = QStringLiteral("c1");
+        existing.name = QStringLiteral("Subir");
+        existing.command = QStringLiteral("make up");
+        CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr, &existing);
+        QList<Command> saved;
+        dialog.setApplyHandler([&saved](const Command &c) {
+            saved << c;
+            return true;
+        });
+        dialog.show();
+        auto *box = dialog.findChild<QDialogButtonBox *>();
+        QPushButton *apply = box->button(QDialogButtonBox::Apply);
+        QVERIFY(apply);
+        QTest::qWait(20);
+        QVERIFY(!apply->isEnabled());
+
+        auto *nav = dialog.findChild<SectionNav *>();
+        auto *cliPath = dialog.findChild<QLineEdit *>(QStringLiteral("cliPathField"));
+        nav->setCurrentRow(0);
+        cliPath->setText(QStringLiteral("subir"));
+        QTest::keyClick(&dialog, Qt::Key_Shift); // a reavaliação segue a entrada do usuário
+        QTRY_VERIFY(apply->isEnabled());
+        apply->click();
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved.first().cliPath, QStringLiteral("subir"));
+        QVERIFY(dialog.isVisible());
+        QVERIFY(!apply->isEnabled());
+    }
+
+    void sectionsOfAGroupShareASheetAndSearchFiltersTheTree()
+    {
+        CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr);
+        dialog.show();
+        auto *nav = dialog.findChild<SectionNav *>();
+        auto *pages = dialog.findChild<QStackedWidget *>(QStringLiteral("sectionNavPages"));
+        nav->setCurrentRow(0);
+        QWidget *first = pages->currentWidget();
+        auto *params = dialog.findChild<ParameterEditorWidget *>();
+        QVERIFY(first->isAncestorOf(params)); // "Geral" e "Parâmetros" são o mesmo grupo
+        nav->setSearchText(QStringLiteral("zzzznada"));
+        QCOMPARE(pages->currentWidget()->objectName(), QStringLiteral("sectionEmpty"));
+        nav->setSearchText(QString());
+        QCOMPARE(pages->currentWidget(), first);
+    }
+
     // Aba "Interface CLI": caminho de CLI + Descrição moram nela (a Descrição estava no card "Detalhe" da
     // Configuração, que some em HTTP) e selecioná-la os traz pra página atual.
     void cliFieldsLiveInsideCliInterfaceTab()
@@ -68,7 +119,7 @@ private slots:
         QVERIFY(cliPathField);
 
         // objectName específico: o diálogo tem OUTRO QStackedWidget (Shell/HTTP, m_tabWidget).
-        auto *stack = dialog.findChild<QStackedWidget *>(QStringLiteral("sidebarTabsPages"));
+        auto *stack = dialog.findChild<QStackedWidget *>(QStringLiteral("sectionNavPages"));
         QVERIFY(stack);
         QVERIFY2(!stack->currentWidget()->isAncestorOf(descriptionField),
             "Descrição não deveria estar na aba inicial ('Geral')");
@@ -91,12 +142,12 @@ private slots:
         existingHttp.httpConfig = cfg;
 
         CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr, &existingHttp);
-        auto *nav = dialog.findChild<QListWidget *>();
+        auto *nav = dialog.findChild<SectionNav *>();
         QVERIFY(nav);
         bool configurationVisible = false;
         bool cliVisible = false;
         for (int i = 0; i < nav->count(); ++i) {
-            const QString text = nav->item(i)->text();
+            const QString text = nav->text(i);
             if (text == kai::utils::tr(QStringLiteral("command.tab.configuration"))) {
                 configurationVisible = !nav->isRowHidden(i);
             }
@@ -332,13 +383,13 @@ private slots:
         existingHttp.httpConfig = cfg;
 
         CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr, &existingHttp);
-        auto *nav = dialog.findChild<QListWidget *>();
+        auto *nav = dialog.findChild<SectionNav *>();
         QVERIFY(nav);
 
         bool foundHeaders = false;
         bool foundParams = false;
         for (int i = 0; i < nav->count(); ++i) {
-            const QString text = nav->item(i)->text();
+            const QString text = nav->text(i);
             if (text.startsWith(QStringLiteral("Request"))) {
                 foundHeaders = true;
                 QCOMPARE(text, QStringLiteral("Request (2)"));
@@ -597,16 +648,16 @@ private slots:
     void kipHasItsOwnTabForShellCommandsOnly()
     {
         auto navRow = [](CommandEditorDialog &dialog, const QString &title) {
-            auto *nav = dialog.findChild<QListWidget *>();
+            auto *nav = dialog.findChild<SectionNav *>();
             for (int i = 0; nav && i < nav->count(); ++i) {
-                if (nav->item(i)->text() == title) return i;
+                if (nav->text(i) == title) return i;
             }
             return -1;
         };
         const QString kipTitle = kai::utils::tr(QStringLiteral("command.tab.kip"));
 
         CommandEditorDialog shell(QStringLiteral("f1"), {}, {}, nullptr);
-        auto *nav = shell.findChild<QListWidget *>();
+        auto *nav = shell.findChild<SectionNav *>();
         const int row = navRow(shell, kipTitle);
         QVERIFY2(row >= 0, "falta a aba KIP no editor");
         QVERIFY(!nav->isRowHidden(row));
@@ -628,7 +679,7 @@ private slots:
         cfg.url = QStringLiteral("https://x/api");
         http.httpConfig = cfg;
         CommandEditorDialog httpDialog(QStringLiteral("f1"), {}, {}, nullptr, &http);
-        auto *httpNav = httpDialog.findChild<QListWidget *>();
+        auto *httpNav = httpDialog.findChild<SectionNav *>();
         const int httpRow = navRow(httpDialog, kipTitle);
         QVERIFY(httpRow >= 0);
         QVERIFY2(httpNav->isRowHidden(httpRow), "a aba KIP não existe para comandos HTTP");
@@ -639,9 +690,9 @@ private slots:
     void pipelineCommandKeepsItsStepsAndShowsTheStepsTab()
     {
         auto navRow = [](CommandEditorDialog &dialog, const QString &title) {
-            auto *nav = dialog.findChild<QListWidget *>();
+            auto *nav = dialog.findChild<SectionNav *>();
             for (int i = 0; nav && i < nav->count(); ++i) {
-                if (nav->item(i)->text().startsWith(title)) return i;
+                if (nav->text(i).startsWith(title)) return i;
             }
             return -1;
         };
@@ -661,7 +712,7 @@ private slots:
         pipeline.pipelineSteps = pipelineStepsToJson({a, b});
 
         CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr, &pipeline);
-        auto *nav = dialog.findChild<QListWidget *>();
+        auto *nav = dialog.findChild<SectionNav *>();
         QVERIFY(nav);
         const int steps = navRow(dialog, kai::utils::tr(QStringLiteral("command.tab.steps")));
         QVERIFY2(steps >= 0, "falta a aba Passos");
@@ -676,7 +727,7 @@ private slots:
         QVERIFY(built.cronExpression.isEmpty());
 
         CommandEditorDialog fresh(QStringLiteral("f1"), {}, {}, nullptr);
-        QVERIFY(fresh.findChild<QListWidget *>()->isRowHidden(navRow(fresh, kai::utils::tr(QStringLiteral("command.tab.steps")))));
+        QVERIFY(fresh.findChild<SectionNav *>()->isRowHidden(navRow(fresh, kai::utils::tr(QStringLiteral("command.tab.steps")))));
     }
 
     // O formulário de passo é o irmão do de parâmetros: valida inline e só liga o OK sem pendências.
@@ -821,11 +872,11 @@ private slots:
     void kipTabShortcutOpensTheExportableVariablesTab()
     {
         CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr);
-        auto *nav = dialog.findChild<QListWidget *>();
+        auto *nav = dialog.findChild<SectionNav *>();
         auto *go = dialog.findChild<QPushButton *>(QStringLiteral("kipGoToVariablesButton"));
         QVERIFY(go);
         go->click();
-        QCOMPARE(nav->item(nav->currentRow())->text(), kai::utils::tr(QStringLiteral("command.tab.exportable_vars")));
+        QCOMPARE(nav->text(nav->currentRow()), kai::utils::tr(QStringLiteral("command.tab.exportable_vars")));
     }
 
     void kipCheckboxAndOwnWindowAreSavedOnTheCommand()
@@ -962,12 +1013,12 @@ private slots:
 
         CommandEditorDialog dialog(QStringLiteral("f1"), {}, {}, nullptr, &existing);
         // A aba segue disponível no nav (o título ganha "(N)" com itens).
-        auto *nav = dialog.findChild<QListWidget *>();
+        auto *nav = dialog.findChild<SectionNav *>();
         QVERIFY(nav);
         bool tabAvailable = false;
         for (int i = 0; i < nav->count(); ++i) {
-            if (nav->item(i)->text().startsWith(kai::utils::tr(QStringLiteral("command.tab.exportable_vars")))) {
-                tabAvailable = !nav->isRowHidden(i) && (nav->item(i)->flags() & Qt::ItemIsEnabled);
+            if (nav->text(i).startsWith(kai::utils::tr(QStringLiteral("command.tab.exportable_vars")))) {
+                tabAvailable = !nav->isRowHidden(i);
             }
         }
         QVERIFY(tabAvailable);

@@ -42,9 +42,10 @@ QString tr_(const char *key)
 
 } // namespace
 
-ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *parent)
+ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *parent, int sections)
     : QWidget(parent), m_original(settings), m_color(settings.color)
 {
+    m_captureEnabled = settings.enabled;
     namespace sf = settings_form;
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(sf::kPageMargin, sf::kPageMargin, sf::kPageMargin, sf::kPageMargin);
@@ -57,6 +58,7 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
         return box;
     };
 
+    if (sections & Capture) {
     auto *general = group("settings.screenshot.group.general", false);
     m_enabled = sf::addSwitch(grid, general, tr_("settings.screenshot.enabled"), settings.enabled);
     m_enabled->setObjectName(QStringLiteral("screenshotEnabled"));
@@ -70,6 +72,9 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
     sf::addField(grid, behaviour, tr_("settings.screenshot.delay"), m_delay);
     m_hideKai = sf::addSwitch(grid, behaviour, tr_("settings.screenshot.hide_kai_windows"), settings.hideKaiWindows);
 
+    }
+
+    if (sections & Shortcuts) {
     auto *shortcuts = group("settings.screenshot.group.shortcuts", true);
     const engine::SessionKind session = engine::detectCurrentSession();
     if (session == engine::SessionKind::Wayland) {
@@ -107,6 +112,20 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
         }
     }
 
+    auto *globalLink = new QPushButton(tr_("settings.screenshot.global_shortcuts"), shortcuts);
+    globalLink->setObjectName(QStringLiteral("screenshotShortcutsLink"));
+    globalLink->setFlat(true);
+    globalLink->setCursor(Qt::PointingHandCursor);
+    globalLink->setStyleSheet(QStringLiteral(
+        "QPushButton { background: transparent; border: none; border-radius: %2px; padding: 0px; color: %1;"
+        " text-align: left; } QPushButton:hover { text-decoration: underline; }")
+        .arg(utils::tokens::accent()).arg(utils::tokens::radiusSm()));
+    connect(globalLink, &QPushButton::clicked, this, &ScreenshotTab::openShortcutsRequested);
+    grid->addWidget(globalLink, sf::nextRow(grid), 0, 1, 2, Qt::AlignLeft);
+
+    }
+
+    if (sections & Saving) {
     auto *saving = group("settings.screenshot.group.save", true);
     auto *dirHost = new QWidget(saving);
     dirHost->setObjectName(QStringLiteral("screenshotDirHost"));
@@ -160,6 +179,9 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
     m_history = makeSpin(after, 0, core::ScreenshotSettings::kMaxHistory, settings.historySize);
     sf::addField(grid, after, tr_("settings.screenshot.history_size"), m_history);
 
+    }
+
+    if (sections & Editor) {
     auto *annotation = group("settings.screenshot.group.annotation", true);
     m_themeColor = sf::addSwitch(grid, annotation, tr_("settings.screenshot.use_theme_color"), settings.useThemeColor);
     m_themeColor->setObjectName(QStringLiteral("screenshotThemeColor"));
@@ -181,28 +203,44 @@ ScreenshotTab::ScreenshotTab(const core::ScreenshotSettings &settings, QWidget *
     sf::addField(grid, interface, tr_("settings.screenshot.dim_opacity"), m_dim);
     m_remember = sf::addSwitch(grid, interface, tr_("settings.screenshot.remember_selection"),
                                settings.rememberSelection);
+    }
     layout->addStretch();
 
-    connect(m_enabled, &QCheckBox::toggled, this, &ScreenshotTab::updateDependencies);
-    connect(m_themeColor, &QCheckBox::toggled, this, &ScreenshotTab::updateDependencies);
-    connect(m_format, &QComboBox::currentIndexChanged, this, &ScreenshotTab::updateDependencies);
-    connect(m_format, &QComboBox::currentIndexChanged, this, &ScreenshotTab::updatePreview);
-    connect(m_pattern, &QLineEdit::textChanged, this, &ScreenshotTab::updatePreview);
+    if (m_enabled) {
+        connect(m_enabled, &QCheckBox::toggled, this, &ScreenshotTab::setCaptureEnabled);
+    }
+    if (m_themeColor) {
+        connect(m_themeColor, &QCheckBox::toggled, this, &ScreenshotTab::updateDependencies);
+    }
+    if (m_format) {
+        connect(m_format, &QComboBox::currentIndexChanged, this, &ScreenshotTab::updateDependencies);
+        connect(m_format, &QComboBox::currentIndexChanged, this, &ScreenshotTab::updatePreview);
+        connect(m_pattern, &QLineEdit::textChanged, this, &ScreenshotTab::updatePreview);
+    }
     updateDependencies();
     updatePreview();
 }
 
+void ScreenshotTab::setCaptureEnabled(bool enabled)
+{
+    m_captureEnabled = enabled;
+    updateDependencies();
+}
+
 void ScreenshotTab::updateDependencies()
 {
-    for (QWidget *group : std::as_const(m_groups)) group->setEnabled(m_enabled->isChecked());
-    const bool jpg = m_format->currentData().toString() == QLatin1String("jpg");
-    m_quality->setVisible(jpg);
-    m_qualityLabel->setVisible(jpg);
-    m_colorButton->setEnabled(!m_themeColor->isChecked());
+    for (QWidget *group : std::as_const(m_groups)) group->setEnabled(m_captureEnabled);
+    if (m_format) {
+        const bool jpg = m_format->currentData().toString() == QLatin1String("jpg");
+        m_quality->setVisible(jpg);
+        m_qualityLabel->setVisible(jpg);
+    }
+    if (m_themeColor) m_colorButton->setEnabled(!m_themeColor->isChecked());
 }
 
 void ScreenshotTab::updatePreview()
 {
+    if (!m_preview) return;
     core::ScreenshotFilenameContext context;
     context.screen = QStringLiteral("DP-1");
     context.width = 1920;
@@ -240,6 +278,14 @@ QMap<QString, QString> ScreenshotTab::hotkeys() const
     return out;
 }
 
+QWidget *ScreenshotTab::fieldWithSequence(const QString &sequence) const
+{
+    for (ShortcutCaptureField *field : m_hotkeys) {
+        if (field->keySequenceString() == sequence) return field;
+    }
+    return nullptr;
+}
+
 void ScreenshotTab::setHotkeyStatus(const QString &id, const QString &text)
 {
     if (QLabel *label = m_status.value(id)) label->setText(text);
@@ -248,28 +294,41 @@ void ScreenshotTab::setHotkeyStatus(const QString &id, const QString &text)
 core::ScreenshotSettings ScreenshotTab::settings() const
 {
     core::ScreenshotSettings s = m_original;
-    s.enabled = m_enabled->isChecked();
-    s.defaultMode = m_mode->currentData().toString();
-    s.delaySec = m_delay->value();
-    s.hideKaiWindows = m_hideKai->isChecked();
-    s.hotkeys = hotkeys();
-    s.saveDir = m_saveDir->text().trimmed();
-    s.filenamePattern = m_pattern->text().trimmed();
-    s.format = m_format->currentData().toString();
-    s.jpgQuality = m_quality->value();
-    s.primaryAction = m_action->currentData().toString();
-    s.copyPathAfterSave = m_copyPath->isChecked();
-    s.notify = m_notify->isChecked();
-    s.historySize = m_history->value();
-    s.useThemeColor = m_themeColor->isChecked();
-    s.color = m_color;
-    s.thickness = m_thickness->value();
-    s.showHints = m_hints->isChecked();
-    s.showMagnifier = m_magnifier->isChecked();
-    s.sidePanelOpen = m_sidePanel->isChecked();
-    s.dimOpacity = m_dim->value();
-    s.rememberSelection = m_remember->isChecked();
+    writeTo(s);
     return s.clamped();
+}
+
+void ScreenshotTab::writeTo(core::ScreenshotSettings &s) const
+{
+    if (m_enabled) {
+        s.enabled = m_enabled->isChecked();
+        s.defaultMode = m_mode->currentData().toString();
+        s.delaySec = m_delay->value();
+        s.hideKaiWindows = m_hideKai->isChecked();
+    }
+    if (!m_hotkeys.isEmpty()) {
+        s.hotkeys = hotkeys();
+    }
+    if (m_saveDir) {
+        s.saveDir = m_saveDir->text().trimmed();
+        s.filenamePattern = m_pattern->text().trimmed();
+        s.format = m_format->currentData().toString();
+        s.jpgQuality = m_quality->value();
+        s.primaryAction = m_action->currentData().toString();
+        s.copyPathAfterSave = m_copyPath->isChecked();
+        s.notify = m_notify->isChecked();
+        s.historySize = m_history->value();
+    }
+    if (m_themeColor) {
+        s.useThemeColor = m_themeColor->isChecked();
+        s.color = m_color;
+        s.thickness = m_thickness->value();
+        s.showHints = m_hints->isChecked();
+        s.showMagnifier = m_magnifier->isChecked();
+        s.sidePanelOpen = m_sidePanel->isChecked();
+        s.dimOpacity = m_dim->value();
+        s.rememberSelection = m_remember->isChecked();
+    }
 }
 
 } // namespace kai::ui

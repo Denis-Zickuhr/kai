@@ -22,11 +22,20 @@ Tabs are not saved: they start empty on the next launch, like the processes them
 - For HTTP commands also **Response** (a navigable JSON tree), **Headers** and **Request** (exactly what was sent) — see [HTTP Commands](commands-http.md).
 - [KIP](kip.md) commands replace the tabs with their own screen.
 
-The header shows the command and its state: *idle*, *running*, *done* or *error*.
+The actions (clear, copy, export, save as note, display options, own window) and the state (an icon in the state's color; hover for its name) start collapsed into one button in the top-right corner, tinted by the state; click it to open them and again to close. With a single tab there is no tab bar: the button floats over the output, with search and hooks below it.
+
+The **+** of the bar opens a terminal with the default execution profile. The **magnifier** next to it runs something else
+without leaving the panel: execution profiles first, then the commands, with the same type filters as the command palette.
+Every terminal is its own session (*Default*, *Default (1)*…). Closing its tab ends the session, and typing `exit` closes the
+tab. Double-click a terminal tab (or right-click → *Rename…*) to rename it. A terminal taken out of the Output (own window or panel) has no action buttons. **Pin** a terminal (right-click its tab) and it opens again with Kai, in the folder it was in; closing it unpins.
+The folder is followed in `bash` (also inside WSL and containers); other shells reopen in their starting folder.
+If the shell is `sh`/`dash`, which cannot edit the line with the arrows, Kai uses `bash` when it exists.
 
 ## Answering a running command
 
 The field at the bottom sends text to the command's input — for `read` prompts, confirmations, a REPL. Click it or press **Ctrl+'** to focus it (and again to go back to the tree). [Auto-replies](responders.md) can do it for you.
+
+In an interactive terminal, `Ctrl+V` with an image on the clipboard is handed to the program (Claude Code reads the image itself).
 
 ## Search and display options
 

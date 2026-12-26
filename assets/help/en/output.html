@@ -18,7 +18,9 @@
 <li>For HTTP commands also <b>Response</b> (a navigable JSON tree), <b>Headers</b> and <b>Request</b> (exactly what was sent) — see <a href='help://commands_http'>HTTP Commands</a>.</li>
 <li><a href='help://kip'>KIP</a> commands replace the tabs with their own screen.</li>
 </ul>
-<p>The header shows the command and its state: <i>idle</i>, <i>running</i>, <i>done</i> or <i>error</i>.</p>
+<p>The actions (clear, copy, export, save as note, view options, own window) and the state (an icon in the state's color; hover for its name) start collapsed into one button in the top-right corner, tinted by the state; click it to open them and again to close. With a single tab there is no tab bar: the button floats over the output, with search and hooks below it.</p>
+<p>The <b>+</b> of the bar opens a terminal with the default execution profile; the <b>magnifier</b> runs something else (profiles first, then commands). Every terminal is its own session (<i>Default</i>, <i>Default (1)</i>…): closing its tab ends it, and <code>exit</code> closes the tab. With <code>sh</code>/<code>dash</code>, which cannot edit the line with the arrows, Kai uses <code>bash</code> when it exists. Double-click a terminal tab to rename it. <b>Pin</b> a terminal (right-click its tab) and it opens again with Kai, in the folder it was in (followed in <code>bash</code>, also inside WSL and containers); closing it unpins.</p>
+
 <h3>Answering a running command</h3>
 <p>The field at the bottom sends text to the command's input — for <code>read</code> prompts, confirmations, a REPL. Click it or press <b>Ctrl+'</b> to focus it (and again to go back to the tree). <a href='help://responders'>Auto-replies</a> can do it for you.</p>
 <h3>Search and display options</h3>
@@ -29,7 +31,7 @@
 </ul>
 <h3>Other ways to see the output</h3>
 <table>
-<tr><td><b>Interactive terminal</b></td><td>a real terminal grid for <code>vim</code>, <code>htop</code>, <code>less</code>, a nested Claude Code. Turn it on in the command's advanced settings.</td></tr>
+<tr><td><b>Interactive terminal</b></td><td>a real terminal grid for <code>vim</code>, <code>htop</code>, <code>less</code>, a nested Claude Code (<code>Ctrl+V</code> pastes images into it). Turn it on in the command's advanced settings.</td></tr>
 <tr><td><b>Formatted output</b></td><td>each line that is a JSON log record (level, message, timestamp) becomes a collapsible card with a level badge; other lines stay as text. The search can filter by <i>level</i>, and Kai can <a href='help://notifications'>notify</a> on the first ERROR line.</td></tr>
 </table>
 <h3>Detach into a window</h3>

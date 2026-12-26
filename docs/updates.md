@@ -68,3 +68,7 @@ by hand.
 
 The skipped version and the last check are kept in `update-state.json` in your
 config folder. They are not exported.
+
+## What's new
+
+After a version bump, the next time you open the window it shows **What's new**, with a Help link per item. Close it with the `x`; reopen it from *Help*. The last version seen is kept in `boot-state.json` in the config folder.

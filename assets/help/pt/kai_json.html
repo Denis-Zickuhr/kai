@@ -87,6 +87,7 @@ commands:
   type: "command"
   command: "explorer.exe ."
   ignore_exit_code: true</pre>
+<p><code>history_limit</code> — guarda as últimas N execuções do comando (até 200) à parte do histórico geral.</p>
 <p><code>auto_run</code> / <code>auto_run_delay_sec</code> — dispara automaticamente quando o Kai inicia:</p>
 <pre>- name: "Iniciar sync em background"
   type: "command"
@@ -158,3 +159,5 @@ collections:
 <p>Ative <b>"Detectar definições genéricas"</b> no diálogo de Importar Projeto — o Kai reconhece <code>package.json</code>, <code>docker-compose.yml</code>, <code>requirements.txt</code>/<code>pyproject.toml</code>/<code>manage.py</code>, <code>composer.json</code> e um <code>Makefile</code>, sugerindo comandos prontos a partir deles.</p>
 <div class='tip'>Referência completa de campos, todos os tipos de parâmetro, exemplos completos em YAML e um checklist de geração para modelos de IA: <b>Ajuda → Manifesto de criação</b> (também em <code>assets/manifesto/kai-manifesto.md</code> no repositório).</div>
 <h3>Padrões HTTP para o projeto inteiro</h3><p><code>http_defaults</code> (no topo, ou numa entrada de <code>folders:</code> para uma subpasta) guarda <code>headers</code> (lista de <code>name</code>/<code>value</code>, <code>enabled: false</code> opcional), <code>auth</code> e <code>options</code> que todo comando HTTP abaixo <a href='help://commands_http'>herda</a>. Coloque segredos numa variável (<code>token: "{{API_TOKEN}}"</code>), nunca como texto literal.</p>
+<h3>Pastas de projeto</h3>
+<p>Em vez de um arquivo, o projeto pode ser uma pasta (<code>nome.kai/</code> ou <code>.kai/</code>) com os comandos em vários arquivos, mais scripts, dados de coleções, notas e imagens. Um <code>.kai.zip</code> serve só para enviar: extraia antes de usar.</p>

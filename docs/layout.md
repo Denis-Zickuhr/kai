@@ -109,6 +109,7 @@ Floating windows are independent windows (clicking one — pinned on top or not 
 | **Runner** | the default, 2 × 2: commands left, Output right |
 | **Classic** | the old arrangement, 1 × 2: commands on top, Output below |
 | **Compact** | only the command list; the Output comes back when you run something |
+| **Terminal** | only the Output, on the whole window, without its panel header or the status bar; run things from its **+** and magnifier or the command palette |
 | **HTTP** | commands and a wide Output on the right |
 | **Reading** | commands alone on the left, the Document on top of the Output on the right |
 | **Triple** | 3 × 1: commands, Output and Document side by side |

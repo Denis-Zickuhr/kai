@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QObject>
 #include <QMap>
 #include <QSet>
@@ -74,6 +75,7 @@ struct SettingsData {
     QString uiDensity = QStringLiteral("comfortable");
     // Canto: 0 = reto, 1 = suave (padrão), 2 = arredondado (Material).
     int uiCornerStyle = 1;
+    bool uiBorderless = true; // padrão só de instalação nova (ver loadSettings)
     // Linhas de conexão da árvore: 0 = nativa do Qt (some assim que um QSS de app é aplicado), 1 =
     // nenhuma (só o indicador de expandir), 2 = contínua (uma linha vertical por nível, padrão).
     int treeConnectorStyle = 2;
@@ -321,6 +323,8 @@ public:
 
     // Escrita atômica (tmp + rename).
     bool saveSettings(const SettingsData &data);
+    // O conteúdo do settings.json para `data` (Configurações compara páginas modificadas por ele).
+    static QJsonObject settingsToJson(const SettingsData &data);
 
     // Mesma política de recuperação dos demais arquivos.
     QVector<Collection> loadCollections();

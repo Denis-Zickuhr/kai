@@ -280,6 +280,7 @@ const QSet<QString> &commandKeys()
         QStringLiteral("terminal_target"), QStringLiteral("compact_output"),
         QStringLiteral("ignore_exit_code"), QStringLiteral("auto_run"),
         QStringLiteral("auto_run_delay_sec"), QStringLiteral("order"), QStringLiteral("params"),
+        QStringLiteral("history_limit"),
         QStringLiteral("responders"), QStringLiteral("execution_conditions"),
         QStringLiteral("condition_combinator"), QStringLiteral("condition_skip_behavior"),
         QStringLiteral("hooks"), QStringLiteral("inherit_folder_hooks"), QStringLiteral("id"), QStringLiteral("cli_path"),
@@ -621,7 +622,7 @@ void validateCommand(ValidationResult &result, const QJsonValue &value, const QS
         requireBool(result, obj, path, flag);
     }
     for (const QString &number : {QStringLiteral("order"), QStringLiteral("auto_run_delay_sec"),
-                                  QStringLiteral("kip_auto_close_delay_sec")}) {
+                                  QStringLiteral("kip_auto_close_delay_sec"), QStringLiteral("history_limit")}) {
         requireNumber(result, obj, path, number);
     }
     requireEnum(result, obj, path, QStringLiteral("cli_working_dir"),

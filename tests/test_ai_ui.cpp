@@ -229,18 +229,15 @@ private slots:
         CommandsData commands;
         QVector<Collection> collections;
         SettingsDialog dialog(ConfigManager().loadSettings(), {QStringLiteral("kai-dark")}, QString(), commands, collections, [] {}, [] {}, nullptr, {}, m_theme.get());
-        AiTab *tab = dialog.findChild<AiTab *>();
+        QVERIFY(dialog.openPage(QStringLiteral("aiassistant")));
+        auto *tab = static_cast<AiTab *>(dialog.ensurePage(QStringLiteral("aiassistant")));
         QVERIFY(tab);
         QVERIFY(!dialog.aiSettingsChanged());
         QCOMPARE(dialog.buildAiSettings().profiles.size(), 1);
         QCOMPARE(dialog.buildAiSettings().profiles.first().apiKey, QStringLiteral("k")); // a chave continua no objeto
         tab->maxStepsField()->setValue(tab->maxStepsField()->value() + 1);
         QVERIFY(dialog.aiSettingsChanged());
-        bool found = false;
-        for (QListWidget *nav : dialog.findChildren<QListWidget *>()) {
-            for (int i = 0; i < nav->count(); ++i) found = found || nav->item(i)->text() == QStringLiteral("AI");
-        }
-        QVERIFY(found);
+        QVERIFY(dialog.pageIds().contains(QStringLiteral("aiproviders")));
         const QJsonDocument doc(QJsonDocument::fromJson(ConfigManager::exportGlobal(dialog.buildSettings(), commands).toUtf8()));
         QVERIFY(!doc.toJson().contains("api_key"));
     }
@@ -257,7 +254,8 @@ private slots:
         CommandsData commands;
         QVector<Collection> collections;
         SettingsDialog dialog(ConfigManager().loadSettings(), {QStringLiteral("kai-dark")}, QString(), commands, collections, [] {}, [] {}, nullptr, {}, m_theme.get());
-        AiTab *tab = dialog.findChild<AiTab *>();
+        QVERIFY(dialog.openPage(QStringLiteral("aiassistant")));
+        auto *tab = static_cast<AiTab *>(dialog.ensurePage(QStringLiteral("aiassistant")));
         QVERIFY(tab->clearButton()->isEnabled());
         emit tab->clearConversationsRequested(); // o usuário já confirmou
         QVERIFY(store.list().isEmpty());

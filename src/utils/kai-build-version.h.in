@@ -1,0 +1,7 @@
+#pragma once
+
+// Gerado pelo CMake. A versão fica aqui, e não em definições globais: trocar o sufixo (o build de teste sorteia uma
+// palavra) recompila só quem inclui este arquivo, e não o projeto inteiro.
+#define KAI_VERSION_STRING "@KAI_VERSION_STRING@"
+#define KAI_VERSION_CORE "@PROJECT_VERSION@"
+#define KAI_VERSION_PRERELEASE "@KAI_VERSION_PRERELEASE@"

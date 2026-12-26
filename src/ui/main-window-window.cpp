@@ -288,6 +288,7 @@ void MainWindow::applyAppearanceSettings()
 
     utils::tokens::Effects fx;
     fx.cornerStyle = st.uiCornerStyle;
+    fx.borderless = st.uiBorderless;
     utils::tokens::setEffects(fx);
     // Desligado, hasGradient() de qualquer slot retorna false mesmo que o tema declare as variáveis (ver design-tokens.h).
     utils::tokens::setGradientsEnabled(false);
@@ -298,6 +299,7 @@ void MainWindow::applyAppearanceSettings()
         setStyleSheet(buildModernStylesheet());
     }
     applyWindowBackdrop(this);
+    updateStatusLineVisibility(); // margens conforme a densidade
     applyElevation(m_terminalDrawer, 1);
     if (m_dock) {
         m_dock->refreshFloatingStyle();
@@ -581,6 +583,7 @@ void MainWindow::showEvent(QShowEvent *event)
     // trocar os hints da janela recria a janela nativa.
     m_nativeSnap = enableNativeSnap(this);
     updateWindowShape(); // a janela nativa existe agora: aplica os cantos nativos (Windows)
+    markVersionSeen();
     // Só na primeira exibição: reexibir (atalho global, bandeja, restaurar) devolve o foco ao widget em que o usuário
     // estava, e não à árvore, que também refazia a seleção. Adiado: o layout precisa estar assentado e o foco não pode
     // ser roubado por outro widget do setup.

@@ -91,7 +91,7 @@ void MainWindow::setupTrayIcon()
         }
         for (const QString &id : std::as_const(m_recentCommandIds)) {
             const auto found = m_commandsById.constFind(id);
-            if (found == m_commandsById.constEnd() || found->hidden || core::isFolderActionCommandId(id)) {
+            if (found == m_commandsById.constEnd() || found->hidden || core::isVirtualCommandId(id)) {
                 continue;
             }
             state.recentIds << id;

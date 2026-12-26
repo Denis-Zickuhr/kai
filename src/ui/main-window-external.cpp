@@ -349,6 +349,7 @@ bool MainWindow::runCommandByName(const QString &name, QString &message)
     // Um comando oculto sem parâmetros roda em segundo plano: nem traz a janela nem mexe na Saída.
     const bool quiet = matches.first()->hidden && !matches.first()->kip && matches.first()->params.isEmpty();
     if (!quiet && !(matches.first()->kip && matches.first()->kipOpenInWindow)) {
+        dismissWhatsNew();
         showAndRaise("CLI: run");
     }
     if (quiet) {
@@ -483,6 +484,7 @@ bool MainWindow::attachProcessByName(const QString &arg, QString &message)
         message = why;
         return false;
     }
+    dismissWhatsNew();
     showAndRaise("CLI: attach");
     reconnectTerminalToCommand(cid);
     message = utils::tr(QStringLiteral("cli.attach.done")).arg(cname);

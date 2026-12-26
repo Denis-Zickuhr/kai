@@ -6,10 +6,8 @@
 #include <QJsonValue>
 #include <QRegularExpression>
 #include <QUrl>
+#include "kai-build-version.h"
 
-#ifndef KAI_VERSION_STRING
-#define KAI_VERSION_STRING "0.0.0"
-#endif
 
 namespace kai::core {
 

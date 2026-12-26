@@ -1,4 +1,9 @@
 #include <QAction>
+#include <QApplication>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QPushButton>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -19,6 +24,8 @@
 #include "core/config-manager.h"
 #include "core/models.h"
 #include "non-fresh-config.h"
+#include "utils/design-tokens.h"
+#include "ui/features/command-editor/command-editor-dialog.h"
 #include "ui/features/command-editor/command-tree-widget.h"
 #include "ui/features/output/output-tabs-bar.h"
 #include "ui/features/ai/ai-chat-window.h"
@@ -112,6 +119,59 @@ private slots:
         qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
     }
 
+    // Crash real: "Editar" pelo menu de contexto + "Aplicar" remontava a árvore com o menu (objeto de pilha, filho dela)
+    // ainda vivo, e a destruição da árvore chamava free() num endereço de pilha.
+    void applyingAnEditOpenedFromTheContextMenuKeepsTheAppAlive()
+    {
+        seed({shell(QStringLiteral("c1"), QStringLiteral("Subir"), QStringLiteral("echo 1"))});
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *tree = window.findChild<CommandTreeWidget *>();
+        QVERIFY(tree);
+        QTreeWidget *view = nullptr;
+        QTreeWidgetItem *item = nullptr;
+        for (QTreeWidget *candidate : tree->findChildren<QTreeWidget *>()) {
+            const auto found = candidate->findItems(QStringLiteral("Subir"), Qt::MatchExactly | Qt::MatchRecursive);
+            if (!found.isEmpty()) {
+                view = candidate;
+                item = found.first();
+            }
+        }
+        QVERIFY(view && item);
+        view->setCurrentItem(item);
+
+        QTimer::singleShot(100, this, []() {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu) return;
+            for (QAction *action : menu->actions()) {
+                if (action->text() == utils::tr(QStringLiteral("ctx.command.edit"))) {
+                    menu->setActiveAction(action);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                    return;
+                }
+            }
+            menu->close();
+        });
+        bool applied = false;
+        QTimer::singleShot(2000, this, [&applied]() {
+            auto *dialog = qobject_cast<CommandEditorDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            dialog->findChild<QLineEdit *>(QStringLiteral("cliPathField"))->setText(QStringLiteral("subir"));
+            QPushButton *apply = dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply);
+            QTest::keyClick(dialog, Qt::Key_Shift);
+            QTest::qWait(50);
+            applied = apply->isEnabled();
+            apply->click();
+            QTest::qWait(100); // o deleteLater da árvore antiga roda aqui, dentro do loop do diálogo
+            dialog->reject();
+        });
+        const QPoint pos = view->visualItemRect(item).center();
+        QMetaObject::invokeMethod(view, "customContextMenuRequested", Qt::DirectConnection, Q_ARG(QPoint, pos));
+        QTRY_VERIFY(applied);
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+    }
+
     // O ponto da arquitetura: mover o painel só o reparenta. Uma execução em andamento, as guias e o texto da Saída
     // sobrevivem a qualquer mudança de zona.
     void movingTheOutputKeepsARunningCommandItsTabsAndItsText()
@@ -150,6 +210,158 @@ private slots:
 
         QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().at(0).status, OutputTabStatus::Success, 8000);
         QVERIFY(window.storedOutputFor(QStringLiteral("a")).contains(QStringLiteral("alpha-end")));
+    }
+
+    // Perspectiva Terminal: sem cabeçalho do painel, sem barra de status e quase sem margem; voltar devolve tudo.
+    void theOutputOnlyLayoutDropsTheExtraChrome()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo 1"))});
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        settings.uiBorderless = false; // a moldura que some é a de quem usa bordas
+        QVERIFY(config.saveSettings(settings));
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        DockHost *dock = window.dockHost();
+        auto *status = window.findChild<StatusLine *>();
+        QVERIFY(status);
+        const QMargins normal = dock->parentWidget()->layout()->contentsMargins();
+
+        dock->applyLayout(LayoutModel::preset(LayoutModel::Preset::Terminal));
+        QTest::qWait(50);
+        QVERIFY(dock->isOutputOnly());
+        QVERIFY(!status->isVisible());
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        QCOMPARE(drawer->layout()->contentsMargins(), QMargins());
+        QVERIFY(dock->parentWidget()->layout()->contentsMargins().left() < normal.left());
+        const Zone zone = *dock->model().zoneOf(view_id::kOutput);
+        QVERIFY(!dock->zoneWidget(zone)->findChild<QWidget *>(QStringLiteral("zoneTabStrip"))
+                || !dock->zoneWidget(zone)->findChild<QWidget *>(QStringLiteral("zoneTabStrip"))->isVisible());
+
+        dock->applyLayout(LayoutModel::preset(LayoutModel::Preset::Classic));
+        QTest::qWait(50);
+        QVERIFY(status->isVisible());
+        QVERIFY(drawer->layout()->contentsMargins().left() > 0);
+        QCOMPARE(dock->parentWidget()->layout()->contentsMargins(), normal);
+    }
+
+    // Densidade compacta: a janela inteira fica chapada, como a perspectiva Terminal; "sem bordas" tira também a linha.
+    void compactDensityFlattensTheWholeWindow()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo 1"))});
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        settings.uiDensity = QStringLiteral("compact");
+        QVERIFY(config.saveSettings(settings));
+        {
+            MainWindow window;
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            const QLayout *content = window.dockHost()->parentWidget()->layout();
+            QVERIFY(content->contentsMargins().left() > 0 && content->contentsMargins().left() < 16);
+            QCOMPARE(content->contentsMargins().left(), content->contentsMargins().bottom());
+            QCOMPARE(content->spacing(), 0);
+            QVERIFY(!window.findChild<StatusLine *>()->isVisible());
+        }
+        settings.uiBorderless = true;
+        QVERIFY(config.saveSettings(settings));
+        {
+            MainWindow window;
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QVERIFY(window.dockHost()->parentWidget()->layout()->contentsMargins().left() > 0);
+        }
+        utils::tokens::setDensity(utils::tokens::Density::Comfortable);
+        utils::tokens::setEffects({});
+    }
+
+    // "Sem bordas" arredonda os painéis soltos; o que ocupa a janela (perspectiva Terminal) não: sobravam pixels no canto.
+    void theOutputOnlyPanelHasNoRoundedCornersEvenWithoutBorders()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo 1"))});
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        settings.uiBorderless = true;
+        QVERIFY(config.saveSettings(settings));
+        {
+            MainWindow window;
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            DockHost *dock = window.dockHost();
+            auto shownCorners = [dock]() {
+                QTest::qWait(50);
+                int shown = 0;
+                for (const QWidget *corner : dock->findChildren<QWidget *>(QStringLiteral("panelCorner"))) {
+                    shown += corner->isVisible() ? 1 : 0;
+                }
+                return shown;
+            };
+            dock->applyLayout(LayoutModel::preset(LayoutModel::Preset::Classic));
+            QVERIFY(shownCorners() > 0);
+            dock->applyLayout(LayoutModel::preset(LayoutModel::Preset::Terminal));
+            QCOMPARE(shownCorners(), 0);
+        }
+        utils::tokens::setEffects({});
+    }
+
+    // Com bordas, as linhas do chat paravam a alguns pixels da moldura do painel: ele encosta na borda (só o 1px dela).
+    void theAiChatLinesReachThePanelFrame()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo 1"))});
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        settings.uiBorderless = false;
+        settings.uiDensity = QStringLiteral("comfortable");
+        QVERIFY(config.saveSettings(settings));
+        core::AiSettings ai;
+        core::AiProfile profile;
+        profile.id = QStringLiteral("p");
+        profile.name = QStringLiteral("P");
+        profile.model = QStringLiteral("m");
+        profile.apiKey = QStringLiteral("k");
+        ai.profiles.append(profile);
+        ai.defaultProfileId = profile.id;
+        QVERIFY(config.saveAiSettings(ai));
+        {
+            MainWindow window;
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            window.dockHost()->revealView(layout::view_id::kAiChat);
+            QTest::qWait(50);
+            auto *chat = window.findChild<AiChatWindow *>();
+            QVERIFY(chat);
+            QWidget *card = chat->parentWidget();
+            while (card && card->objectName() != QStringLiteral("panelCard")) {
+                card = card->parentWidget();
+            }
+            QVERIFY(card);
+            QCOMPARE(card->layout()->contentsMargins(), QMargins(1, 1, 1, 1));
+        }
+        config.saveAiSettings(core::AiSettings{});
+        utils::tokens::setEffects({});
+    }
+
+    // Sem bordas e sem execução, a área vazia da Saída vai até as beiradas (o respiro é só do terminal).
+    void theEmptyOutputFillsItsPanelWithoutBorders()
+    {
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo 1"))});
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        settings.uiBorderless = true;
+        QVERIFY(config.saveSettings(settings));
+        {
+            MainWindow window;
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QVERIFY(window.findChild<CommandTreeWidget *>()->selectCommand(QStringLiteral("a")));
+            QTest::qWait(200);
+            auto *body = window.findChild<QStackedWidget *>(QStringLiteral("outputBodyStack"));
+            QVERIFY(body);
+            QCOMPARE(body->contentsMargins(), QMargins());
+        }
+        utils::tokens::setEffects({});
     }
 
     void theViewMenuListsThePanelsAndClosesAndReopensThem()

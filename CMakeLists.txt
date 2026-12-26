@@ -10,9 +10,8 @@ if(KAI_VERSION_PRERELEASE)
 else()
     set(KAI_VERSION_STRING "${PROJECT_VERSION}")
 endif()
-add_compile_definitions(KAI_VERSION_STRING="${KAI_VERSION_STRING}"
-                        KAI_VERSION_CORE="${PROJECT_VERSION}"
-                        KAI_VERSION_PRERELEASE="${KAI_VERSION_PRERELEASE}")
+configure_file(src/utils/kai-build-version.h.in ${CMAKE_BINARY_DIR}/generated-version/kai-build-version.h @ONLY)
+include_directories(${CMAKE_BINARY_DIR}/generated-version)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -159,6 +158,10 @@ add_library(kai-core ${KAI_LIB_TYPE}
     src/core/update-model.cpp
     src/core/update-state.h
     src/core/update-state.cpp
+    src/core/boot-state.h
+    src/core/boot-state.cpp
+    src/core/pinned-terminals.h
+    src/core/pinned-terminals.cpp
     src/core/install-kind.h
     src/core/install-kind.cpp
     src/core/store-model.h
@@ -451,6 +454,8 @@ endif()
 add_library(kai-ui ${KAI_LIB_TYPE}
     src/utils/design-tokens.h
     src/utils/design-tokens.cpp
+    src/utils/theme-builder.h
+    src/utils/theme-builder.cpp
     src/ui/app-stylesheet.h
     src/ui/app-stylesheet.cpp
     src/ui/features/collections/export-dialog.h
@@ -701,10 +706,28 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/shared/top-utility-bar.cpp
     src/ui/features/settings/settings-dialog.h
     src/ui/features/settings/settings-dialog.cpp
-    src/ui/features/settings/tabs/general-tab.h
-    src/ui/features/settings/tabs/general-tab.cpp
-    src/ui/features/settings/tabs/appearance-tab.h
-    src/ui/features/settings/tabs/appearance-tab.cpp
+    src/ui/shared/section-nav.h
+    src/ui/shared/section-nav.cpp
+    src/ui/shared/editor-footer.h
+    src/ui/shared/editor-footer.cpp
+    src/ui/features/settings/form-page.h
+    src/ui/features/settings/form-page.cpp
+    src/ui/features/settings/form-pages.h
+    src/ui/features/settings/form-pages.cpp
+    src/ui/features/settings/theme-picker.h
+    src/ui/features/settings/theme-picker.cpp
+    src/ui/features/settings/theme-creator-dialog.h
+    src/ui/features/settings/theme-creator-dialog.cpp
+    src/ui/features/settings/settings-search-keys.h
+    src/ui/features/settings/settings-search-keys.cpp
+    src/ui/shared/paged-dialog/settings-page.h
+    src/ui/shared/paged-dialog/function-page.h
+    src/ui/shared/paged-dialog/paged-dialog.h
+    src/ui/shared/paged-dialog/paged-dialog.cpp
+    src/ui/shared/paged-dialog/page-tree.h
+    src/ui/shared/paged-dialog/page-tree.cpp
+    src/ui/shared/paged-dialog/search-highlight.h
+    src/ui/shared/paged-dialog/search-highlight.cpp
     src/ui/features/settings/tabs/layout-tab.h
     src/ui/features/settings/tabs/layout-tab.cpp
     src/ui/features/settings/tabs/shortcuts-tab.h
@@ -819,7 +842,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/layout/fit-board.cpp
     src/ui/layout/panel-card.h
     src/ui/layout/panel-card.cpp
-    src/ui/shared/card-light.cpp
+    src/ui/shared/panel-corners.h
+    src/ui/shared/panel-corners.cpp
     src/ui/layout/layout-controller.h
     src/ui/layout/layout-controller.cpp
     src/ui/main-window.h
@@ -880,6 +904,8 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/external-run-session.cpp
     src/ui/shared/welcome-screen.h
     src/ui/shared/welcome-screen.cpp
+    src/ui/shared/whats-new.h
+    src/ui/shared/whats-new.cpp
     src/ui/shared/expand-collapse-bar.h
     src/ui/shared/expand-collapse-bar.cpp
     src/ui/shared/overflow-indicator.h

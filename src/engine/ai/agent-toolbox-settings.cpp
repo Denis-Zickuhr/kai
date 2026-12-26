@@ -539,7 +539,7 @@ QString saveFailure(const QString &error)
 
 // --- Criação de temas ---------------------------------------------------------------------------------------------
 
-constexpr int kThemeSchemaVersion = 7;
+constexpr int kThemeSchemaVersion = 9;
 
 const QStringList &themeRequiredVariables()
 {

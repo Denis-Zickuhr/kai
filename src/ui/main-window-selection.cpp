@@ -1,6 +1,9 @@
 
 
+#include "utils/design-tokens.h"
+#include "core/folder-actions.h"
 #include "core/http-resolve.h"
+#include "ui/features/output/terminal-drawer.h"
 #include "ui/main-window.h"
 #include "utils/translation-manager.h"
 
@@ -24,6 +27,8 @@
 
 #include "ui/features/docs/document-panel.h"
 #include "ui/shared/welcome-screen.h"
+#include "ui/shared/help-dialog.h"
+#include "core/boot-state.h"
 
 namespace kai::ui {
 
@@ -282,7 +287,8 @@ void MainWindow::reloadCommandTree()
     // Um comando apagado que ainda roda continua conhecido: a guia dele segue com nome e pode ser focada.
     QVector<core::Command> stillRunning;
     for (const QString &id : std::as_const(m_outputTabOrder)) {
-        if (const auto found = m_commandsById.constFind(id); found != m_commandsById.constEnd() && isCommandRunning(id)) {
+        if (const auto found = m_commandsById.constFind(id); found != m_commandsById.constEnd()
+            && (isCommandRunning(id) || core::isProfileShellCommandId(id))) {
             stillRunning.append(*found);
         }
     }
@@ -332,14 +338,34 @@ void MainWindow::updateWelcomeScreenVisibility()
     // Instalação limpa = nenhum comando e nenhuma pasta (uma pasta vazia num app em uso não conta).
     const bool isFreshInstall = m_commandsData.commands.isEmpty() && m_commandsData.folders.isEmpty();
     // Fechar a tela não a reabre com o app vazio; só handleShowWelcomeRequested() zera m_welcomeScreenDismissed.
-    const bool showWelcome = isFreshInstall && !m_welcomeScreenDismissed;
+    const bool showWelcome = (isFreshInstall && !m_welcomeScreenDismissed) || m_whatsNew;
     // A Saída começa recolhida na tela de boas-vindas; a expansão volta pelo primeiro comando executado.
-    if (showWelcome && m_terminalDrawer) {
+    // Nas novidades não: recolher mexeria no layout de quem já usa o app.
+    if (showWelcome && !m_whatsNew && m_terminalDrawer) {
         m_terminalDrawer->setExpanded(false);
     }
     setWelcomeMode(showWelcome);
     if (m_statusLine) {
-        m_statusLine->setVisible(!showWelcome);
+        updateStatusLineVisibility();
+    }
+}
+
+void MainWindow::updateStatusLineVisibility()
+{
+    if (m_statusLine) {
+        m_statusLine->setVisible(!m_welcomeMode && !utils::tokens::flatChrome() && !(m_dock && m_dock->isOutputOnly()));
+    }
+    // Só a Saída: ela ocupa a janela até as bordas, sem moldura.
+    if (m_content && m_content->layout()) {
+        const bool bare = !m_welcomeMode && m_dock && m_dock->isOutputOnly();
+        const bool flat = utils::tokens::flatChrome();
+        // Compacto: só um respiro em volta; a perspectiva Terminal vai até as bordas.
+        const int rim = utils::tokens::space(3);
+        m_content->layout()->setContentsMargins(bare ? QMargins() : flat ? QMargins(rim, rim, rim, rim) : QMargins(16, 8, 16, 16));
+        m_content->layout()->setSpacing(flat ? 0 : 12);
+        if (m_terminalDrawer) {
+            m_terminalDrawer->setBare(bare);
+        }
     }
 }
 
@@ -359,6 +385,7 @@ void MainWindow::setWelcomeMode(bool welcome)
 void MainWindow::handleWelcomeScreenClosed()
 {
     m_welcomeScreenDismissed = true;
+    m_whatsNew = false;
     updateWelcomeScreenVisibility();
 }
 
@@ -366,7 +393,60 @@ void MainWindow::handleShowWelcomeRequested()
 {
     // Reabre mesmo com comandos cadastrados, ao contrário de updateWelcomeScreenVisibility().
     m_welcomeScreenDismissed = false;
+    if (m_welcomeScreen) {
+        m_welcomeScreen->setUpdateMode(false);
+    }
     setWelcomeMode(true);
+}
+
+void MainWindow::announceVersion(const QString &version)
+{
+    const QString path = core::bootStatePath(m_configManager.configDirPath());
+    const core::BootState state = core::loadBootState(path);
+    if (state.lastBootVersion == version) {
+        return;
+    }
+    const bool hasData = !m_commandsData.commands.isEmpty() || !m_commandsData.folders.isEmpty();
+    if (!core::hasVersionBump(state, version, hasData)) {
+        core::saveBootState(path, {version});
+        return;
+    }
+    // Só registra quando a tela aparecer: com "Iniciar visível" desligado o usuário pode nem abrir a janela neste boot.
+    m_unseenVersion = version;
+    m_whatsNew = true;
+    if (m_welcomeScreen) {
+        m_welcomeScreen->setUpdateMode(true);
+    }
+    updateWelcomeScreenVisibility();
+    if (isVisible()) {
+        markVersionSeen();
+    }
+}
+
+void MainWindow::markVersionSeen()
+{
+    if (m_unseenVersion.isEmpty()) {
+        return;
+    }
+    if (!core::saveBootState(core::bootStatePath(m_configManager.configDirPath()), {m_unseenVersion})) {
+        utils::Logger::warning(kLogTag, QStringLiteral("Não foi possível gravar o boot-state.json."));
+    }
+    m_unseenVersion.clear();
+}
+
+void MainWindow::dismissWhatsNew()
+{
+    if (m_whatsNew) {
+        handleWelcomeScreenClosed();
+    }
+}
+
+void MainWindow::handleWelcomeHelpRequested(const QString &topicId)
+{
+    HelpDialog dialog(this);
+    connect(&dialog, &HelpDialog::checkUpdatesRequested, this, [this, &dialog]() { showUpdateDialog(&dialog); });
+    dialog.showTopic(topicId);
+    dialog.exec();
 }
 
 void MainWindow::centerOnActiveScreen()
@@ -404,6 +484,7 @@ void MainWindow::handleCommandActivated(const QString &commandId)
     // parâmetros é um loop modal, e ao confirmar o índice é reconstruído (comandos
     // virtuais das ações apagados e recriados) — uma referência ficaria pendurada.
     const core::Command command = it.value();
+    dismissWhatsNew(); // rodar algo com a tela aberta esconderia a saída
 
     // Em execução em background: reconecta em vez de disparar outra por cima. Precisa checar o status Running além de
     // isTracked(), que continua true depois do fim do processo (o ProcessManager guarda o último até outra execução).

@@ -10,6 +10,7 @@
 #include "core/update-model.h"
 #include "core/update-state.h"
 #include "utils/translation-manager.h"
+#include "kai-build-version.h"
 
 namespace kai::cli {
 

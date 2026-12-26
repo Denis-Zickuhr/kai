@@ -268,6 +268,7 @@ QString ConfigManager::exportGlobal(const SettingsData &settings, const Commands
     settingsObj["active_theme"] = settings.activeTheme;
     settingsObj["ui_density"] = settings.uiDensity;
     settingsObj["ui_corner_style"] = settings.uiCornerStyle;
+    settingsObj["ui_borderless"] = settings.uiBorderless;
     settingsObj["tree_connector_style"] = settings.treeConnectorStyle;
     settingsObj["tree_look"] = settings.treeLook;
     settingsObj["commands_background_image"] = settings.commandsBackgroundImage;

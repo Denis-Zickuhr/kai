@@ -4,6 +4,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include "kai-build-version.h"
 
 namespace kai::engine {
 

@@ -541,6 +541,7 @@ QJsonObject Command::toJson() const
     if (interactiveTerminal) obj["interactive_terminal"] = true;
     if (formattedOutput) obj["formatted_output"] = true;
     if (terminalActions) obj["terminal_actions"] = true;
+    if (historyLimit > 0) obj["history_limit"] = historyLimit;
     if (kip) obj["kip"] = true;
     if (kipOpenInWindow) obj["kip_window"] = true;
     if (kipAutoCloseWindow) obj["kip_auto_close"] = true;
@@ -635,6 +636,7 @@ Command Command::fromJson(const QJsonObject &obj)
     c.interactiveTerminal = obj.value("interactive_terminal").toBool(false);
     c.formattedOutput = obj.value("formatted_output").toBool(false);
     c.terminalActions = obj.value("terminal_actions").toBool(false);
+    c.historyLimit = qMax(0, obj.value("history_limit").toInt(0));
     c.kip = obj.value("kip").toBool(false);
     c.kipOpenInWindow = obj.value("kip_window").toBool(false);
     c.kipAutoCloseWindow = obj.value("kip_auto_close").toBool(false);

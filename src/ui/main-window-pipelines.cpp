@@ -138,7 +138,7 @@ void MainWindow::handleRunbookFinished(const QString &commandId, const engine::R
         rec.durationMs = rec.startedAt.msecsTo(QDateTime::currentDateTime());
         rec.success = success;
         rec.output = m_commandLogs.value(commandId);
-        m_runHistory.append(rec);
+        recordRun(rec);
     }
     if (!success && !cancelled && !isKipViewVisible(commandId)) {
         const QString detail = result.message.trimmed();

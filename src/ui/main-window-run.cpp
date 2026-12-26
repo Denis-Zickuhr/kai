@@ -301,12 +301,12 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
         }
     }
 
-    if (!m_scheduledRun && !core::isFolderActionCommandId(command.id)) {
+    if (!m_scheduledRun && !core::isVirtualCommandId(command.id)) {
         noteRecentCommand(command.id);
     }
 
     // Ação de pasta: pipeline e ambiente próprios, em paralelo.
-    if (core::isFolderActionCommandId(command.id)) {
+    if (core::isVirtualCommandId(command.id)) {
         startFolderAction(command, paramValues);
         return;
     }
@@ -521,6 +521,13 @@ void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceI
     }
 }
 
+void MainWindow::recordRun(core::RunRecord record)
+{
+    const auto it = m_commandsById.constFind(record.commandId);
+    record.keep = it != m_commandsById.constEnd() ? it->historyLimit : 0;
+    m_runHistory.append(record);
+}
+
 void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawText, bool isError)
 {
     const QString text = extractTerminalActions(commandId, rawText);
@@ -568,7 +575,7 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
     // conexão de propósito). Também não puxam a Saída: ação de pasta (só o clique no ícone a conecta), comando oculto em
     // segundo plano e comando com painel próprio.
     if (m_connectedTerminalCommandId.isEmpty() && !m_commandTree->currentSelectionIsFolder()
-        && !core::isFolderActionCommandId(commandId) && !m_quietRunIds.contains(commandId)
+        && !core::isVirtualCommandId(commandId) && !m_quietRunIds.contains(commandId)
         && !livesInPanel(commandId)) {
         m_connectedTerminalCommandId = commandId;
     m_terminalDrawer->setCurrentCommandId(commandId);
@@ -664,7 +671,7 @@ void MainWindow::handlePipelineFinished(const engine::PipelineResult &result)
             rec.durationMs = rec.startedAt.msecsTo(QDateTime::currentDateTime());
             rec.success = result.success;
             rec.output = m_commandLogs.value(finishedId);
-            m_runHistory.append(rec);
+            recordRun(rec);
         }
         updateRunningCommandStatus();
         return;
@@ -789,7 +796,7 @@ void MainWindow::handlePipelineFinished(const engine::PipelineResult &result)
             rec.durationMs = rec.startedAt.msecsTo(QDateTime::currentDateTime());
             rec.success = result.success;
             rec.output = m_commandLogs.value(m_connectedTerminalCommandId);
-            m_runHistory.append(rec);
+            recordRun(rec);
         }
     }
 }

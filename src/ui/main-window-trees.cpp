@@ -310,7 +310,8 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
     using T = CommandTreeWidget;
     connect(tree, &T::commandActivated, this, &MainWindow::handleCommandActivated);
     connect(tree, &T::sideTabsWidthChanged, this, &MainWindow::setTreeSideTabsWidth);
-    connect(tree, &T::editRequested, this, &MainWindow::handleEditRequested);
+    // Enfileirada: o editor remonta a árvore ao "Aplicar", então só abre depois que o menu/botão dela terminou.
+    connect(tree, &T::editRequested, this, &MainWindow::handleEditRequested, Qt::QueuedConnection);
     connect(tree, &T::deleteRequested, this, &MainWindow::handleDeleteRequested);
     connect(tree, &T::projectSyncRequested, this, &MainWindow::startProjectSync);
     connect(tree, &T::pinAsPanelRequested, this, &MainWindow::pinKipPanel);
@@ -326,9 +327,9 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
         reloadCommandTree();
     });
     connect(tree, &T::duplicateRequested, this, &MainWindow::handleDuplicateRequested);
-    connect(tree, &T::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested);
-    connect(tree, &T::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested);
-    connect(tree, &T::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested);
+    connect(tree, &T::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested, Qt::QueuedConnection);
+    connect(tree, &T::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested, Qt::QueuedConnection);
+    connect(tree, &T::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested, Qt::QueuedConnection);
     connect(tree, &T::collectionDuplicateRequested, this, &MainWindow::handleCollectionDuplicateRequested);
     connect(tree, &T::collectionDeleteRequested, this, &MainWindow::handleCollectionDeleteRequested);
     connect(tree, &T::newFolderRequested, this, [this](const QString &folderId) {

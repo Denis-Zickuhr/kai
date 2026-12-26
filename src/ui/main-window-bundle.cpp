@@ -205,6 +205,7 @@ void MainWindow::convertProjectToBundle(const QString &folderId)
                     utils::tr(QStringLiteral("bundle.convert.question")).arg(name),
                     QMessageBox::Yes | QMessageBox::Cancel, this);
     auto *scripts = new QCheckBox(utils::tr(QStringLiteral("bundle.convert.scripts")), &box);
+    scripts->setProperty("kaiRole", QStringLiteral("switch"));
     scripts->setChecked(true);
     box.setCheckBox(scripts);
     auto *keep = box.addButton(utils::tr(QStringLiteral("bundle.convert.keep_old")), QMessageBox::AcceptRole);

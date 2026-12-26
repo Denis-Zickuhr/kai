@@ -39,6 +39,7 @@
 #include "cli/cli-version-check.h"
 #include "core/config-manager.h"
 #include "core/store-preview.h"
+#include "kai-build-version.h"
 
 namespace {
 
@@ -368,6 +369,9 @@ int main(int argc, char *argv[])
 
     // MainWindow::shouldStartVisible() é decisão binária de settings.startVisible e nunca consulta o atalho global
     // (um fallback condicionado a ele reabria a janela sozinha com a opção desligada).
+    window.restorePinnedTerminals();
+    window.announceVersion(QStringLiteral(KAI_VERSION_STRING));
+
     if (window.shouldStartVisible() && !startHidden) {
         utils::Logger::info("Main", QStringLiteral("Iniciando com a janela visível."));
         window.show();

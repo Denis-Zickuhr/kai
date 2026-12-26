@@ -184,6 +184,7 @@ bool ConfigManager::mergeImportResult(const ImportResult &result)
         currentSettings.activeTheme = result.settings.activeTheme;
         currentSettings.uiDensity = result.settings.uiDensity;
         currentSettings.uiCornerStyle = result.settings.uiCornerStyle;
+        currentSettings.uiBorderless = result.settings.uiBorderless;
         currentSettings.treeConnectorStyle = result.settings.treeConnectorStyle;
         currentSettings.treeLook = result.settings.treeLook;
         currentSettings.commandsBackgroundImage = result.settings.commandsBackgroundImage;

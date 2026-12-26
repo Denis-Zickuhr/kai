@@ -40,6 +40,10 @@ SettingsData ConfigManager::loadSettings()
     if (root.contains("ui_corner_style")) {
         data.uiCornerStyle = root.value("ui_corner_style").toInt(data.uiCornerStyle);
     }
+    // Quem já tinha configuração e nunca escolheu segue com bordas: uma atualização não muda a cara do app.
+    if (!root.isEmpty()) {
+        data.uiBorderless = root.value("ui_borderless").toBool(false);
+    }
     if (root.contains("tree_connector_style")) {
         data.treeConnectorStyle = root.value("tree_connector_style").toInt(data.treeConnectorStyle);
     }
@@ -407,7 +411,7 @@ SettingsData ConfigManager::loadSettings()
     return data;
 }
 
-bool ConfigManager::saveSettings(const SettingsData &data)
+QJsonObject ConfigManager::settingsToJson(const SettingsData &data)
 {
     QJsonObject envObj;
     for (auto it = data.globalEnvVars.constBegin(); it != data.globalEnvVars.constEnd(); ++it) {
@@ -418,6 +422,7 @@ bool ConfigManager::saveSettings(const SettingsData &data)
     root["active_theme"] = data.activeTheme;
     root["ui_density"] = data.uiDensity;
     root["ui_corner_style"] = data.uiCornerStyle;
+    root["ui_borderless"] = data.uiBorderless;
     root["tree_connector_style"] = data.treeConnectorStyle;
     root["tree_look"] = data.treeLook;
     root["commands_background_image"] = data.commandsBackgroundImage;
@@ -592,7 +597,12 @@ bool ConfigManager::saveSettings(const SettingsData &data)
 
     root["screenshot"] = data.screenshot.clamped().toJson();
 
-    return writeJsonAtomic(settingsFilePath(), QJsonDocument(root));
+    return root;
+}
+
+bool ConfigManager::saveSettings(const SettingsData &data)
+{
+    return writeJsonAtomic(settingsFilePath(), QJsonDocument(settingsToJson(data)));
 }
 
 } // namespace kai::core

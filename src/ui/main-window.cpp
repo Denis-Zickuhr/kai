@@ -1,7 +1,7 @@
 
 
+#include "core/folder-actions.h"
 #include "ui/features/output/hook-progress-overlay.h"
-#include "ui/shared/card-light.h"
 #include "ui/features/output/actions-overlay.h"
 #include "ui/features/docs/document-panel.h"
 
@@ -318,7 +318,8 @@ void MainWindow::setupUi()
         m_commandTree->setBackground(bg.commandsBackgroundImage, bg.commandsBackgroundOpacity);
     }
     connect(m_commandTree, &CommandTreeWidget::commandActivated, this, &MainWindow::handleCommandActivated);
-    connect(m_commandTree, &CommandTreeWidget::editRequested, this, &MainWindow::handleEditRequested);
+    // Enfileirada: o editor remonta a árvore ao "Aplicar", então só abre depois que o menu/botão dela terminou.
+    connect(m_commandTree, &CommandTreeWidget::editRequested, this, &MainWindow::handleEditRequested, Qt::QueuedConnection);
     connect(m_commandTree, &CommandTreeWidget::deleteRequested, this, &MainWindow::handleDeleteRequested);
     // Scripts longos demais para a linha de comando vão para <temp>/kai-run: aqui só se limpam os antigos.
     engine::ScriptSpill::cleanupOldAsync();
@@ -371,9 +372,9 @@ void MainWindow::setupUi()
             reloadCommandTree();
         });
     connect(m_commandTree, &CommandTreeWidget::duplicateRequested, this, &MainWindow::handleDuplicateRequested);
-    connect(m_commandTree, &CommandTreeWidget::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested);
-    connect(m_commandTree, &CommandTreeWidget::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested);
-    connect(m_commandTree, &CommandTreeWidget::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested);
+    connect(m_commandTree, &CommandTreeWidget::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested, Qt::QueuedConnection);
+    connect(m_commandTree, &CommandTreeWidget::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested, Qt::QueuedConnection);
+    connect(m_commandTree, &CommandTreeWidget::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested, Qt::QueuedConnection);
     connect(m_commandTree, &CommandTreeWidget::collectionDuplicateRequested, this, &MainWindow::handleCollectionDuplicateRequested);
     connect(m_commandTree, &CommandTreeWidget::collectionDeleteRequested, this, &MainWindow::handleCollectionDeleteRequested);
     connect(m_commandTree, &CommandTreeWidget::newFolderRequested, this, [this](const QString &folderId) {
@@ -505,8 +506,13 @@ void MainWindow::setupUi()
 
     m_terminalDrawer = new TerminalDrawer(central);
     connect(m_terminalDrawer, &TerminalDrawer::detachedPanelCreated, this, [this](OutputPanel *panel, const QString &commandId) {
-        panel->addHeaderWidget(makeCommandActionStrip(commandId));
+        if (core::isProfileShellCommandId(commandId)) {
+            panel->hideLogButtons();
+        } else {
+            panel->addPinnedHeaderWidget(makeCommandActionStrip(commandId));
+        }
         attachOverlays(panel, commandId);
+        attachProcessInput(panel, commandId);
         connect(panel, &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     });
     connect(m_terminalDrawer->embeddedPanel(), &OutputPanel::discardRequested, this,
@@ -528,6 +534,8 @@ void MainWindow::setupUi()
     });
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabActivated, this, &MainWindow::activateOutputTab);
     m_terminalDrawer->outputTabs()->setQuickRunVisible(true);
+    connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::newShellRequested, this, &MainWindow::openDefaultShell);
+    connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabRenameRequested, this, &MainWindow::promptRenameTerminal);
     const core::SettingsData outputSettings = m_configManager.loadSettings();
     m_outputTabsPosition = outputSettings.outputTabsPosition;
     m_terminalDrawer->setTabsPosition(m_outputTabsPosition);
@@ -642,7 +650,6 @@ void MainWindow::setupUi()
     // Mesma moldura da Saída (regra "panelCard" em app-stylesheet.cpp).
     auto *treeContainer = new QWidget(central);
     treeContainer->setObjectName(QStringLiteral("panelCard"));
-    installCardLight(treeContainer);
     treeContainer->setAttribute(Qt::WA_StyledBackground, true);
     auto *treeContainerLayout = new QVBoxLayout(treeContainer);
     m_treeContainerLayout = treeContainerLayout;
@@ -661,6 +668,7 @@ void MainWindow::setupUi()
     connect(m_welcomeScreen, &WelcomeScreen::newCommandRequested, this, &MainWindow::handleNewCommandRequested);
     connect(m_welcomeScreen, &WelcomeScreen::checkUpdatesRequested, this, [this]() { showUpdateDialog(); });
     connect(m_welcomeScreen, &WelcomeScreen::closeRequested, this, &MainWindow::handleWelcomeScreenClosed);
+    connect(m_welcomeScreen, &WelcomeScreen::helpRequested, this, &MainWindow::handleWelcomeHelpRequested);
 
     m_horizontalSplitter = new QSplitter(Qt::Horizontal, central);
     m_horizontalSplitter->setObjectName(QStringLiteral("actionsSplitter"));

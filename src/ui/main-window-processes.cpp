@@ -256,6 +256,21 @@ void MainWindow::handleActionFinished(const QString &actionId, const engine::Pip
         m_terminalDrawer->setInteractiveAcceptingInput(false);
     }
 
+    // Um terminal de perfil não é um comando que o histórico saiba repetir.
+    if (core::isProfileShellCommandId(actionId)) {
+        updateRunningCommandStatus();
+        // `exit` fecha a guia. Uma que morre logo ao abrir com erro fica, para o motivo ser lido.
+        // Parar (ou "parar tudo") não pode desfazer o pin.
+        const bool keepPinned = result.stoppedByRequest && m_pinnedTerminals.contains(actionId);
+        if (!keepPinned && (!failed || started.msecsTo(QDateTime::currentDateTime()) >= 2000)) {
+            QTimer::singleShot(0, this, [this, actionId]() {
+                if (!isCommandRunning(actionId)) {
+                    closeOutputTab(actionId);
+                }
+            });
+        }
+        return;
+    }
     const auto ids = core::parseFolderActionCommandId(actionId);
     core::RunRecord rec;
     rec.commandId = ids ? ids->commandId : actionId;
@@ -265,7 +280,7 @@ void MainWindow::handleActionFinished(const QString &actionId, const engine::Pip
     rec.durationMs = started.msecsTo(QDateTime::currentDateTime());
     rec.success = result.success;
     rec.output = m_commandLogs.value(actionId);
-    m_runHistory.append(rec);
+    recordRun(rec);
 
     if (failed) {
         const QString folderName = ids ? [this, &ids]() {

@@ -392,6 +392,8 @@ struct Command {
     // Interpreta `[KAI:run|link|copy Rótulo|valor]` na saída como botões de ação (ver core::TerminalActionScanner).
     // Desligado por padrão: a saída de terceiros nunca vira botão sem o autor do comando pedir.
     bool terminalActions = false;
+    // Histórico próprio: quantas execuções deste comando guardar, fora do limite geral. 0 = usa o geral.
+    int historyLimit = 0;
 
     // KIP (specs/11-kip-protocol.md): roda como SESSÃO KIP (JSON Lines por stdout/stdin, renderizada com
     // componentes nativos). O Kai nunca reescreve a string do comando (quem escreve `--kip` é o autor).

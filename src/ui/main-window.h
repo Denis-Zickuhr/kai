@@ -3,6 +3,7 @@
 #include "core/terminal-actions.h"
 
 #include "ui/features/docs/doc-note.h"
+#include "ui/features/settings/settings-dialog.h"
 #include <QJsonArray>
 #include <QMainWindow>
 #include <QSystemTrayIcon>
@@ -168,6 +169,13 @@ public:
     // global (ele pode falhar por motivo alheio ao usuário: WSL/WSLg, colisão com outro app). Reabrir sem ele:
     // bandeja ou `kai show`.
     bool shouldStartVisible();
+    // Chamado pelo main() antes de exibir: se a versão subiu desde o último boot, a janela abre nas novidades da
+    // próxima vez que o usuário a mostrar (nunca se abre sozinha).
+    void announceVersion(const QString &version);
+    // Chamado pelo main() no boot: reabre os terminais fixados, sem mostrar a janela.
+    void restorePinnedTerminals();
+    void setTerminalPinned(const QString &commandId, bool pinned);
+    void renameTerminal(const QString &commandId, const QString &name);
     // Nomes de todas as variáveis dinâmicas capturadas, em qualquer escopo (autocomplete {{var}}).
     QStringList availableDynamicVarNames() const;
 
@@ -290,6 +298,9 @@ private slots:
     void handleQuickEditBodyRequested(const QString &commandId);
     void handleQuickEditFolderRequested(const QString &folderId);
     void handleSettingsRequested();
+    // Grava o que o diálogo de Configurações aplicou e reflete na janela; false se não deu para salvar.
+    bool applySettingsChanges(const SettingsDialog::Changes &changes, QWidget *dialogParent);
+    void offerRestart(QWidget *dialogParent);
     // IA (roadmap A10): abre o chat; sem provedor configurado o painel do chat não existe.
     void showAiChat();
     // Atalho global e bandeja: mostra a janela e vai direto ao chat. Sem provedor de IA não faz nada.
@@ -311,6 +322,7 @@ private slots:
     void showUpdateDialog(QWidget *parent = nullptr, std::optional<bool> includeBetas = std::nullopt);
     void handleWelcomeScreenClosed();
     void handleShowWelcomeRequested();
+    void handleWelcomeHelpRequested(const QString &topicId);
     void handleTerminalInputEntered(const QString &text);
     // Ctrl+C / Ctrl+D do terminal interativo: enviam \x03/\x04 ao runner ativo.
     void handleTerminalInterrupt();
@@ -413,6 +425,8 @@ private:
     // Caixas de hooks e de ações numa Saída fora da principal (destacada ou painel), com o mesmo conteúdo.
     void attachOverlays(OutputPanel *panel, const QString &commandId);
     void setMirrorStatus(const QString &commandId, ExecutionStatus status);
+    // Liga um painel de saída avulso ao processo do comando: resposta, Ctrl+C/D e, num comando interativo, o terminal.
+    void attachProcessInput(OutputPanel *panel, const QString &commandId);
     ExecutionStatus executionStatusFor(const QString &commandId) const;
     QWidget *createDocumentPanel();
     bool isViewPlaced(const QString &id) const;
@@ -477,6 +491,7 @@ private:
     void reloadCommandTree();
     // WelcomeScreen quando não há comandos nem pastas; chamado ao fim de reloadCommandTree().
     void updateWelcomeScreenVisibility();
+    void updateStatusLineVisibility();
     void applyActiveEnvironment();
     void promptParamsAndRun(core::Command command);
     // Roda o script de uma lista dinâmica (Parameter::optionsScript) e entrega o resultado ao `dialog`.
@@ -535,6 +550,10 @@ private:
     // Da bandeja, com o Kai oculto: a busca abre no meio da tela sob o cursor, sem trazer a janela.
     void showQuickRunFromTray();
     QuickRunPopup *preparedQuickRun();
+    // "+" → perfil de execução: um terminal interativo nele.
+    void openProfileShell(const QString &profileName);
+    void openDefaultShell(); // o "+" da barra de guias
+    void openShellTerminal(const core::TerminalProfile &profile, const QString &cwd = {}, bool quiet = false);
     QuickRunPopup *m_quickRun = nullptr;
     // Ctrl+K: a mesma janelinha do "+", mas com comandos, pastas, notas, ambientes e ações.
     void showCommandPalette(bool standalone = false);
@@ -699,6 +718,8 @@ private:
     void scheduleSyncDriftCheck();
     core::EnvironmentManager m_envManager;
     core::RunHistory m_runHistory;
+    // Grava no histórico, com o histórico próprio do comando quando houver.
+    void recordRun(core::RunRecord record);
     core::NotificationHistory m_notificationHistory;
     engine::CronScheduler m_cronScheduler;
     QDateTime m_runStartedAt; // início da execução atual (para o histórico)
@@ -788,6 +809,19 @@ private:
     class WelcomeScreen *m_welcomeScreen = nullptr;
     // Fechada manualmente enquanto o app segue vazio: suprime o auto-show até Ajuda -> "Tela de Boas-Vindas".
     bool m_welcomeScreenDismissed = false;
+    // Novidades abertas por bump de versão; fica até fechar ou usar o app.
+    bool m_whatsNew = false;
+    // Versão a registrar quando as novidades forem de fato vistas (vazio = nada pendente).
+    QString m_unseenVersion;
+    // Terminais: a pasta atual de cada um (avisada pelo shell via OSC 7) e quais estão fixados.
+    QHash<QString, QString> m_shellCwd;
+    QSet<QString> m_pinnedTerminals;
+    void trackShellCwd(const QString &commandId);
+    void savePinnedState();
+    QHash<QString, QString> m_terminalNames; // só os renomeados pelo usuário
+    void promptRenameTerminal(const QString &commandId);
+    void dismissWhatsNew();
+    void markVersionSeen();
     // Overlay de loading genérico (import de projeto e outras ações demoradas).
     class LoadingOverlay *m_loadingOverlay = nullptr;
     TerminalDrawer *m_terminalDrawer = nullptr;

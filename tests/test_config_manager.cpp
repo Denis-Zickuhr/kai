@@ -383,12 +383,14 @@ private slots:
         s.activeTheme = QStringLiteral("kai-liquid");
         s.uiDensity = QStringLiteral("compact");
         s.uiCornerStyle = 2;
+        s.uiBorderless = true;
         QVERIFY(manager.saveSettings(s));
 
         const SettingsData loaded = manager.loadSettings();
         QCOMPARE(loaded.activeTheme, QStringLiteral("kai-liquid"));
         QCOMPARE(loaded.uiDensity, QStringLiteral("compact"));
         QCOMPARE(loaded.uiCornerStyle, 2);
+        QVERIFY(loaded.uiBorderless);
     }
 
     // Os filtros de coleções (incluindo exibir favoritos) ficam em arquivo separado (collection-filters.json), id -> config,
@@ -423,6 +425,27 @@ private slots:
         ConfigManager manager;
         const QMap<QString, CollectionFilterState> loaded = manager.loadCollectionFilters();
         QVERIFY(loaded.isEmpty());
+    }
+
+    // Instalação nova: confortável, sem bordas, cantos suaves. Configuração antiga sem a chave continua com bordas.
+    void newInstallsStartBorderlessButExistingOnesDoNot()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+        ConfigManager fresh;
+        const SettingsData data = fresh.loadSettings();
+        QCOMPARE(data.uiDensity, QStringLiteral("comfortable"));
+        QCOMPARE(data.uiCornerStyle, 1);
+        QVERIFY(data.uiBorderless);
+
+        QVERIFY(fresh.saveSettings(data));
+        QFile file(QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
+                       .filePath(QStringLiteral("settings.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("{\"active_theme\":\"dracula\"}");
+        file.close();
+        ConfigManager existing;
+        QVERIFY(!existing.loadSettings().uiBorderless);
     }
 };
 

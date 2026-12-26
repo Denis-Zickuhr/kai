@@ -360,6 +360,17 @@ private slots:
         QCOMPARE(OutputTabsBar::statusText(OutputTabStatus::Failed), QStringLiteral("failed"));
         QVERIFY(OutputTabsBar::statusText(OutputTabStatus::Waiting).contains(QStringLiteral("answer")));
     }
+    // Na lateral o "+" e a lupa dividem a primeira linha; terminal não tem cronômetro.
+    void sideStripKeepsBothButtonsOnOneRow()
+    {
+        OutputTabsBar bar;
+        bar.setQuickRunVisible(true);
+        bar.setEdge(OutputTabsBar::Edge::Right);
+        bar.resize(180, 400);
+        QCOMPARE(bar.newShellRect().top(), bar.quickRunRect().top());
+        QVERIFY(bar.newShellRect().right() < bar.quickRunRect().left());
+        QVERIFY(bar.quickRunRect().right() < bar.width());
+    }
 };
 
 QTEST_MAIN(TestOutputTabsBar)

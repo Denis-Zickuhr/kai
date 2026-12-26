@@ -30,7 +30,7 @@ class QuickRunPopup : public QFrame {
     Q_OBJECT
 
 public:
-    enum class Kind { Command, Http, Folder, Collection, Note, Environment, Action };
+    enum class Kind { Profile, Command, Http, Folder, Collection, Note, Environment, Action };
 
     struct Entry {
         QString id;
@@ -41,6 +41,7 @@ public:
         QString chipText = QString();  // chip de identificação (Configurações → Identificação), antes do nome; vazio = sem chip
         QColor chipColor = QColor();
         QString chipIcon = QString();  // chip só de ícone (linguagem do script)
+        QString icon = QString();      // ícone próprio da linha (perfis); vazio = o do tipo
     };
 
     explicit QuickRunPopup(QWidget *parent = nullptr);

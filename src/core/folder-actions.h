@@ -18,6 +18,12 @@ namespace kai::core {
 // Id virtual do par (comando, pasta). Estável: o mesmo par dá sempre o mesmo id.
 QString folderActionCommandId(const QString &commandId, const QString &folderId);
 bool isFolderActionCommandId(const QString &id);
+// Terminal aberto num perfil de execução (o "+" da Saída): outro comando virtual, que não está em commands.json.
+bool isProfileShellCommandId(const QString &id);
+// Ação de pasta ou terminal de perfil: não entra em recentes e roda em paralelo, com pipeline próprio.
+bool isVirtualCommandId(const QString &id);
+// `shellLine` mantém o shell do perfil aberto, interativo.
+Command makeProfileShellCommand(const QString &profileName, const QString &shellLine, int instance = 0);
 
 struct FolderActionIds {
     QString commandId;

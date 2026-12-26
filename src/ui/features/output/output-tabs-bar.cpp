@@ -36,6 +36,9 @@ constexpr int kTabGap = 2;        // espaço entre guias
 constexpr int kPadX = 8;          // recuo interno da guia
 constexpr int kInnerGap = 6;      // entre o ponto, o nome, o tempo...
 constexpr int kDot = 8;           // diâmetro do ponto de status
+constexpr int kTerminalIcon = 13;
+constexpr int kPinIcon = 11;
+int markWidth(const OutputTabInfo &tab) { return tab.terminal ? kTerminalIcon : kDot; }
 constexpr int kUnreadDot = 6;     // marca de saída nova
 constexpr int kClose = 16;        // lado da área do "×"
 constexpr int kMaxTextWidth = 170;
@@ -267,9 +270,12 @@ int OutputTabsBar::textWidth(const OutputTabInfo &tab, const QRect &rect, const 
     if (!isVertical()) {
         return metrics.horizontalAdvance(metrics.elidedText(tab.title, Qt::ElideRight, kMaxTextWidth));
     }
-    int room = rect.width() - kPadX - kDot - 2 * kInnerGap - kClose - kPadX / 2;
+    int room = rect.width() - kPadX - markWidth(tab) - 2 * kInnerGap - kClose - kPadX / 2;
     if (!elapsed.isEmpty()) {
         room -= kInnerGap + metrics.horizontalAdvance(elapsed);
+    }
+    if (tab.pinned) {
+        room -= kInnerGap + kPinIcon;
     }
     return std::max(0, room);
 }
@@ -281,7 +287,7 @@ void OutputTabsBar::refreshStyle()
 
 QString OutputTabsBar::elapsedText(const OutputTabInfo &tab) const
 {
-    if (tab.status != OutputTabStatus::Running && tab.status != OutputTabStatus::Waiting) {
+    if (tab.terminal || (tab.status != OutputTabStatus::Running && tab.status != OutputTabStatus::Waiting)) {
         return QString();
     }
     const auto it = m_started.constFind(tab.id);
@@ -305,11 +311,14 @@ OutputTabsBar::Layout OutputTabsBar::computeLayout() const
             rect = QRect(kVerticalInset, at, width() - 1 - 2 * kVerticalInset, tabHeight);
         } else {
             const QString text = metrics.elidedText(tab.title, Qt::ElideRight, kMaxTextWidth);
-            int length = kPadX + kDot + kInnerGap + metrics.horizontalAdvance(text);
+            int length = kPadX + markWidth(tab) + kInnerGap + metrics.horizontalAdvance(text);
             if (!elapsed.isEmpty()) {
                 int &widest = m_elapsedWidth[tab.id];
                 widest = std::max(widest, metrics.horizontalAdvance(elapsed));
                 length += kInnerGap + widest;
+            }
+            if (tab.pinned) {
+                length += kInnerGap + kPinIcon;
             }
             length += kInnerGap + kClose + kPadX / 2;
             rect = QRect(at, kVerticalInset, length, tabHeight);
@@ -357,8 +366,8 @@ int OutputTabsBar::leadingLength() const
     if (!m_quickRunVisible) {
         return 0;
     }
-    // O "+" (execução rápida), no começo da barra.
-    return isVertical() ? rowHeight() + kVerticalInset : kToggleWidth;
+    // O "+" e a lupa, no começo da barra.
+    return isVertical() ? rowHeight() + kVerticalInset : 2 * kToggleWidth;
 }
 
 int OutputTabsBar::usableLength() const
@@ -376,7 +385,7 @@ void OutputTabsBar::setQuickRunVisible(bool visible)
     update();
 }
 
-QRect OutputTabsBar::quickRunRect() const
+QRect OutputTabsBar::newShellRect() const
 {
     if (!m_quickRunVisible) {
         return QRect();
@@ -385,6 +394,15 @@ QRect OutputTabsBar::quickRunRect() const
         return QRect(kResizeHandle, kVerticalInset, kToggleWidth - kMargin / 2, rowHeight());
     }
     return QRect(kMargin / 2, kVerticalInset, kToggleWidth - kMargin / 2, std::max(10, height() - 1 - 2 * kVerticalInset));
+}
+
+QRect OutputTabsBar::quickRunRect() const
+{
+    const QRect first = newShellRect();
+    if (!first.isValid()) {
+        return first;
+    }
+    return first.translated(isVertical() ? first.width() : kToggleWidth, 0);
 }
 
 bool OutputTabsBar::isOverflowing() const
@@ -451,6 +469,17 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
     const int radius = tk::radiusSm();
 
     const bool vertical = isVertical();
+    // Só a coluna lateral tem plano próprio (sem execuções ela se confundiria com a saída); no topo ou embaixo, não.
+    if (vertical) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(tk::surface2()));
+        // Na Saída sem moldura (perspectiva Terminal) a coluna encosta na janela: cantos retos.
+        bool bare = tk::flatChrome();
+        for (const QWidget *host = parentWidget(); host && !bare; host = host->parentWidget()) {
+            bare = host->property("kaiBare").toBool();
+        }
+        painter.drawRoundedRect(QRectF(rect()), bare ? 0 : radius, bare ? 0 : radius);
+    }
     if (m_tabs.isEmpty() && !vertical) { // nas laterais a coluna vazia fica limpa
         QColor hint = muted;
         hint.setAlpha(170);
@@ -460,18 +489,22 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
                          metrics.elidedText(utils::tr(QStringLiteral("output_tabs.empty")), Qt::ElideRight, room));
     }
 
-    const QRect quickRun = quickRunRect();
-    if (quickRun.isValid()) {
-        if (m_hoverQuickRun) {
+    const auto paintLeading = [&](const QRect &button, bool hovered, const QString &icon) {
+        if (!button.isValid()) {
+            return;
+        }
+        if (hovered) {
             painter.setPen(Qt::NoPen);
             painter.setBrush(QColor(tk::hoverBg()));
-            painter.drawRoundedRect(QRectF(quickRun), radius, radius);
+            painter.drawRoundedRect(QRectF(button), radius, radius);
         }
-        constexpr int kPlusIcon = 14;
-        const QRect plusRect(quickRun.left() + (quickRun.width() - kPlusIcon) / 2,
-                             quickRun.top() + (quickRun.height() - kPlusIcon) / 2, kPlusIcon, kPlusIcon);
-        LucideIcons::icon(QStringLiteral("plus"), m_hoverQuickRun ? fg : muted, kPlusIcon).paint(&painter, plusRect);
-    }
+        constexpr int kIcon = 14;
+        const QRect iconRect(button.left() + (button.width() - kIcon) / 2,
+                             button.top() + (button.height() - kIcon) / 2, kIcon, kIcon);
+        LucideIcons::icon(icon, hovered ? fg : muted, kIcon).paint(&painter, iconRect);
+    };
+    paintLeading(newShellRect(), m_hoverNewShell, QStringLiteral("plus"));
+    paintLeading(quickRunRect(), m_hoverQuickRun, QStringLiteral("chevron-down"));
 
     // As guias rolam entre os botões das pontas. Onde ainda há guia escondida a faixa esmaece, em vez de a guia cortada
     // ficar colada no ícone; sem nada escondido, só se recorta.
@@ -522,7 +555,7 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
         constexpr int kIconSide = 14;
         const QRect iconRect(overflow.left() + (overflow.width() - kIconSide) / 2,
                              overflow.top() + (overflow.height() - kIconSide) / 2, kIconSide, kIconSide);
-        LucideIcons::icon(QStringLiteral("chevron-down"), m_hoverOverflow ? fg : muted, kIconSide).paint(&painter, iconRect);
+        LucideIcons::icon(QStringLiteral("ellipsis"), m_hoverOverflow ? fg : muted, kIconSide).paint(&painter, iconRect);
     }
 
     // Linha separadora do lado da saída, como a do container de ações. Nas laterais não há: o painel já tem moldura.
@@ -530,7 +563,9 @@ void OutputTabsBar::paintEvent(QPaintEvent *)
         painter.setRenderHint(QPainter::Antialiasing, false);
         painter.setPen(QColor(tk::borderColor()));
         const int y = m_edge == Edge::Top ? height() - 1 : 0;
-        painter.drawLine(0, y, width(), y);
+        if (!tk::borderless()) {
+            painter.drawLine(0, y, width(), y);
+        }
     }
 }
 
@@ -591,8 +626,13 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
         const int centerY = rect.center().y();
         painter.setPen(Qt::NoPen);
         painter.setBrush(dotColor(tab.status));
-        painter.drawEllipse(QRectF(x, centerY - kDot / 2.0, kDot, kDot));
-        x += kDot + kInnerGap;
+        if (tab.terminal) {
+            LucideIcons::icon(QStringLiteral("square-terminal"), dotColor(tab.status), kTerminalIcon)
+                .paint(&painter, QRect(x, centerY - kTerminalIcon / 2, kTerminalIcon, kTerminalIcon));
+        } else {
+            painter.drawEllipse(QRectF(x, centerY - kDot / 2.0, kDot, kDot));
+        }
+        x += markWidth(tab) + kInnerGap;
 
         const QString elapsed = elapsedText(tab);
         const QString text = metrics.elidedText(tab.title, Qt::ElideRight, textWidth(tab, rect, elapsed));
@@ -600,6 +640,13 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
         painter.drawText(QRect(x, rect.top(), metrics.horizontalAdvance(text) + 2, rect.height()),
                          Qt::AlignVCenter | Qt::AlignLeft, text);
         x += metrics.horizontalAdvance(text);
+
+        if (tab.pinned) {
+            x += kInnerGap;
+            LucideIcons::icon(QStringLiteral("pin"), muted, kPinIcon)
+                .paint(&painter, QRect(x, centerY - kPinIcon / 2, kPinIcon, kPinIcon));
+            x += kPinIcon;
+        }
 
         if (!elapsed.isEmpty()) {
             x += kInnerGap;
@@ -637,6 +684,10 @@ void OutputTabsBar::mousePressEvent(QMouseEvent *event)
         m_resizeStartWidth = m_sideWidth;
         return;
     }
+    m_pressedNewShell = newShellRect().contains(event->position().toPoint());
+    if (m_pressedNewShell) {
+        return;
+    }
     m_pressedQuickRun = quickRunRect().contains(event->position().toPoint());
     m_pressedOverflow = overflowRect().contains(event->position().toPoint());
     m_pressed = indexAt(event->position().toPoint());
@@ -652,6 +703,17 @@ void OutputTabsBar::mousePressEvent(QMouseEvent *event)
     if (m_pressed < 0 && !m_pressedOverflow && !m_pressedQuickRun) {
         QWidget::mousePressEvent(event);
     }
+}
+
+void OutputTabsBar::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    const int index = indexAt(event->position().toPoint());
+    if (event->button() == Qt::LeftButton && index >= 0 && m_tabs.at(index).terminal
+        && !closeRect(m_tabs.at(index).id).contains(event->position().toPoint())) {
+        emit tabRenameRequested(m_tabs.at(index).id);
+        return;
+    }
+    mousePressEvent(event);
 }
 
 void OutputTabsBar::mouseReleaseEvent(QMouseEvent *event)
@@ -671,6 +733,13 @@ void OutputTabsBar::mouseReleaseEvent(QMouseEvent *event)
             emit tabMoved(m_tabs.at(finalIndex).id, finalIndex);
         }
         update();
+        return;
+    }
+    if (m_pressedNewShell) {
+        m_pressedNewShell = false;
+        if (event->button() == Qt::LeftButton && newShellRect().contains(event->position().toPoint())) {
+            emit newShellRequested();
+        }
         return;
     }
     if (m_pressedQuickRun) {
@@ -812,9 +881,11 @@ void OutputTabsBar::mouseMoveEvent(QMouseEvent *event)
     const bool onClose = index >= 0 && computeLayout().closes.at(index).contains(pos);
     const bool onOverflow = overflowRect().contains(pos);
     const bool onQuickRun = quickRunRect().contains(pos);
+    const bool onNewShell = newShellRect().contains(pos);
     if (index != m_hover || onClose != m_hoverClose || onOverflow != m_hoverOverflow
-        || onQuickRun != m_hoverQuickRun) {
+        || onQuickRun != m_hoverQuickRun || onNewShell != m_hoverNewShell) {
         m_hoverQuickRun = onQuickRun;
+        m_hoverNewShell = onNewShell;
         m_hover = index;
         m_hoverClose = onClose;
         m_hoverOverflow = onOverflow;
@@ -826,8 +897,9 @@ void OutputTabsBar::mouseMoveEvent(QMouseEvent *event)
 
 void OutputTabsBar::leaveEvent(QEvent *event)
 {
-    if (m_hover != -1 || m_hoverOverflow || m_hoverQuickRun) {
+    if (m_hover != -1 || m_hoverOverflow || m_hoverQuickRun || m_hoverNewShell) {
         m_hover = -1;
+        m_hoverNewShell = false;
         m_hoverQuickRun = false;
         m_hoverClose = false;
         m_hoverOverflow = false;
@@ -857,6 +929,10 @@ bool OutputTabsBar::event(QEvent *event)
 {
     if (event->type() == QEvent::ToolTip) {
         const auto *help = static_cast<QHelpEvent *>(event);
+        if (newShellRect().contains(help->pos())) {
+            QToolTip::showText(help->globalPos(), utils::tr(QStringLiteral("output_tabs.new_terminal.tooltip")), this);
+            return true;
+        }
         if (quickRunRect().contains(help->pos())) {
             QToolTip::showText(help->globalPos(), utils::tr(QStringLiteral("output_tabs.quick_run.tooltip")), this);
             return true;

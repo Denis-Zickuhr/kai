@@ -8,6 +8,7 @@ namespace kai::core {
 
 namespace {
 const QString kPrefix = QStringLiteral("act:");
+const QString kShellPrefix = QStringLiteral("shell:");
 constexpr QChar kSeparator = QLatin1Char('|');
 } // namespace
 
@@ -19,6 +20,32 @@ QString folderActionCommandId(const QString &commandId, const QString &folderId)
 bool isFolderActionCommandId(const QString &id)
 {
     return parseFolderActionCommandId(id).has_value();
+}
+
+bool isProfileShellCommandId(const QString &id)
+{
+    return id.startsWith(kShellPrefix);
+}
+
+bool isVirtualCommandId(const QString &id)
+{
+    return isProfileShellCommandId(id) || isFolderActionCommandId(id);
+}
+
+Command makeProfileShellCommand(const QString &profileName, const QString &shellLine, int instance)
+{
+    Command c;
+    c.id = kShellPrefix + profileName;
+    c.name = profileName;
+    if (instance > 0) {
+        // Separador de controle: não colide com um perfil chamado "nome 1".
+        c.id += QChar(0x1f) + QString::number(instance);
+        c.name += QStringLiteral(" (%1)").arg(instance);
+    }
+    c.command = shellLine;
+    c.terminalTarget = profileName;
+    c.interactiveTerminal = true;
+    return c;
 }
 
 std::optional<FolderActionIds> parseFolderActionCommandId(const QString &id)

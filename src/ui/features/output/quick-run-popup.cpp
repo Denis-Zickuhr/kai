@@ -1,6 +1,7 @@
 #include "ui/features/output/quick-run-popup.h"
 
 #include "ui/shared/fuzzy-search.h"
+#include "ui/shared/icon-picker-widget.h"
 #include "ui/shared/lucide-icons.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
@@ -49,11 +50,21 @@ constexpr int kIconRole = Qt::UserRole + 3;
 constexpr int kChipTextRole = Qt::UserRole + 4;
 constexpr int kChipColorRole = Qt::UserRole + 5;
 constexpr int kChipIconRole = Qt::UserRole + 6;
+constexpr int kCustomIconRole = Qt::UserRole + 7;
+constexpr int kSeparatorRole = Qt::UserRole + 8; // primeira linha depois dos perfis: ganha a divisória acima
+constexpr int kSeparatorH = 9;
 constexpr int kIconSize = 16;
+
+// A linha clicável, sem o respiro nem a divisória que ela carregue em cima.
+QRect entryRect(const QRect &rect, const QModelIndex &index)
+{
+    return rect.adjusted(0, index.data(kSeparatorRole).toBool() ? kSeparatorH + 1 : 1, 0, -1);
+}
 
 QString iconFor(QuickRunPopup::Kind kind)
 {
     switch (kind) {
+    case QuickRunPopup::Kind::Profile: return QStringLiteral("square-terminal");
     case QuickRunPopup::Kind::Command: return QStringLiteral("square-terminal");
     case QuickRunPopup::Kind::Http: return QStringLiteral("globe");
     case QuickRunPopup::Kind::Folder: return QStringLiteral("folder");
@@ -68,6 +79,7 @@ QString iconFor(QuickRunPopup::Kind kind)
 QString labelFor(QuickRunPopup::Kind kind)
 {
     switch (kind) {
+    case QuickRunPopup::Kind::Profile: return utils::tr(QStringLiteral("palette.filter.profile"));
     case QuickRunPopup::Kind::Command: return utils::tr(QStringLiteral("palette.filter.command"));
     case QuickRunPopup::Kind::Http: return utils::tr(QStringLiteral("palette.filter.http"));
     case QuickRunPopup::Kind::Folder: return utils::tr(QStringLiteral("palette.filter.folder"));
@@ -107,6 +119,7 @@ QVector<ActionDef> actionsFor(QuickRunPopup::Kind kind)
         return {edit, reveal};
     case K::Environment:
         return {edit};
+    case K::Profile:
     case K::Action:
         break;
     }
@@ -148,7 +161,11 @@ public:
         painter->setRenderHint(QPainter::Antialiasing, true);
         const bool selected = option.state & QStyle::State_Selected;
         const bool hovered = option.state & QStyle::State_MouseOver;
-        const QRect row = option.rect.adjusted(0, 1, 0, -1);
+        const QRect row = entryRect(option.rect, index);
+        if (index.data(kSeparatorRole).toBool()) {
+            const int y = option.rect.top() + kSeparatorH / 2;
+            painter->fillRect(QRect(option.rect.left() + 4, y, option.rect.width() - 8, 1), QColor(tk::borderColor()));
+        }
         if (selected || hovered) {
             painter->setPen(Qt::NoPen);
             painter->setBrush(QColor(selected ? tk::selBg() : tk::hoverBg()));
@@ -161,8 +178,11 @@ public:
         if (index.data(kIconRole).toBool()) {
             const QRect iconRect(left, row.top() + (row.height() - kIconSize) / 2, kIconSize, kIconSize);
             const auto entryKind = static_cast<QuickRunPopup::Kind>(index.data(kKindRole).toInt());
-            LucideIcons::icon(iconFor(entryKind), QColor(selected ? tk::accent() : tk::mutedFg()), kIconSize)
-                .paint(painter, iconRect);
+            const QString custom = index.data(kCustomIconRole).toString();
+            const QIcon icon = custom.isEmpty()
+                ? LucideIcons::icon(iconFor(entryKind), QColor(selected ? tk::accent() : tk::mutedFg()), kIconSize)
+                : IconPickerWidget::iconForName(custom);
+            icon.paint(painter, iconRect);
             left = iconRect.right() + 1 + 10;
         }
         const QString chipText = index.data(kChipTextRole).toString();
@@ -238,7 +258,10 @@ public:
         painter->restore();
     }
 
-    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return QSize(0, kRowHeight); }
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &index) const override
+    {
+        return QSize(0, kRowHeight + (index.data(kSeparatorRole).toBool() ? kSeparatorH : 0));
+    }
 
 private:
     const QuickRunActionState *m_state = nullptr;
@@ -279,7 +302,6 @@ QuickRunPopup::QuickRunPopup(QWidget *parent)
     m_list->setFrameShape(QFrame::NoFrame);
     m_list->setItemDelegate(new EntryDelegate(&m_actionState, m_list));
     m_list->setMouseTracking(true);
-    m_list->setUniformItemSizes(true);
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_list->setFocusPolicy(Qt::NoFocus);
@@ -522,6 +544,7 @@ void QuickRunPopup::applyFilter()
             order.append(allowed.at(found.at(i).originalIndex));
         }
     }
+    int separatorRow = -1;
     for (int index : std::as_const(order)) {
         const Entry &entry = m_entries.at(index);
         auto *item = new QListWidgetItem(entry.name, m_list);
@@ -532,13 +555,21 @@ void QuickRunPopup::applyFilter()
         item->setData(kChipTextRole, entry.chipText);
         item->setData(kChipColorRole, entry.chipColor);
         item->setData(kChipIconRole, entry.chipIcon);
+        item->setData(kCustomIconRole, entry.icon);
+        // Sem busca, os perfis vêm juntos no alto e uma divisória os separa do resto.
+        const int row = m_list->row(item);
+        if (query.isEmpty() && separatorRow < 0 && row > 0 && entry.kind != Kind::Profile
+            && m_list->item(row - 1)->data(kKindRole).toInt() == static_cast<int>(Kind::Profile)) {
+            item->setData(kSeparatorRole, true);
+            separatorRow = row;
+        }
         item->setToolTip(entry.path.isEmpty() ? entry.name : entry.path + QStringLiteral(" / ") + entry.name);
     }
     if (m_list->count() > 0) {
         m_list->setCurrentRow(0);
     }
     const int rows = std::min(m_list->count(), kMaxRows);
-    m_list->setFixedHeight(rows * kRowHeight + 2 * kListPad);
+    m_list->setFixedHeight(rows * kRowHeight + (separatorRow >= 0 && separatorRow < rows ? kSeparatorH : 0) + 2 * kListPad);
     m_list->setVisible(rows > 0);
     m_empty->setText(utils::tr(m_mixed ? QStringLiteral("palette.empty") : QStringLiteral("quick_run.empty")));
     m_empty->setVisible(rows == 0);
@@ -607,7 +638,7 @@ bool QuickRunPopup::actionAt(const QPoint &viewportPos, QListWidgetItem **item, 
     }
     const auto kind = static_cast<Kind>(hit->data(kKindRole).toInt());
     const QVector<ActionDef> actions = actionsFor(kind);
-    const QVector<QRect> boxes = actionRects(m_list->visualItemRect(hit).adjusted(0, 1, 0, -1), int(actions.size()));
+    const QVector<QRect> boxes = actionRects(entryRect(m_list->visualItemRect(hit), m_list->indexFromItem(hit)), int(actions.size()));
     for (int i = 0; i < boxes.size(); ++i) {
         if (boxes.at(i).contains(viewportPos)) {
             *item = hit;

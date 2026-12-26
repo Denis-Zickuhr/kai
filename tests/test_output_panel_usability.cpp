@@ -65,10 +65,119 @@ void enableSmartFocus()
 }
 } // namespace
 
+// Uma resposta com requisição: a Saída ganha uma segunda aba.
+static kai::engine::HttpResult httpResultWithRequest()
+{
+    kai::engine::HttpResult result;
+    result.statusCode = 200;
+    result.requestUrl = QStringLiteral("http://localhost/x");
+    return result;
+}
+
 class TestOutputPanelUsability : public QObject {
     Q_OBJECT
 
 private slots:
+    // setInputEnabled chega a cada pedaço de saída: repetir o mesmo estado reaplicava os estilos sobre o documento
+    // inteiro e travava a janela com apps que redesenham a tela sem parar (Claude Code no terminal).
+    void repeatingTheSameInputStateDoesNotRestyleTheOutput()
+    {
+        OutputPanel panel;
+        const QString sentinel = QStringLiteral("QPlainTextEdit { color: red; }");
+        const auto views = panel.findChildren<QPlainTextEdit *>();
+        QVERIFY(!views.isEmpty());
+        const auto restyled = [&views, &sentinel]() {
+            for (QPlainTextEdit *view : views) {
+                if (view->styleSheet() != sentinel) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (const bool enabled : {true, false}) {
+            panel.setInputEnabled(enabled);
+            for (QPlainTextEdit *view : views) {
+                view->setStyleSheet(sentinel);
+            }
+            panel.setInputEnabled(enabled);
+            QVERIFY(!restyled());
+            panel.setInputEnabled(!enabled);
+            QVERIFY(restyled()); // mudou de estado: aplica de novo
+        }
+    }
+
+    // O respiro do terminal sem bordas ficava no container que a saída comum também usa e podia sobrar para ela: um
+    // segundo canto arredondado dentro do painel. Ele mora na página do terminal.
+    void theTerminalBreathingNeverTouchesTheSharedOutputContainer()
+    {
+        namespace tk = kai::utils::tokens;
+        const tk::Effects before = tk::effects();
+        tk::Effects borderless = before;
+        borderless.borderless = true;
+        tk::setEffects(borderless);
+        {
+            OutputPanel panel;
+            panel.resize(500, 500);
+            panel.show();
+            panel.setInteractiveMode(true);
+            QTest::qWait(30);
+            auto *body = panel.findChild<QStackedWidget *>(QStringLiteral("outputBodyStack"));
+            QVERIFY(body);
+            QCOMPARE(body->contentsMargins(), QMargins());
+            QWidget *terminal = panel.findChild<QWidget *>(QStringLiteral("outputPtyTerminal"));
+            QVERIFY(terminal);
+            QCOMPARE(terminal->mapTo(body, QPoint()).x(), tk::space(2));
+        }
+        tk::setEffects(before);
+    }
+
+    // Sem bordas, quem arredonda o painel é o recorte por cima dele: a saída arredondando o próprio canto criava um
+    // segundo canto lá dentro, bem visível com a saída preta.
+    void borderlessOutputViewsHaveNoInnerCorners()
+    {
+        namespace tk = kai::utils::tokens;
+        const tk::Effects before = tk::effects();
+        tk::Effects borderless = before;
+        borderless.borderless = true;
+        borderless.cornerStyle = 2;
+        tk::setEffects(borderless);
+        {
+            OutputPanel panel;
+            panel.setInputEnabled(true);
+            panel.setInputEnabled(false);
+            const auto views = panel.findChildren<QPlainTextEdit *>();
+            bool checked = false;
+            for (QPlainTextEdit *view : views) {
+                if (view->styleSheet().contains(QStringLiteral("border-bottom-left-radius"))) {
+                    QVERIFY2(view->styleSheet().contains(QStringLiteral("border-bottom-left-radius: 0px")),
+                             qPrintable(view->styleSheet()));
+                    checked = true;
+                }
+            }
+            QVERIFY(checked);
+        }
+        tk::setEffects(before);
+    }
+
+    // A janela destacada é só a saída: sem as margens e a moldura do quadro de painéis, mesmo com bordas ligadas.
+    void theDetachedOutputFillsItsWindow()
+    {
+        TerminalDrawer drawer;
+        drawer.resize(600, 400);
+        drawer.show();
+        drawer.setCurrentCommandId(QStringLiteral("a"));
+        QSignalSpy created(&drawer, &TerminalDrawer::detachedPanelCreated);
+        drawer.showDetachedOutput();
+        QCOMPARE(created.size(), 1);
+        auto *panel = created.constFirst().constFirst().value<OutputPanel *>();
+        QVERIFY(panel);
+        QWidget *card = panel->parentWidget();
+        QCOMPARE(card->property("kaiBare").toBool(), true);
+        QCOMPARE(card->layout()->contentsMargins(), QMargins());
+        QCOMPARE(card->parentWidget()->layout()->contentsMargins(), QMargins());
+        delete card->window();
+    }
+
     void terminalDrawerIsAlwaysVisibleByDefault()
     {
         // Com dados a Saída é sempre visível (a tela de boas-vindas oculta tudo; teste próprio em test_welcome_screen).
@@ -149,6 +258,7 @@ private slots:
         for (int style = 0; style <= 2; ++style) {
             tk::Effects fx = saved;
             fx.cornerStyle = style;
+            fx.borderless = false; // a conta é da moldura
             tk::setEffects(fx);
             const int radius = tk::radiusMd();
             const int inset = panelFrameInset();
@@ -188,7 +298,8 @@ private slots:
 
         auto *scroll = drawer->findChild<QScrollArea *>(QStringLiteral("outputHeaderScroll"));
         QVERIFY(scroll != nullptr);
-        QVERIFY2(scroll->isVisible() && scroll->height() > 10, "o cabeçalho da saída sumiu");
+        auto *tools = drawer->findChild<QWidget *>(QStringLiteral("outputToolsDock"));
+        QVERIFY2(tools && tools->isVisible() && tools->height() > 10, "a toolbox da saída sumiu");
 
         bool anyBarVisible = false;
         for (auto *bar : window.findChildren<ActionGroupContainer *>()) {
@@ -319,6 +430,7 @@ private slots:
         auto *scroll = drawer.findChild<QScrollArea *>(QStringLiteral("outputHeaderScroll"));
         QVERIFY(scroll != nullptr);
 
+        drawer.embeddedPanel()->setHttpResult(httpResultWithRequest()); // a barra só existe com 2+ abas
         drawer.setGeometry(0, 0, 800, 300);
         QTest::qWait(30);
         QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0); // largo: tudo cabe
@@ -327,6 +439,36 @@ private slots:
         QTest::qWait(30);
         QVERIFY2(scroll->horizontalScrollBar()->maximum() > 0,
                  "200px não comportam abas + ícones + status: deveria rolar");
+    }
+
+    // Com uma aba só não há barra: a toolbox flutua recolhida num botão; aberta, mostra ações e status.
+    void singleTabHasNoHeaderAndFloatsACollapsedToolbox()
+    {
+        OutputPanel panel;
+        panel.resize(600, 300);
+        panel.show();
+        panel.appendOutput(QStringLiteral("oi\n"), false);
+        panel.setStatus(OutputStatus::Success);
+        auto *header = panel.findChild<QWidget *>(QStringLiteral("outputHeader"));
+        auto *tools = panel.findChild<QWidget *>(QStringLiteral("outputToolsDock"));
+        auto *toggle = panel.findChild<QToolButton *>(QStringLiteral("outputToolsToggle"));
+        auto *actions = panel.findChild<QWidget *>(QStringLiteral("outputActionsBox"));
+        auto *search = panel.findChild<QWidget *>(QStringLiteral("outputSearchOverlay"));
+        QVERIFY(header && tools && toggle && actions && search);
+
+        QVERIFY(!header->isVisible());
+        QVERIFY(tools->isVisible() && tools->parentWidget() == &panel);
+        QVERIFY(!actions->isVisible());
+        QVERIFY(search->mapTo(&panel, QPoint()).y() >= tools->geometry().bottom()); // a lupa desce
+
+        toggle->click();
+        QVERIFY(actions->isVisible());
+        toggle->click();
+        QVERIFY(!actions->isVisible());
+
+        panel.setHttpResult(httpResultWithRequest());
+        QVERIFY(header->isVisible());
+        QVERIFY(tools->parentWidget() == header);
     }
 
     // Sem nada entre a lista e a Saída (padrão: Saída embaixo), os handles
@@ -452,6 +594,7 @@ private slots:
     // borda nem margem — coerente com o cabeçalho, em vez de um cartão avulso.
     void inputFieldIsAFlatFooterStrip()
     {
+        kai::utils::tokens::setEffects({}); // com bordas: a linha do rodapé é o que se testa
         OutputPanel panel;
         auto *input = panel.findChild<QLineEdit *>(QStringLiteral("outputInput"));
         auto *footer = panel.findChild<QWidget *>(QStringLiteral("outputFooter"));

@@ -63,7 +63,7 @@ HookProgressOverlay::HookProgressOverlay(QWidget *host, HookProgressStore *store
     m_collapsedButton->setObjectName(QStringLiteral("hookCollapsedButton"));
     m_collapsedButton->setToolTip(utils::tr(QStringLiteral("hook_overlay.expand")));
     m_collapsedButton->setCursor(Qt::PointingHandCursor);
-    m_collapsedButton->setFixedSize(tk::controlHeight() + tk::space(1), tk::controlHeight() + tk::space(1));
+    m_collapsedButton->setFixedSize(tk::floatingButtonSize(), tk::floatingButtonSize());
     connect(m_collapsedButton, &QToolButton::clicked, this, [this]() {
         m_store->runs[m_current].expanded = true;
         emit m_store->changed(m_current);
@@ -211,15 +211,16 @@ void HookProgressOverlay::rebuild()
         "QToolButton#hookCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px;"
         " padding: 0px; min-width: %5px; max-width: %5px; min-height: %5px; max-height: %5px; }")
         .arg(tk::surface2(), tk::borderColor()).arg(tk::radiusLg())
-        .arg(tk::radiusMdForHeight(tk::controlHeight() + tk::space(1)))
-        .arg(tk::controlHeight() + tk::space(1) - 2));
+        .arg(tk::radiusMdForHeight(tk::floatingButtonSize()))
+        .arg(tk::floatingButtonSize() - 2));
 
     const Run run = m_store->runs.value(m_current);
     QString worst = tk::successFg();
     for (const Entry &e : run.entries) {
         if (e.state == engine::HookState::Failed) worst = tk::errorFg();
     }
-    m_collapsedButton->setIcon(LucideIcons::icon(QStringLiteral("hook"), QColor(isActive(run) ? tk::infoFg() : worst), 18));
+    m_collapsedButton->setIcon(LucideIcons::icon(QStringLiteral("hook"), QColor(isActive(run) ? tk::infoFg() : worst), tk::floatingIconSize()));
+    m_collapsedButton->setIconSize(QSize(tk::floatingIconSize(), tk::floatingIconSize()));
 
     auto *header = new QWidget(m_box);
     header->setStyleSheet(QStringLiteral("background: transparent;"));
@@ -340,6 +341,7 @@ bool isFloatingBar(const QWidget *w)
 {
     const QString name = w->objectName();
     return name == QLatin1String("outputSearchOverlay") || name == QLatin1String("jsonOverlayBar")
+        || name == QLatin1String("outputToolsDock")
         || name == QLatin1String("kipDetachButton");
 }
 
@@ -353,7 +355,7 @@ int floatingBarsBottom(const QWidget *host)
             bottom = qMax(bottom, w->mapTo(host, QPoint(0, w->height())).y());
         }
     }
-    return bottom > 0 ? bottom + tk::space(4) : tk::space(24);
+    return bottom > 0 ? bottom + tk::space(1) : tk::space(24);
 }
 
 int HookProgressOverlay::topOffset() const

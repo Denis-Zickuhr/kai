@@ -122,6 +122,8 @@ public:
     // Aplica variáveis do tema: "accent_color" colore o prompt; "fg"/"bg" são fallback se o tema não declarar
     // "terminal_prompt_color", "terminal_bg", "terminal_fg".
     void applyThemeVariables(const QMap<QString, QString> &variables);
+    // Sem moldura nem margem interna: a Saída ocupa a janela como um terminal (perspectiva Terminal).
+    void setBare(bool bare);
 
     // JSON da resposta HTTP sob demanda: o corpo é guardado e o botão "Ver JSON" do cabeçalho abre a árvore
     // navegável. String sem JSON esconde/desabilita o botão.
@@ -277,6 +279,7 @@ private:
     int m_lastExpandedHeight = 0;
     int m_lastExpandedWidth = 0;  // ver applyExpandedConstraints (posição esquerda/direita)
     DrawerPosition m_position = DrawerPosition::Bottom;
+    bool m_bare = false;
 };
 
 } // namespace kai::ui

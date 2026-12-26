@@ -9,6 +9,7 @@
 #include <QFocusEvent>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QMimeData>
 #include <QDesktopServices>
 #include <QMouseEvent>
 #include <QRegularExpression>
@@ -91,6 +92,9 @@ void PtyTerminalWidget::setupVterm(int rows, int cols)
     vterm_screen_set_callbacks(m_screen, &callbacks, this);
     vterm_output_set_callback(m_vt, &PtyTerminalWidget::outputCallbackTrampoline, this);
 
+    m_altScreen = false;
+    m_mouseReporting = false;
+    m_wheelRemainder = 0;
     vterm_screen_reset(m_screen, 1);
 }
 
@@ -100,6 +104,7 @@ void PtyTerminalWidget::recalcCellMetrics()
     m_cellWidth = qMax(1, fm.horizontalAdvance(QLatin1Char('W')));
     m_cellHeight = qMax(1, fm.height());
     m_cellAscent = fm.ascent();
+
 }
 
 void PtyTerminalWidget::updateSizeFromWidget(bool force)
@@ -165,6 +170,9 @@ void PtyTerminalWidget::resetScreen()
     }
     m_cursorPos = VTermPos{0, 0};
     m_cursorVisible = true;
+    m_altScreen = false;
+    m_mouseReporting = false;
+    m_wheelRemainder = 0;
     // Descarta o scrollback explicitamente: o widget é compartilhado e o histórico de um comando não deve vazar
     // para outro.
     m_scrollback.clear();
@@ -423,19 +431,11 @@ void PtyTerminalWidget::applyThemeColors()
     m_defaultFg = QColor(tk::terminalFg());
     m_defaultBg = QColor(tk::terminalBg());
 
-    // Mesma paleta ANSI de 16 cores do AnsiTextParser::ansiColorFor.
-    static const QColor normalColors[8] = {
-        QColor(0, 0, 0), QColor(205, 0, 0), QColor(0, 205, 0), QColor(205, 205, 0),
-        QColor(0, 0, 238), QColor(205, 0, 205), QColor(0, 205, 205), QColor(229, 229, 229),
-    };
-    static const QColor brightColors[8] = {
-        QColor(127, 127, 127), QColor(255, 0, 0), QColor(0, 255, 0), QColor(255, 255, 0),
-        QColor(92, 92, 255), QColor(255, 0, 255), QColor(0, 255, 255), QColor(255, 255, 255),
-    };
-    for (int i = 0; i < 8; ++i) {
-        m_palette[i] = tk::ensureContrast(normalColors[i], m_defaultBg, 3.0);
-        m_palette[i + 8] = tk::ensureContrast(brightColors[i], m_defaultBg, 3.0);
+    for (int i = 0; i < 16; ++i) {
+        m_palette[i] = tk::ensureContrast(tk::ansiColor(i), m_defaultBg, 3.0);
     }
+    m_cursorColor = QColor(tk::value(QStringLiteral("terminal_cursor"), m_defaultFg.name()));
+    m_selectionColor = QColor(tk::value(QStringLiteral("terminal_selection"), m_defaultFg.name()));
 
     m_font = QFont();
     m_font.setFamilies(parseFontFamilyList(tk::monoFamily()));
@@ -525,7 +525,7 @@ void PtyTerminalWidget::paintEvent(QPaintEvent * /*event*/)
 
             // Realce de seleção translúcido, para manter a cor original da célula reconhecível.
             if (isCellSelected(absoluteRow, col)) {
-                QColor sel(m_defaultFg);
+                QColor sel(m_selectionColor);
                 sel.setAlpha(70);
                 p.fillRect(x, y, cellPixelWidth, m_cellHeight, sel);
             }
@@ -556,7 +556,7 @@ void PtyTerminalWidget::paintEvent(QPaintEvent * /*event*/)
         const QRect cursorRect(m_cursorPos.col * m_cellWidth, m_cursorPos.row * m_cellHeight,
                                 m_cellWidth, m_cellHeight);
         if (hasFocus()) {
-            p.fillRect(cursorRect, QColor(m_defaultFg.red(), m_defaultFg.green(), m_defaultFg.blue(), 130));
+            p.fillRect(cursorRect, QColor(m_cursorColor.red(), m_cursorColor.green(), m_cursorColor.blue(), 130));
         } else {
             p.setPen(m_defaultFg);
             p.drawRect(cursorRect.adjusted(0, 0, -1, -1));
@@ -592,16 +592,43 @@ void PtyTerminalWidget::focusOutEvent(QFocusEvent *event)
 
 void PtyTerminalWidget::wheelEvent(QWheelEvent *event)
 {
-    if (!m_scrollBar || !m_scrollBar->isVisible()) {
+    const bool shift = event->modifiers() & Qt::ShiftModifier;
+    // Com Shift algumas plataformas entregam a roda na horizontal.
+    const int delta = event->angleDelta().y() != 0 || !shift ? event->angleDelta().y() : event->angleDelta().x();
+    // Shift sempre rola o histórico do Kai; sem ele, quem ocupa a tela recebe a roda.
+    const bool toProgram = m_vt && m_acceptingInput && !shift && (m_mouseReporting || m_altScreen);
+    if (!toProgram && (!m_scrollBar || !m_scrollBar->isVisible())) {
+        m_wheelRemainder = 0;
         QWidget::wheelEvent(event);
         return;
     }
-    // 3 linhas por "clique" da roda (convenção comum de terminal/editor).
-    const int notches = event->angleDelta().y() / 120;
-    if (notches != 0) {
-        m_scrollBar->setValue(m_scrollBar->value() - notches * 3);
-    }
+    // Um "clique" da roda (120) são 3 linhas; um relatório de mouse vale o clique inteiro (o programa já rola várias).
+    const int unit = toProgram && m_mouseReporting ? 120 : 40;
+    m_wheelRemainder += delta;
+    const int steps = m_wheelRemainder / unit;
+    m_wheelRemainder -= steps * unit;
     event->accept();
+    if (steps == 0) {
+        return;
+    }
+    if (!toProgram) {
+        m_scrollBar->setValue(m_scrollBar->value() - steps);
+        return;
+    }
+    const bool up = steps > 0;
+    if (m_mouseReporting) {
+        const int col = qBound(0, static_cast<int>(event->position().x()) / qMax(1, m_cellWidth), m_cols - 1);
+        const int row = qBound(0, static_cast<int>(event->position().y()) / qMax(1, m_cellHeight), m_rows - 1);
+        vterm_mouse_move(m_vt, row, col, VTERM_MOD_NONE);
+    }
+    for (int i = 0; i < qAbs(steps); ++i) {
+        if (m_mouseReporting) {
+            vterm_mouse_button(m_vt, up ? 4 : 5, true, VTERM_MOD_NONE);
+        } else {
+            // Tela alternativa sem mouse (less, man): setas, como os terminais fazem.
+            vterm_keyboard_key(m_vt, up ? VTERM_KEY_UP : VTERM_KEY_DOWN, VTERM_MOD_NONE);
+        }
+    }
 }
 
 bool PtyTerminalWidget::event(QEvent *event)
@@ -663,6 +690,14 @@ void PtyTerminalWidget::keyPressEvent(QKeyEvent *event)
                 vterm_keyboard_unichar(m_vt, cp, VTERM_MOD_NONE);
             }
             vterm_keyboard_end_paste(m_vt);
+        } else if (const QMimeData *mime = QGuiApplication::clipboard()->mimeData(); mime && mime->hasImage()) {
+            // Imagem não passa pelo PTY: quem a lê é o programa (Claude Code), da área de transferência, ao receber o
+            // atalho dele. No Windows (inclusive com o CLI no WSL) é Alt+V; nos demais, Ctrl+V.
+#ifdef Q_OS_WIN
+            vterm_keyboard_unichar(m_vt, 'v', VTERM_MOD_ALT);
+#else
+            vterm_keyboard_unichar(m_vt, 'v', VTERM_MOD_CTRL);
+#endif
         }
         event->accept();
         return;
@@ -755,6 +790,11 @@ int PtyTerminalWidget::screenSettermpropTrampoline(VTermProp prop, VTermValue *v
     if (prop == VTERM_PROP_CURSORVISIBLE) {
         self->m_cursorVisible = val->boolean != 0;
         self->update();
+    } else if (prop == VTERM_PROP_ALTSCREEN) {
+        self->m_altScreen = val->boolean != 0;
+        self->update();
+    } else if (prop == VTERM_PROP_MOUSE) {
+        self->m_mouseReporting = val->number != VTERM_PROP_MOUSE_NONE;
     } else if (prop == VTERM_PROP_TITLE && val->string.final) {
         emit self->titleChanged(QString::fromUtf8(val->string.str, static_cast<int>(val->string.len)));
     }

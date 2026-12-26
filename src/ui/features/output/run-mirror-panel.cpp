@@ -1,5 +1,4 @@
 #include "ui/features/output/run-mirror-panel.h"
-#include "ui/shared/card-light.h"
 
 #include "engine/kip-session.h"
 #include "ui/features/kip/kip-view.h"
@@ -26,7 +25,6 @@ RunMirrorPanel::RunMirrorPanel(const QString &commandId, const QString &name, Ki
     // Mesma moldura (borda + raio dos tokens) da lista de comandos e da Saída.
     setObjectName(QStringLiteral("panelCard"));
     setAttribute(Qt::WA_StyledBackground, true);
-    installCardLight(this);
     auto *root = new QVBoxLayout(this);
     const int inset = panelFrameInset();
     root->setContentsMargins(inset, inset, inset, inset);
@@ -126,6 +124,9 @@ void RunMirrorPanel::setInitialStatus(ExecutionStatus status)
 void RunMirrorPanel::appendLog(const QString &text, bool isError)
 {
     m_output->appendOutput(text, isError);
+    if (m_output->interactiveMode()) {
+        m_output->feedInteractive(text);
+    }
     showOutput();
 }
 

@@ -147,6 +147,11 @@ LayoutModel LayoutModel::preset(Preset preset)
         model.placeView(view_id::kProcesses, Zone{1, 1});
         model.setActive(view_id::kOutput);
         break;
+    case Preset::Terminal:
+        // Só a Saída, na janela toda.
+        model.closeView(view_id::kCommands);
+        model.closeView(view_id::kDocument);
+        break;
     }
     return model;
 }
@@ -154,7 +159,7 @@ LayoutModel LayoutModel::preset(Preset preset)
 std::optional<LayoutModel::Preset> LayoutModel::presetFromName(const QString &name)
 {
     for (Preset preset : {Preset::Compact, Preset::Runner, Preset::Http, Preset::Reading, Preset::Classic, Preset::Triple,
-                          Preset::Quad}) {
+                          Preset::Quad, Preset::Terminal}) {
         if (presetName(preset) == name) {
             return preset;
         }
@@ -179,6 +184,8 @@ QString LayoutModel::presetName(Preset preset)
         return QStringLiteral("triple");
     case Preset::Quad:
         return QStringLiteral("quad");
+    case Preset::Terminal:
+        return QStringLiteral("terminal");
     }
     return QStringLiteral("runner");
 }

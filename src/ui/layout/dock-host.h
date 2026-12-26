@@ -38,6 +38,8 @@ public:
     // Aplica um layout (já reparado). Não emite modelEdited.
     void setModel(const LayoutModel &model);
     const LayoutModel &model() const { return m_model; }
+    // Só a Saída na janela (perspectiva Terminal): a tela dispensa o cabeçalho do painel e a barra de status.
+    bool isOutputOnly() const;
     ViewRegistry *registry() const { return m_registry; }
 
     // --- operações do usuário (todas emitem modelEdited quando mudam algo)

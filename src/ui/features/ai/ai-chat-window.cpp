@@ -81,6 +81,7 @@ AiChatWindow::AiChatWindow(engine::AgentToolHost *host, QWidget *parent, bool em
     , m_host(host)
     , m_toolbox(std::make_unique<engine::AgentToolbox>(host))
 {
+    m_embedded = embedded;
     if (embedded) {
         setWindowFlags(Qt::Widget);
     }
@@ -156,11 +157,14 @@ void AiChatWindow::buildUi()
     m_sidebar = new QWidget(this);
     m_sidebar->setObjectName(QStringLiteral("aiSidebar"));
     m_sidebar->setFixedWidth(kSidebarWidth);
-    bindTokenStyle(m_sidebar, []() {
+    bindTokenStyle(m_sidebar, [this]() {
+        // Como painel, o topo encosta na barra de abas (reto) e o canto de baixo acompanha a moldura do cartão.
+        const int bottom = !m_embedded ? tk::radiusMd()
+            : tk::flatChrome() ? 0 : qMax(0, tk::radiusMd() - (tk::borderless() ? 0 : 1));
         return QStringLiteral(
             "QWidget#aiSidebar { background: %1; border-right: 1px solid %2;"
-            " border-top-left-radius: %3px; border-bottom-left-radius: %3px; }")
-            .arg(tk::surface(), tk::borderColor()).arg(tk::radiusMd());
+            " border-top-left-radius: %3px; border-bottom-left-radius: %4px; }")
+            .arg(tk::surface(), tk::borderColor()).arg(m_embedded ? 0 : bottom).arg(bottom);
     });
     auto *sideLayout = new QVBoxLayout(m_sidebar);
     sideLayout->setContentsMargins(tk::space(2) + 2, tk::space(3), tk::space(2) + 2, tk::space(3));
@@ -202,6 +206,9 @@ void AiChatWindow::buildUi()
     root->addWidget(m_sidebar);
 
     auto *main = new QWidget(this);
+    // Transparente: o fundo quadrado cobria o canto arredondado da moldura do painel.
+    main->setObjectName(QStringLiteral("aiMain"));
+    main->setStyleSheet(QStringLiteral("QWidget#aiMain { background: transparent; }"));
     auto *mainLayout = new QVBoxLayout(main);
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);

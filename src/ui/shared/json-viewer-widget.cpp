@@ -204,6 +204,14 @@ void JsonViewerWidget::setSearchExpanded(bool expanded)
     repositionOverlay();
 }
 
+void JsonViewerWidget::setOverlayTopInset(int inset)
+{
+    if (m_overlayTopInset != inset) {
+        m_overlayTopInset = inset;
+        repositionOverlay();
+    }
+}
+
 void JsonViewerWidget::repositionOverlay()
 {
     if (!m_overlayBar || !m_view) {
@@ -216,7 +224,7 @@ void JsonViewerWidget::repositionOverlay()
     QWidget *vp = m_view->viewport();
     const int margin = utils::tokens::space(2);
     const int x = vp->width() - m_overlayBar->width() - margin;
-    m_overlayBar->move(qMax(margin, x), margin);
+    m_overlayBar->move(qMax(margin, x), margin + m_overlayTopInset);
     m_overlayBar->raise();
 }
 
@@ -248,7 +256,7 @@ void JsonViewerWidget::applyViewStyle()
             " border-bottom-left-radius: %3px; border-bottom-right-radius: %3px; }")
             .arg(m_flushBackground, utils::tokens::codeFg())
             .arg(m_flushBottomRadius); });
-        m_view->setGutterColors(QColor(utils::tokens::codeBg()), QColor(utils::tokens::mutedFg()));
+        m_view->setGutterColors(QColor(m_flushBackground), QColor(utils::tokens::mutedFg()));
         return;
     }
     bindTokenStyle(m_view, [=, this]() { return QStringLiteral(

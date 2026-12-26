@@ -54,6 +54,10 @@ private slots:
     void goToNextMatch();
     void goToPreviousMatch();
 
+public:
+    // Folga no topo dos controles flutuantes, para não cobrirem a toolbox da Saída.
+    void setOverlayTopInset(int inset);
+
 private:
     void setupUi();
     void applyViewStyle();
@@ -61,6 +65,7 @@ private:
     void setSearchExpanded(bool expanded);
     // Reposiciona o overlay no canto superior-direito do corpo (resizeEvent e ao mostrar).
     void repositionOverlay();
+    int m_overlayTopInset = 0;
     // Vai para a ocorrência `index` de m_matches (com wrap-around), reaplica os realces e atualiza o contador.
     void goToMatch(int index);
     void updateMatchCounterLabel();

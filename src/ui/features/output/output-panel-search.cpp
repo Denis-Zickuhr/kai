@@ -85,9 +85,14 @@ void OutputPanel::applyOutputSearchOverlayStyle()
             bg.setAlphaF(0.92);
             return QStringLiteral(
             "QWidget#outputSearchOverlay { background-color: rgba(%1,%2,%3,%4);"
-            " border: 1px solid %5; border-radius: %6px; }")
+            " border: 1px solid %5; border-radius: %6px; }"
+            "QWidget#outputSearchOverlay QToolButton { padding: 0px; border: none; min-width: %7px; max-width: %7px;"
+            " min-height: %7px; max-height: %7px; border-radius: %8px; }"
+            // O realce preenche a moldura de fora a fora, com a mesma curva (menos o 1px da borda).
+            "QWidget#outputSearchOverlay QToolButton:hover { background-color: %9; }")
             .arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha())
-            .arg(tk::borderColor()).arg(tk::radiusMd());
+            .arg(tk::borderColor()).arg(tk::radiusMdForHeight(tk::floatingButtonSize())).arg(tk::floatingButtonSize() - 2)
+            .arg(qMax(0, tk::radiusMdForHeight(tk::floatingButtonSize()) - 1)).arg(tk::hoverBg());
         });
     }
     if (m_outputSearchField) {
@@ -106,19 +111,22 @@ void OutputPanel::setupOutputSearchOverlay()
     m_outputSearchOverlay->setObjectName(QStringLiteral("outputSearchOverlay"));
     m_outputSearchOverlay->setAttribute(Qt::WA_StyledBackground, true);
     auto *bar = new QHBoxLayout(m_outputSearchOverlay);
-    bar->setContentsMargins(tk::space(1), tk::space(1) / 2, tk::space(1), tk::space(1) / 2);
+    bar->setContentsMargins(1, 1, 1, 1);
     bar->setSpacing(tk::space(1));
 
     const QColor iconColor(tk::mutedFg());
 
     m_outputSearchToggle = new QToolButton(m_outputSearchOverlay);
-    m_outputSearchToggle->setIcon(LucideIcons::icon(QStringLiteral("search"), iconColor, 16));
+    m_outputSearchToggle->setIcon(LucideIcons::icon(QStringLiteral("search"), iconColor, tk::floatingIconSize()));
     m_outputSearchToggle->setToolTip(utils::tr(QStringLiteral("output.search.toggle")));
     m_outputSearchToggle->setAutoRaise(true);
     m_outputSearchToggle->setCheckable(true);
     connect(m_outputSearchToggle, &QToolButton::clicked, this, [this]() {
         setOutputSearchExpanded(!m_outputSearchExpanded);
     });
+    // Recolhida, a busca é um botão flutuante do mesmo tamanho dos outros (moldura de 1px incluída).
+    m_outputSearchToggle->setFixedSize(tk::floatingButtonSize() - 2, tk::floatingButtonSize() - 2);
+    m_outputSearchToggle->setIconSize(QSize(tk::floatingIconSize(), tk::floatingIconSize()));
     bar->addWidget(m_outputSearchToggle);
 
     m_outputSearchField = new QLineEdit(m_outputSearchOverlay);
@@ -228,7 +236,7 @@ void OutputPanel::setOutputSearchExpanded(bool expanded)
         m_outputSearchToggle->setChecked(expanded);
         m_outputSearchToggle->setIcon(LucideIcons::icon(
             expanded ? QStringLiteral("x") : QStringLiteral("search"),
-            QColor(tk::mutedFg()), 16));
+            QColor(tk::mutedFg()), tk::floatingIconSize()));
         m_outputSearchToggle->setToolTip(utils::tr(expanded
             ? QStringLiteral("json_viewer.search.close")
             : QStringLiteral("output.search.toggle")));
@@ -246,17 +254,8 @@ void OutputPanel::repositionOutputSearchOverlay()
     }
     m_outputSearchOverlay->adjustSize();
     const int margin = tk::space(2);
-    int scrollbarWidth = 0;
-    if (m_formattedOutputEnabled) {
-        if (QScrollBar *sb = m_formattedView->verticalScrollBar(); sb && sb->isVisible()) {
-            scrollbarWidth = sb->width();
-        }
-    } else if (QScrollBar *sb = m_outputView->verticalScrollBar(); sb && sb->isVisible()) {
-        scrollbarWidth = sb->width();
-    }
-    const int rightMargin = margin + scrollbarWidth;
-    const int x = m_outputContainer->width() - m_outputSearchOverlay->width() - rightMargin;
-    m_outputSearchOverlay->move(qMax(margin, x), margin);
+    const int x = m_outputContainer->width() - m_outputSearchOverlay->width() - tk::space(3);
+    m_outputSearchOverlay->move(qMax(margin, x), margin + floatingToolsInset());
     m_outputSearchOverlay->raise();
 }
 

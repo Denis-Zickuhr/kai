@@ -258,6 +258,7 @@ void LayoutController::populateViewMenu(QMenu *menu)
         {LayoutModel::Preset::Runner, "menu.view.perspective.runner"},
         {LayoutModel::Preset::Classic, "menu.view.perspective.classic"},
         {LayoutModel::Preset::Compact, "menu.view.perspective.compact"},
+        {LayoutModel::Preset::Terminal, "menu.view.perspective.terminal"},
         {LayoutModel::Preset::Http, "menu.view.perspective.http"},
         {LayoutModel::Preset::Reading, "menu.view.perspective.reading"},
         {LayoutModel::Preset::Triple, "menu.view.perspective.triple"},

@@ -102,32 +102,8 @@ AnsiTextParser::AnsiTextParser()
 
 QColor AnsiTextParser::ansiColorFor(int code, bool bright)
 {
-    // Paleta dos 8 cores ANSI (30-37 / 40-47), com variante "bright" para 90-97 / 100-107.
-    static const QColor normalColors[8] = {
-        QColor(0, 0, 0),       // black
-        QColor(205, 0, 0),     // red
-        QColor(0, 205, 0),     // green
-        QColor(205, 205, 0),   // yellow
-        QColor(0, 0, 238),     // blue
-        QColor(205, 0, 205),   // magenta
-        QColor(0, 205, 205),   // cyan
-        QColor(229, 229, 229), // white
-    };
-    static const QColor brightColors[8] = {
-        QColor(127, 127, 127),
-        QColor(255, 0, 0),
-        QColor(0, 255, 0),
-        QColor(255, 255, 0),
-        QColor(92, 92, 255),
-        QColor(255, 0, 255),
-        QColor(0, 255, 255),
-        QColor(255, 255, 255),
-    };
-
-    if (code < 0 || code > 7) {
-        return bright ? brightColors[7] : normalColors[7];
-    }
-    return bright ? brightColors[code] : normalColors[code];
+    // 30-37 / 40-47, com variante "bright" para 90-97 / 100-107; as cores vêm do tema.
+    return utils::tokens::ansiColor((code < 0 || code > 7 ? 7 : code) + (bright ? 8 : 0));
 }
 
 void AnsiTextParser::resetFormat()

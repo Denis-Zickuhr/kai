@@ -26,7 +26,7 @@ public:
     using SpanLimiter = std::function<QSize(Zone, int, int)>;
     using SpanCommit = std::function<void(Zone, int, int)>;
 
-    static constexpr int kGap = 6;
+    static int gap(); // vão entre as células (nenhum na densidade compacta)
 
     FitBoard(int cols, int rows, QWidget *parent = nullptr);
 
@@ -49,6 +49,7 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     void relayout();

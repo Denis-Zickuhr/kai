@@ -9,6 +9,7 @@
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 
@@ -48,7 +49,7 @@ void OutputPanel::updateTabVisibility()
     setVisible(m_binaryPage, m_hasBinary, utils::tr(QStringLiteral("output.tab.content")), QStringLiteral("file"));
 
     const int count = m_tabBar->count();
-    const bool tabsShouldShow = m_bodyVisible && !m_interactiveMode && !m_skipped && count >= 1;
+    const bool tabsShouldShow = m_bodyVisible && !m_interactiveMode && !m_skipped && count >= 2;
 
     m_tabBar->setVisible(tabsShouldShow);
     if (m_tabsBox) {
@@ -62,6 +63,7 @@ void OutputPanel::updateTabVisibility()
 
     m_tabBar->updateGeometry();
     updateBodyStackPage();
+    updateHeaderVisibility();
 }
 
 // Tudo o que NÃO é do texto da sessão: respostas HTTP, JSON, cabeçalhos, aviso de pulado, terminal interativo. Zerado ao trocar
@@ -153,13 +155,14 @@ void OutputPanel::updateHeaderVisibility()
     // caminho para reabrir o painel.
     if (m_header) {
         // Também some na página "sem execução" (nada para o cabeçalho mostrar), com a Saída aberta.
-        const bool visible = !((m_kipMode || m_emptyPageShown) && m_bodyVisible);
+        const bool visible = headerNeeded() && !((m_kipMode || m_emptyPageShown) && m_bodyVisible);
         m_header->setVisible(visible);
         if (visible != m_headerShown) {
             m_headerShown = visible;
             emit headerVisibilityChanged(visible);
         }
     }
+    placeToolsDock();
 }
 
 void OutputPanel::setStdoutTabVisible(bool visible)
@@ -252,6 +255,9 @@ void OutputPanel::feedInteractive(const QString &text)
 {
     if (m_ptyTerminal) {
         m_ptyTerminal->feed(text);
+        if (m_bodyStack && m_clearButton && !m_clearButton->isEnabled()) {
+            updateBodyStackPage();
+        }
     }
 }
 
@@ -286,6 +292,170 @@ int OutputPanel::collapsedHeaderWidth() const
 {
     // Colapsado a linha inteira some: sobra só a margem do cabeçalho.
     return tk::space(1) * 2;
+}
+
+namespace {
+bool s_toolsExpanded = false;
+}
+
+bool OutputPanel::toolsExpanded()
+{
+    return s_toolsExpanded;
+}
+
+void OutputPanel::setToolsExpanded(bool expanded)
+{
+    s_toolsExpanded = expanded;
+    placeToolsDock();
+}
+
+bool OutputPanel::headerNeeded() const
+{
+    // Recolhido o painel, a barra é o que sobra dele; aberto, só há o que mostrar nela com mais de uma aba.
+    return !m_bodyVisible || (m_tabBar && m_tabBar->count() >= 2 && !m_interactiveMode && !m_skipped);
+}
+
+void OutputPanel::setupToolsDock()
+{
+    m_toolsDock = new QWidget(this);
+    m_toolsDock->setObjectName(QStringLiteral("outputToolsDock"));
+    m_toolsDock->setAttribute(Qt::WA_StyledBackground, true);
+    auto *layout = new QHBoxLayout(m_toolsDock);
+    layout->setContentsMargins(tk::space(1) / 2, tk::space(1) / 2, tk::space(1) / 2, tk::space(1) / 2);
+    layout->setSpacing(tk::space(1));
+
+    m_pinnedExtras = new QWidget(m_toolsDock);
+    m_pinnedExtras->setObjectName(QStringLiteral("outputPinnedActions"));
+    auto *pinned = new QHBoxLayout(m_pinnedExtras);
+    pinned->setContentsMargins(0, 0, 0, 0);
+    pinned->setSpacing(tk::space(1));
+    m_pinnedExtras->hide();
+    layout->addWidget(m_pinnedExtras, 0, Qt::AlignVCenter);
+    layout->addWidget(m_headerExtras, 0, Qt::AlignVCenter);
+
+    m_toolsToggle = new QToolButton(m_toolsDock);
+    m_toolsToggle->setObjectName(QStringLiteral("outputToolsToggle"));
+    m_toolsToggle->setCursor(Qt::PointingHandCursor);
+    m_toolsToggle->setFixedSize(tk::floatingButtonSize(), tk::floatingButtonSize());
+    connect(m_toolsToggle, &QToolButton::clicked, this, [this]() { setToolsExpanded(!s_toolsExpanded); });
+    layout->addWidget(m_toolsToggle, 0, Qt::AlignVCenter);
+}
+
+void OutputPanel::applyToolsStyle()
+{
+    if (!m_toolsDock) {
+        return;
+    }
+    const bool floating = m_toolsFloating;
+    bindTokenStyle(m_toolsDock, [floating]() {
+        QColor bg(tk::surface2());
+        // Opaca: aberta, ela passa por cima do texto da saída.
+        // Flutuando é uma caixinha como a da busca; recolhida, o próprio botão é a caixinha.
+        const QString box = floating && OutputPanel::toolsExpanded()
+            ? QStringLiteral("background-color: rgba(%1,%2,%3,%4); border: 1px solid %5; border-radius: %6px;")
+                  .arg(bg.red()).arg(bg.green()).arg(bg.blue()).arg(bg.alpha())
+                  .arg(tk::borderColor()).arg(tk::radiusMd())
+            : QStringLiteral("background: transparent; border: none;");
+        return QStringLiteral(
+            "QWidget#outputToolsDock { %1 }"
+            "QWidget#outputPinnedActions { background: transparent; }"
+            "QToolButton { border: none; border-radius: %2px; background: transparent; padding: 2px;"
+            " min-width: 0px; min-height: 0px; }"
+            "QToolButton:hover { background: %3; }"
+            "QFrame#outputHeaderSeparator { background-color: %4; border: none; }")
+            .arg(box).arg(tk::radiusSm()).arg(tk::hoverBg(), tk::borderColor());
+    });
+
+    const QString state = m_statusBadge->property("kaiState").toString();
+    const QColor color(state == QLatin1String("running")   ? tk::infoFg()
+                       : state == QLatin1String("success") ? tk::successFg()
+                       : state == QLatin1String("error")   ? tk::errorFg()
+                       : state == QLatin1String("skipped") ? tk::warningFg()
+                                                           : tk::mutedFg());
+    const bool expanded = s_toolsExpanded;
+    // Mesmo botão flutuante dos hooks e das ações; dentro da caixa aberta ou da barra de abas, sem moldura própria.
+    const bool boxed = floating && !expanded;
+    bindTokenStyle(m_toolsToggle, [boxed]() {
+        const QString frame = boxed
+            ? QStringLiteral("background-color: %1; border: 1px solid %2;").arg(tk::surface2(), tk::borderColor())
+            : QStringLiteral("background: transparent; border: 1px solid transparent;");
+        // Tamanho também no QSS: o min-width/height da folha vale mais que o setFixedSize.
+        return QStringLiteral("QToolButton { %1 border-radius: %2px; padding: 0px;"
+                              " min-width: %4px; max-width: %4px; min-height: %4px; max-height: %4px; }"
+                              "QToolButton:hover { background-color: %3; }")
+            .arg(frame).arg(tk::radiusMdForHeight(tk::floatingButtonSize())).arg(tk::hoverBg())
+            .arg(tk::floatingButtonSize() - 2);
+    });
+    m_toolsToggle->setIconSize(QSize(tk::floatingIconSize(), tk::floatingIconSize()));
+    m_toolsToggle->setIcon(LucideIcons::icon(expanded ? QStringLiteral("chevron-right") : QStringLiteral("ellipsis"),
+                                             color, tk::floatingIconSize()));
+    const QString hint = utils::tr(expanded ? QStringLiteral("output.tools.collapse")
+                                            : QStringLiteral("output.tools.expand"));
+    m_toolsToggle->setToolTip(expanded ? hint : hint + QStringLiteral(" · ") + m_statusText);
+}
+
+int OutputPanel::floatingToolsInset() const
+{
+    return m_toolsDock && m_toolsFloating && !m_toolsDock->isHidden() ? m_toolsDock->height() + tk::space(1) : 0;
+}
+
+void OutputPanel::placeToolsDock()
+{
+    if (!m_toolsDock || !m_bodyStack || !m_header) {
+        return;
+    }
+    const bool shown = m_bodyVisible && !m_kipMode && !m_emptyPageShown;
+    m_toolsFloating = !headerNeeded();
+    auto *headerLayout = static_cast<QHBoxLayout *>(m_header->layout());
+    if (m_toolsFloating) {
+        if (m_toolsDock->parentWidget() != this) {
+            headerLayout->removeWidget(m_toolsDock);
+            m_toolsDock->setParent(this);
+        }
+    } else if (headerLayout->indexOf(m_toolsDock) < 0) {
+        headerLayout->addWidget(m_toolsDock, 0, Qt::AlignVCenter);
+    }
+    m_headerExtras->setVisible(s_toolsExpanded);
+    const int pad = s_toolsExpanded ? tk::space(1) / 2 : 0;
+    m_toolsDock->layout()->setContentsMargins(pad, pad, pad, pad);
+    m_toolsDock->setVisible(shown);
+    applyToolsStyle();
+    m_toolsDock->layout()->invalidate();
+    m_toolsDock->layout()->activate();
+    if (m_toolsFloating) {
+        m_toolsDock->adjustSize();
+        // Mesma margem direita dos hooks e das ações (cobre a barra de rolagem).
+        const int x = width() - m_toolsDock->width() - tk::space(3);
+        m_toolsDock->move(qMax(tk::space(2), x), m_bodyStack->y() + tk::space(2));
+        m_toolsDock->raise();
+    }
+    if (m_jsonView) {
+        m_jsonView->setOverlayTopInset(floatingToolsInset());
+    }
+    repositionOutputSearchOverlay();
+}
+
+void OutputPanel::addPinnedHeaderWidget(QWidget *widget)
+{
+    if (!widget || !m_pinnedExtras) {
+        return;
+    }
+    widget->setParent(m_pinnedExtras);
+    m_pinnedExtras->layout()->addWidget(widget);
+    m_pinnedExtras->show();
+    placeToolsDock();
+}
+
+void OutputPanel::hideLogButtons()
+{
+    for (QToolButton *button : {m_clearButton, m_copyOutputButton, m_exportButton, m_saveNoteButton}) {
+        button->hide();
+    }
+    for (QFrame *separator : m_headerExtras->findChildren<QFrame *>(QStringLiteral("outputHeaderSeparator"))) {
+        separator->hide();
+    }
+    refreshHeaderExtrasWidth();
+    placeToolsDock();
 }
 
 void OutputPanel::addHeaderWidget(QWidget *widget)
@@ -375,6 +545,7 @@ void OutputPanel::refreshHeaderExtrasWidth()
     m_headerExtras->layout()->invalidate();
     m_headerExtras->layout()->activate();
     m_headerExtras->setFixedWidth(m_headerExtras->layout()->sizeHint().width());
+    placeToolsDock();
 }
 
 void OutputPanel::applyHeaderStyle()
@@ -383,7 +554,7 @@ void OutputPanel::applyHeaderStyle()
         return;
     }
     // Linha separadora entre o cabeçalho e o conteúdo; colapsado não há conteúdo.
-    const QString separator = m_bodyVisible
+    const QString separator = m_bodyVisible && !tk::borderless()
         ? QStringLiteral("border-bottom: 1px solid %1;").arg(tk::borderColor())
         : QStringLiteral("border-bottom: none;");
     bindTokenStyle(m_header, [=, this]() { return QStringLiteral(

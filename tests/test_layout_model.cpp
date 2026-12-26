@@ -409,7 +409,7 @@ private slots:
     {
         for (auto preset : {LayoutModel::Preset::Compact, LayoutModel::Preset::Runner, LayoutModel::Preset::Http,
                             LayoutModel::Preset::Reading, LayoutModel::Preset::Classic, LayoutModel::Preset::Triple,
-                            LayoutModel::Preset::Quad}) {
+                            LayoutModel::Preset::Quad, LayoutModel::Preset::Terminal}) {
             const LayoutModel model = LayoutModel::preset(preset);
             QVERIFY(model.placedCount() > 0);
             QCOMPARE(LayoutModel::fromJson(model.toJson(), knownViews()), model);
@@ -439,6 +439,9 @@ private slots:
         QCOMPARE(triple.rows(), 1);
         QCOMPARE(triple.zoneOf(view_id::kOutput), std::optional<Zone>(Zone{0, 1}));
         QCOMPARE(triple.zoneOf(view_id::kDocument), std::optional<Zone>(Zone{0, 2}));
+        const LayoutModel terminal = LayoutModel::preset(LayoutModel::Preset::Terminal);
+        QCOMPARE(terminal.placedCount(), 1);
+        QVERIFY(terminal.zoneOf(view_id::kOutput).has_value());
         // Quádruplo: quatro painéis, um por célula do 2×2.
         const LayoutModel quad = LayoutModel::preset(LayoutModel::Preset::Quad);
         QCOMPARE(quad.plan().stacks.size(), 2);

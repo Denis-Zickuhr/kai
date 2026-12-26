@@ -163,11 +163,16 @@ private:
 
     VTermPos m_cursorPos{0, 0};
     bool m_cursorVisible = true;
+    bool m_altScreen = false;     // programa de tela cheia (Claude Code, vim, less)
+    bool m_mouseReporting = false; // o programa pediu os eventos do mouse
+    int m_wheelRemainder = 0;     // touchpads mandam a roda em pedaços menores que um "clique"
 
     bool m_acceptingInput = false;
 
     QColor m_defaultFg;
     QColor m_defaultBg;
+    QColor m_cursorColor;
+    QColor m_selectionColor;
     QColor m_palette[16];
 
     QScrollBar *m_scrollBar = nullptr;

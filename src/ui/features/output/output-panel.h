@@ -136,8 +136,17 @@ public:
 
     // Injeta um botão/widget no cabeçalho (o drawer põe colapsar/destacar sem duplicar o cabeçalho).
     void addHeaderWidget(QWidget *widget);
+    // Como addHeaderWidget, mas fora da parte recolhível da toolbox (os botões de rodar/parar de um painel de comando).
+    void addPinnedHeaderWidget(QWidget *widget);
+    // Terminal fora da Saída: sem limpar/copiar/exportar/nota (seguem no menu de contexto).
+    void hideLogButtons();
+    // A toolbox (ações + status) começa recolhida num botão com a cor do status; a escolha vale para todas as Saídas.
+    static bool toolsExpanded();
+    void setToolsExpanded(bool expanded);
     // Altura única das barras do painel (cabeçalho e rodapé de resposta); o MainWindow passa a altura real das
     // barras de ação vizinhas para as linhas separadoras alinharem em qualquer densidade.
+    // Painel que ocupa a janela inteira (Saída destacada): sem cantos por dentro e com o respiro do terminal.
+    void setBare(bool bare);
     void setBarHeight(int height);
     int barHeight() const { return m_barHeight; }
     // Colapsa só o corpo (abas + entrada); esconder o painel inteiro esconderia o botão de expandir.
@@ -161,6 +170,9 @@ public:
     // Troca o corpo entre o modo normal (abas) e o terminal PTY de verdade; as abas somem no modo interativo.
     void setInteractiveMode(bool interactive);
     bool interactiveMode() const { return m_interactiveMode; }
+    // Painel fora da Saída principal (janela destacada, painel de comando) ligado ao processo do comando: a entrada (campo
+    // de resposta e terminal) acompanha o estado da execução.
+    void setLiveInput(bool live) { m_liveInput = live; }
 
     // --- KIP ---
     // Troca o corpo pela view KIP da `session` (nullptr volta ao normal). A view se desenha a partir do modelo
@@ -239,6 +251,12 @@ private:
     void applyHeaderRowHeight();
     void setHeaderActionsVisible(bool visible);
     void refreshHeaderExtrasWidth();
+    // Com uma aba só não há cabeçalho: a toolbox flutua no canto da saída; com várias, fica no fim da barra de abas.
+    void setupToolsDock();
+    void placeToolsDock();
+    void applyToolsStyle();
+    bool headerNeeded() const;
+    int floatingToolsInset() const;
     void rebuildOptionsMenu();
     void populateOptionsMenu(QMenu *menu);
     // Compartilhados pelo menu, pelo QShortcut (Ctrl+=/Ctrl+-) e pelo Ctrl+scroll (eventFilter).
@@ -283,6 +301,9 @@ private:
     QString compactText(const QString &input);
     void recompactExistingOutput();
     static QString userName();
+    void applyBodyBreathing();
+    QWidget *m_terminalPage = nullptr;
+    bool m_bare = false;
     void refreshLineNumberArea();
 
     struct TextSession {
@@ -316,8 +337,9 @@ private:
 
     QLabel *m_titleLabel = nullptr;
     QWidget *m_statusBadge = nullptr;
-    QLabel *m_statusDot = nullptr;
-    QLabel *m_statusLabel = nullptr;
+    QLabel *m_statusIcon = nullptr;
+    QString m_statusText; // nome do estado, para os tooltips
+    void refreshStatusTooltip();
     // As métricas HTTP vivem na aba Requisição (m_requestMetricsHeader); o PID só no tooltip/clique do m_statusBadge.
     qint64 m_processPid = 0;
     QLabel *m_promptLabel = nullptr;
@@ -411,6 +433,11 @@ private:
     // Formatada tem prioridade sobre o texto cru.
     void updateOutputStackPage();
     QWidget *m_outputSearchOverlay = nullptr;
+    QWidget *m_toolsDock = nullptr;
+    QWidget *m_pinnedExtras = nullptr;
+    QToolButton *m_toolsToggle = nullptr;
+    bool m_toolsFloating = false;
+    bool m_liveInput = false;
     QToolButton *m_outputSearchToggle = nullptr;
     QLineEdit *m_outputSearchField = nullptr;
     bool m_outputSearchExpanded = false;

@@ -139,7 +139,7 @@ public:
     static constexpr double kMinSize = 0.02;
 
     // Classic = o arranjo de antes do layout flexível (lista em cima, Saída embaixo).
-    enum class Preset { Compact, Runner, Http, Reading, Classic, Triple, Quad };
+    enum class Preset { Compact, Runner, Http, Reading, Classic, Triple, Quad, Terminal };
 
     // Comandos à esquerda e Saída à direita, metade da janela cada uma, com as abas à mostra (modo reorganizável).
     static LayoutModel defaultLayout();

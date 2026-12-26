@@ -428,7 +428,8 @@ void DockHost::rebuild()
         StackWidgets built;
         for (Zone zone : stack.cells) {
             ViewZone *widget = createZone(zone);
-            widget->setStripSuppressed(kHideStripOnRevealed && m_revealed.contains(zone));
+            widget->setProperty("kaiBare", isOutputOnly()); // ocupa a janela: cantos retos
+            widget->setStripSuppressed(isOutputOnly() || (kHideStripOnRevealed && m_revealed.contains(zone)));
             const ZoneState &state = m_model.zone(zone);
             QString active = (restricted && *maximizedZone == zone) ? maximized : state.active;
             if (m_revealed.contains(zone)) {
@@ -552,8 +553,8 @@ void DockHost::updateBoardMinimum()
         // Casas de tamanho confortável: a grade inteira nunca fica menor que colunas × linhas delas.
         const int cols = m_model.cols();
         const int rows = m_model.rows();
-        m_board->setMinimumSize(cols * kMinCellWidth + FitBoard::kGap * (cols - 1),
-                                rows * kMinCellHeight + FitBoard::kGap * (rows - 1));
+        m_board->setMinimumSize(cols * kMinCellWidth + FitBoard::gap() * (cols - 1),
+                                rows * kMinCellHeight + FitBoard::gap() * (rows - 1));
         return;
     }
     const bool rootHorizontal = m_plan.expansion == Expansion::Vertical;
@@ -603,6 +604,8 @@ void DockHost::lightUpdate()
         const QString active = state.views.contains(maximized) ? maximized : state.active;
         it.value()->setSplitMode(state.split && maximized.isEmpty() && !m_revealed.contains(it.key()));
         it.value()->setMaximizedView(maximized);
+        it.value()->setProperty("kaiBare", isOutputOnly()); // ocupa a janela: cantos retos
+        it.value()->setStripSuppressed(isOutputOnly() || (kHideStripOnRevealed && m_revealed.contains(it.key())));
         it.value()->setViews(state.views, active, m_model.tabsAlways());
     }
     updateBoardMinimum();
@@ -845,6 +848,11 @@ void DockHost::restoreDefault()
     applyLayout(LayoutModel::defaultLayout());
 }
 
+bool DockHost::isOutputOnly() const
+{
+    return m_model.placedCount() == 1 && m_model.zoneOf(view_id::kOutput).has_value();
+}
+
 void DockHost::applyLayout(const LayoutModel &layout)
 {
     LayoutModel next = layout;
@@ -888,7 +896,8 @@ void DockHost::buildFitBoard(const std::optional<Zone> &only, const QString &max
     for (const FitCell &cell : std::as_const(m_plan.fit)) {
         const Zone zone = cell.zone;
         ViewZone *widget = createZone(zone);
-        widget->setStripSuppressed(kHideStripOnRevealed && m_revealed.contains(zone));
+        widget->setProperty("kaiBare", isOutputOnly()); // ocupa a janela: cantos retos
+        widget->setStripSuppressed(isOutputOnly() || (kHideStripOnRevealed && m_revealed.contains(zone)));
         const ZoneState &state = m_model.zone(zone);
         QString active = (only && *only == zone) ? maximized : state.active;
         if (m_revealed.contains(zone)) {

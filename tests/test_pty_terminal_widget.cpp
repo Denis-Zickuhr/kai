@@ -7,6 +7,8 @@
 #include <QScrollBar>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QImage>
+#include <QWheelEvent>
 
 #include "ui/features/output/pty-terminal-widget.h"
 #include "core/models.h"
@@ -123,6 +125,76 @@ private slots:
     // só tratava Ctrl+<letra> com text() vazio, então "\x03" ia ao ramo imprimível junto com VTERM_MOD_CTRL e a
     // libvterm aplicava a máscara de controle (c & 0x1f) de novo. O QKeyEvent é construído com esse texto explícito
     // porque QTest::keyClick sob "offscreen" pode não replicar a peculiaridade do X11.
+    // Ctrl+V com imagem na área de transferência era engolido: o programa do terminal precisa receber o atalho para
+    // ler a imagem ele mesmo.
+    void ctrlVWithAnImageOnTheClipboardForwardsTheKeyToTheProgram()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(400, 300);
+        widget.setAcceptingInput(true);
+        QImage image(4, 4, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QGuiApplication::clipboard()->setImage(image);
+
+        QSignalSpy spy(&widget, &PtyTerminalWidget::rawInputBytes);
+        QKeyEvent event(QEvent::KeyPress, Qt::Key_V, Qt::ControlModifier, QStringLiteral("\x16"));
+        QCoreApplication::sendEvent(&widget, &event);
+
+        QByteArray sent;
+        for (const auto &args : spy) {
+            sent += args.constFirst().toByteArray();
+        }
+#ifdef Q_OS_WIN
+        QCOMPARE(sent, QByteArray("\x1bv"));
+#else
+        QCOMPARE(sent, QByteArray(1, char(0x16)));
+#endif
+        QGuiApplication::clipboard()->clear();
+    }
+
+    // A roda não chegava a programas de tela cheia (Claude Code, less), e o touchpad, que manda a roda em pedaços,
+    // não rolava nada.
+    void theWheelReachesFullScreenProgramsAndTouchpadsScroll()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(400, 300);
+        widget.show();
+        widget.setAcceptingInput(true);
+        QSignalSpy spy(&widget, &PtyTerminalWidget::rawInputBytes);
+        const auto wheel = [&widget](int delta) {
+            QWheelEvent event(QPointF(1, 1), QPointF(1, 1), QPoint(), QPoint(0, delta), Qt::NoButton, Qt::NoModifier,
+                              Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&widget, &event);
+        };
+        const auto sent = [&spy]() {
+            QByteArray bytes;
+            for (const auto &args : std::as_const(spy)) {
+                bytes += args.constFirst().toByteArray();
+            }
+            spy.clear();
+            return bytes;
+        };
+
+        widget.feed(QByteArray("\x1b[?1049h")); // tela alternativa, sem mouse: setas
+        wheel(120);
+        QCOMPARE(sent(), QByteArray("\x1b[A\x1b[A\x1b[A"));
+
+        widget.feed(QByteArray("\x1b[?1000h\x1b[?1006h")); // o programa pediu o mouse
+        wheel(-120);
+        QCOMPARE(sent(), QByteArray("\x1b[<65;1;1M"));
+
+        widget.feed(QByteArray("\x1b[?1000l\x1b[?1049l")); // de volta à tela normal: rola o histórico, nada vai ao programa
+        widget.feed(QByteArray("linha\r\n").repeated(200));
+        auto *bar = widget.findChild<QScrollBar *>();
+        QVERIFY(bar);
+        const int bottom = bar->value();
+        for (int i = 0; i < 8; ++i) {
+            wheel(15); // um clique inteiro, em pedaços de touchpad
+        }
+        QCOMPARE(bar->value(), bottom - 3);
+        QVERIFY(sent().isEmpty());
+    }
+
     void ctrlCSendsSigintByteEvenWhenPlatformPrefillsControlCharInText()
     {
         PtyTerminalWidget widget;

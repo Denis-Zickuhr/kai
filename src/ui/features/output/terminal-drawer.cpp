@@ -1,5 +1,4 @@
 #include "ui/features/output/hook-progress-overlay.h"
-#include "ui/shared/card-light.h"
 #include "ui/features/output/actions-overlay.h"
 #include "ui/features/output/terminal-drawer.h"
 
@@ -13,6 +12,7 @@
 #include "utils/logger.h"
 #include "utils/translation-manager.h"
 
+#include <QStyle>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
@@ -103,7 +103,6 @@ TerminalDrawer::TerminalDrawer(QWidget *parent)
 {
     // Mesma moldura (borda + raio dos tokens) da caixa de comandos; a regra de "panelCard" está em app-stylesheet.cpp.
     setObjectName(QStringLiteral("panelCard"));
-    installCardLight(this);
     setAttribute(Qt::WA_StyledBackground, true);
 
     auto *root = new QVBoxLayout(this);
@@ -180,10 +179,28 @@ void TerminalDrawer::setDrawerPosition(DrawerPosition position)
     }
 }
 
+void TerminalDrawer::setBare(bool bare)
+{
+    if (m_bare == bare) {
+        return;
+    }
+    m_bare = bare;
+    setProperty("kaiBare", bare);
+    style()->unpolish(this);
+    style()->polish(this);
+    // As páginas e as guias herdam o estilo pelo seletor do cartão.
+    for (QWidget *child : findChildren<QWidget *>()) {
+        style()->unpolish(child);
+        style()->polish(child);
+    }
+    refreshFrameInset();
+    update();
+}
+
 void TerminalDrawer::refreshFrameInset()
 {
     if (auto *root = layout()) {
-        const int inset = panelFrameInset();
+        const int inset = m_bare ? 0 : panelFrameInset();
         root->setContentsMargins(inset, inset, inset, inset);
     }
     // O colapso trava largura/altura na do cabeçalho mais a moldura: refaz.
@@ -645,7 +662,7 @@ void TerminalDrawer::applyThemeVariables(const QMap<QString, QString> &variables
             frame->refreshAppearance();
         }
         if (m_detachedCardLayout) {
-            const int inset = panelFrameInset();
+            const int inset = m_panel->kipMode() ? panelFrameInset() : 0;
             m_detachedCardLayout->setContentsMargins(inset, inset, inset, inset);
         }
         m_detachedPanel->applyThemeVariables(variables);
@@ -673,17 +690,20 @@ void TerminalDrawer::detachOutput()
     m_detachedWindow->setStyleSheet(window()->styleSheet());
     m_detachedWindow->installEventFilter(this);
 
+    // A janela destacada é só a saída, como a perspectiva Terminal: vai até as bordas. A view KIP é um formulário e
+    // mantém a moldura.
+    const bool bare = !m_panel->kipMode();
     auto *layout = new QVBoxLayout(frame->contentWidget());
-    layout->setContentsMargins(16, 4, 16, 16);
+    layout->setContentsMargins(bare ? QMargins() : QMargins(16, 4, 16, 16));
     layout->setSpacing(0);
 
     // Mesma moldura (borda + raio das preferências de canto) da Saída embutida.
     auto *card = new QWidget(frame->contentWidget());
     card->setObjectName(QStringLiteral("panelCard"));
-    installCardLight(card);
     card->setAttribute(Qt::WA_StyledBackground, true);
+    card->setProperty("kaiBare", bare);
     m_detachedCardLayout = new QVBoxLayout(card);
-    const int inset = panelFrameInset();
+    const int inset = bare ? 0 : panelFrameInset();
     m_detachedCardLayout->setContentsMargins(inset, inset, inset, inset);
     m_detachedCardLayout->setSpacing(0);
     layout->addWidget(card, 1);
@@ -694,9 +714,9 @@ void TerminalDrawer::detachOutput()
     m_detachedPanel->setBarHeight(m_panel->barHeight());
     m_detachedPanel->copyStateFrom(*m_panel);
     m_detachedPanel->setCommandId(m_detachedCommandId);
+    m_detachedPanel->setBare(bare);
     m_detachedCardLayout->addWidget(m_detachedPanel, 1);
 
-    connect(m_detachedPanel, &OutputPanel::commandEntered, this, &TerminalDrawer::commandEntered);
     connect(m_detachedPanel, &OutputPanel::kipRunAgainRequested, this,
             [this]() { emit kipRunAgainRequested(m_detachedCommandId); });
     m_detachedPanel->setKipDetachable(false); // já é a janela própria
@@ -718,6 +738,10 @@ void TerminalDrawer::detachOutput()
         // Fechar a janela devolve a view KIP ao painel embutido, sem tocar no processo.
         if (m_panel) {
             m_panel->setKipDetachedPlaceholder(false);
+            // O PTY estava no tamanho da janela que fechou: volta ao da Saída.
+            if (m_panel->interactiveMode()) {
+                m_panel->setInteractiveMode(true);
+            }
         }
         m_detachedCommandId.clear();
         m_detachedWindow = nullptr;
@@ -857,6 +881,9 @@ void TerminalDrawer::appendToDetached(const QString &rawText, bool isError)
 {
     if (m_detachedPanel) {
         m_detachedPanel->appendOutput(rawText, isError);
+        if (m_detachedPanel->interactiveMode()) {
+            m_detachedPanel->feedInteractive(rawText);
+        }
     }
 }
 

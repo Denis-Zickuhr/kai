@@ -329,6 +329,7 @@ endif()
 
 # --- Biblioteca "kai-engine": execução de processos, pipeline e HTTP ---
 add_library(kai-engine ${KAI_LIB_TYPE}
+    src/engine/output-coalescer.h
     src/engine/process-runner.h
     src/engine/process-runner.cpp
     src/engine/store-source.h

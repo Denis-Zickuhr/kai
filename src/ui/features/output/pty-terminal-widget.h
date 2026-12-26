@@ -4,11 +4,14 @@
 #include <QByteArray>
 #include <QColor>
 #include <QFont>
+#include <QHash>
 #include <QList>
 #include <QPoint>
+#include <QRawFont>
 #include <QVector>
 #include <tuple>
 
+class QPainter;
 class QScrollBar;
 class QWheelEvent;
 
@@ -67,6 +70,10 @@ public:
 
     // Texto puro da tela atual (sem cor/atributo).
     QString plainScreenText() const;
+    // Texto puro do scrollback + tela viva (copiar/exportar o terminal interativo).
+    QString plainText() const;
+    // Se algo já foi escrito desde o último reset.
+    bool hasOutput() const { return m_hasOutput; }
 
     // URL sob a posição em pixels `widgetPos` (coordenadas deste widget), ou vazio; mesma detecção do Ctrl+clique e
     // do cursor de mão no hover.
@@ -109,6 +116,16 @@ private slots:
     void handleScrollBarValueChanged(int value);
 
 private:
+    // Fonte de um estilo (normal, negrito, itálico, ambos) e o cache de glifos dela.
+    struct GlyphFace {
+        QFont font;
+        QRawFont raw;
+        QHash<uint32_t, quint32> glyphs;
+        bool usable = false;
+    };
+
+    static quint32 glyphFor(GlyphFace &face, uint32_t ch);
+    bool drawBlockElement(QPainter &p, uint32_t ch, const QRect &cell, const QColor &color) const;
     void setupVterm(int rows, int cols);
     void recalcCellMetrics();
     // Recalcula rows/cols do tamanho em pixels (descontando a barra, se visível). `force` reenvia mesmo sem
@@ -157,6 +174,7 @@ private:
     int m_cols = 80;
 
     QFont m_font;
+    GlyphFace m_faces[4];
     int m_cellWidth = 8;
     int m_cellHeight = 16;
     int m_cellAscent = 12;
@@ -168,6 +186,7 @@ private:
     int m_wheelRemainder = 0;     // touchpads mandam a roda em pedaços menores que um "clique"
 
     bool m_acceptingInput = false;
+    bool m_hasOutput = false;
 
     QColor m_defaultFg;
     QColor m_defaultBg;

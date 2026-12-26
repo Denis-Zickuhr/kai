@@ -162,7 +162,15 @@ void MainWindow::appendToCommandLog(const QString &commandId, const QString &tex
             }
         }
         m_commandLogDroppedLines[commandId] += dropped;
+        // Um programa de tela cheia entra na tela alternativa uma vez só, no começo: se o corte levou essa entrada, ela
+        // volta, senão a tela reconstruída acumula quadros na tela principal.
+        const QStringView removed = QStringView(log).left(cut);
+        const bool altScreen = removed.lastIndexOf(QLatin1String("\x1b[?1049h"))
+            > removed.lastIndexOf(QLatin1String("\x1b[?1049l"));
         log.remove(0, cut);
+        if (altScreen) {
+            log.prepend(QLatin1String("\x1b[?1049h"));
+        }
     }
 }
 
@@ -227,7 +235,9 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
         it != m_commandsById.constEnd() && it->formattedOutput && !isKip);
 
     m_terminalDrawer->setCommandName(displayName);
-    if (fill == Fill::Full) {
+    if (isInteractive) {
+        // o terminal é refeito abaixo; a vista de texto escondida não recebe nada
+    } else if (fill == Fill::Full) {
         // O log guardado já obedece ao teto das Configurações → Saída (appendToCommandLog), então é ele inteiro que volta. Se o
         // teto descartou o começo, um aviso no topo diz quantas linhas.
         const int droppedLines = m_commandLogDroppedLines.value(commandId);

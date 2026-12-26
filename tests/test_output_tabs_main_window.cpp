@@ -134,6 +134,51 @@ private slots:
         }
     }
 
+    // O terminal interativo vai só para o emulador (a vista de texto escondida custava mais que ele) e continua
+    // copiável; o corte do log pelo teto preserva a tela alternativa de um programa de tela cheia.
+    void interactiveOutputFeedsOnlyTheTerminalAndSurvivesSwitching()
+    {
+        core::Command game = shell(QStringLiteral("game"), QStringLiteral("Game"),
+                                   QStringLiteral("printf 'no-terminal\\n'; sleep 20"));
+        game.interactiveTerminal = true;
+        seed({game, shell(QStringLiteral("other"), QStringLiteral("Other"), QStringLiteral("echo outro; sleep 20"))});
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        QVERIFY(drawer);
+        activate(window, QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("no-terminal")), 8000);
+        QCOMPARE(drawer->shownTotal(), 0);
+        activate(window, QStringLiteral("other"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("outro")), 8000);
+        emit drawer->outputTabs()->tabActivated(QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("no-terminal")), 4000);
+    }
+
+    void trimmedLogStaysInTheAlternateScreen()
+    {
+        core::ConfigManager config;
+        core::Command game = shell(QStringLiteral("game"), QStringLiteral("Game"),
+            QStringLiteral("printf '\\033[?1049h'; for i in $(seq 200); do printf 'quadro %0100d\\n' $i; done; echo fim-do-jogo"));
+        game.interactiveTerminal = true;
+        seed({game});
+        core::SettingsData settings = config.loadSettings();
+        settings.outputMaxLogSizeKb = 4;
+        QVERIFY(config.saveSettings(settings));
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        activate(window, QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(window.storedOutputFor(QStringLiteral("game")).contains(QStringLiteral("fim-do-jogo")), 8000);
+        const QString log = window.storedOutputFor(QStringLiteral("game"));
+        QVERIFY(log.size() <= 4 * 1024 + 16);
+        QVERIFY(log.startsWith(QStringLiteral("\x1b[?1049h")));
+        config.saveSettings(core::SettingsData());
+    }
+
     void init()
     {
         QDir(m_config.path()).removeRecursively();

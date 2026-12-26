@@ -202,7 +202,8 @@ void OutputPanel::setSkipped(bool skipped, const QString &reasonLabel)
 
 bool OutputPanel::hasAnyContent() const
 {
-    return (m_outputView && !m_outputView->document()->isEmpty())
+    return (m_interactiveMode && m_ptyTerminal && m_ptyTerminal->hasOutput())
+        || (m_outputView && !m_outputView->document()->isEmpty())
         || m_hasJson || m_hasHeaders || m_hasRequest;
 }
 

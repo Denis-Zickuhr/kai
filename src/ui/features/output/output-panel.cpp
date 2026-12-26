@@ -12,6 +12,8 @@
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 
@@ -659,6 +661,10 @@ void OutputPanel::decreaseFontSize()
 
 void OutputPanel::copyAllOutput()
 {
+    if (m_interactiveMode) {
+        QGuiApplication::clipboard()->setText(plainOutput());
+        return;
+    }
     m_outputView->selectAll();
     m_outputView->copy();
     QTextCursor c = m_outputView->textCursor();

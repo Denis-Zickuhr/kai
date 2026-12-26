@@ -113,6 +113,7 @@ private:
     QMap<QString, QString> m_logs;
     QMap<QString, QDateTime> m_runningSince;   // quando o id foi visto rodando pela 1ª vez
     Filter m_filter = Filter::Running;
+    bool m_logRefreshPending = false;
     bool m_logsVisible = false;
     bool m_embedded = false;
     QDialogButtonBox *m_buttonBox = nullptr;

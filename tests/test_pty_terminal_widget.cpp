@@ -353,6 +353,76 @@ private slots:
         QVERIFY2(!sent.contains('\n'), "'\\n' cru vazou pro PTY (deveria ter virado '\\r')");
         QVERIFY(sent.contains('\r'));
     }
+
+    // Blocos (▀ █ ▌...) são retângulos exatos, sem depender da fonte: arte em meio bloco não pode ficar com frestas.
+    void blockElementsFillTheirPartOfTheCell()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(400, 200);
+        const int cw = widget.cellWidthPx();
+        const int ch = widget.cellHeightPx();
+        // ▀ vermelho sobre fundo azul, depois █ verde.
+        widget.feed(QByteArray("\x1b[?25l\x1b[38;2;255;0;0m\x1b[48;2;0;0;255m\xe2\x96\x80"
+                               "\x1b[38;2;0;255;0m\xe2\x96\x88"));
+        const QImage image = widget.grab().toImage();
+        const qreal dpr = image.devicePixelRatio();
+        const auto at = [&](int x, int y) { return image.pixelColor(int(x * dpr), int(y * dpr)); };
+        QCOMPARE(at(cw / 2, 1), QColor(255, 0, 0));
+        QCOMPARE(at(cw / 2, ch - 2), QColor(0, 0, 255));
+        QCOMPARE(at(cw, 0), QColor(0, 255, 0));
+        QCOMPARE(at(cw * 2 - 1, ch - 1), QColor(0, 255, 0));
+    }
+
+    void textIsPaintedInItsColor()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(400, 200);
+        widget.feed(QByteArray("\x1b[?25l\x1b[38;2;255;0;0mMMMM \x1b[1mMMMM"));
+        const QImage image = widget.grab().toImage();
+        const int width = int(widget.cellWidthPx() * 4 * image.devicePixelRatio());
+        const int height = int(widget.cellHeightPx() * image.devicePixelRatio());
+        const auto reddish = [&](int from) {
+            int count = 0;
+            for (int x = from; x < from + width; ++x) {
+                for (int y = 0; y < height; ++y) {
+                    const QColor c = image.pixelColor(x, y);
+                    count += c.red() > 150 && c.green() < 100 && c.blue() < 100;
+                }
+            }
+            return count;
+        };
+        QVERIFY(reddish(0) > 10);
+        QVERIFY(reddish(width + width / 4) > 10);
+    }
+
+    // Copiar/exportar o terminal interativo lê daqui: scrollback + tela, sem a cauda em branco.
+    void plainTextHasScrollbackAndScreen()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(400, 120);
+        QVERIFY(!widget.hasOutput());
+        for (int i = 0; i < 40; ++i) {
+            widget.feed(QByteArray("linha ") + QByteArray::number(i) + "\r\n");
+        }
+        widget.feed(QByteArray("a\x1b[5Cb"));
+        QVERIFY(widget.hasOutput());
+        const QStringList lines = widget.plainText().split(QLatin1Char('\n'));
+        QCOMPARE(lines.size(), 41);
+        QCOMPARE(lines.first(), QStringLiteral("linha 0"));
+        QCOMPARE(lines.last(), QStringLiteral("a     b"));
+        widget.resetScreen();
+        QVERIFY(!widget.hasOutput());
+        QVERIFY(widget.plainText().isEmpty());
+    }
+
+    // A segunda coluna de um caractere largo não vira um caractere próprio (cobria metade do glifo e ia no copiar).
+    void wideCharactersTakeTwoColumnsOnce()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(400, 200);
+        widget.feed(QByteArray("\xe6\xbc\xa2\xe5\xad\x97|"));
+        QCOMPARE(widget.plainText(), QString::fromUtf8("\xe6\xbc\xa2\xe5\xad\x97|"));
+    }
 };
 
 QTEST_MAIN(TestPtyTerminalWidget)

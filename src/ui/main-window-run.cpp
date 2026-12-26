@@ -551,9 +551,10 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
     if (!m_openedLastLinkForRun.contains(commandId)) {
         const auto cmdIt = m_commandsById.constFind(commandId);
         if (cmdIt != m_commandsById.constEnd() && cmdIt->interactiveTerminal && cmdIt->openLastLink) {
-            // Varre o log acumulado: uma URL pode ter sido cortada na fronteira entre dois chunks.
+            // Varre só o fim do log, com folga: uma URL pode ter sido cortada na fronteira entre dois chunks, e varrer o
+            // log inteiro a cada chunk pesava num programa que desenha sem parar.
             static const QRegularExpression interactiveUrlRe(QStringLiteral("https?://[^\\s\"'<>\\])}]+"));
-            const QRegularExpressionMatch m = interactiveUrlRe.match(m_commandLogs.value(commandId));
+            const QRegularExpressionMatch m = interactiveUrlRe.match(m_commandLogs.value(commandId).right(text.size() + 2048));
             if (m.hasMatch()) {
                 const QString url = m.captured(0);
                 m_openedLastLinkForRun.insert(commandId);
@@ -600,15 +601,15 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
         return;
     }
 
-    m_terminalDrawer->appendRawText(text, isError);
-    // O vterm e o texto puro andam juntos, para reconectar (que realimenta o vterm a partir de m_commandLogs)
-    // reconstruir o mesmo estado. Só alimenta se o comando conectado for interativo: parse de vterm num widget
-    // escondido é trabalho à toa.
+    // Terminal interativo vai só para o vterm, comum só para o texto: montar também a vista escondida custava mais que o
+    // próprio terminal num programa de tela cheia (e de novo a cada troca de comando).
     const auto connectedIt = m_commandsById.constFind(commandId);
     const bool connectedIsInteractive = connectedIt != m_commandsById.constEnd()
         && connectedIt->type == core::CommandType::Command && connectedIt->interactiveTerminal;
     if (connectedIsInteractive) {
         m_terminalDrawer->feedInteractive(text);
+    } else {
+        m_terminalDrawer->appendRawText(text, isError);
     }
     if (!m_terminalDrawer->isExpanded()) {
         m_terminalDrawer->setExpanded(true);

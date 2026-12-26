@@ -47,6 +47,9 @@ void OutputPanel::seedOutput(const QString &text)
 
 QString OutputPanel::plainOutput() const
 {
+    if (m_interactiveMode && m_ptyTerminal) {
+        return m_ptyTerminal->plainText();
+    }
     return m_outputView->toPlainText();
 }
 

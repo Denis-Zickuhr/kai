@@ -335,12 +335,13 @@ void MainWindow::handleBackgroundProcessOutput(const QString &commandId, const Q
     forEachMirror(commandId, [&text, isError](RunMirrorPanel *panel) { panel->appendLog(text, isError); });
 
     if (m_connectedTerminalCommandId == commandId) {
-        m_terminalDrawer->appendRawText(text, isError);
-        // Como em handlePipelineLog: só alimenta o vterm se o comando for interativo.
+        // Como em handlePipelineLog: o interativo vai só para o vterm.
         const auto it = m_commandsById.constFind(commandId);
         if (it != m_commandsById.constEnd() && it->type == core::CommandType::Command
             && it->interactiveTerminal) {
             m_terminalDrawer->feedInteractive(text);
+        } else {
+            m_terminalDrawer->appendRawText(text, isError);
         }
     }
 }

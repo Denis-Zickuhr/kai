@@ -1,9 +1,12 @@
 #include "core/terminal-actions.h"
 #include "engine/process-runner.h"
 
+#include "engine/output-coalescer.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QTimer>
+#include <memory>
 #include <QFile>
 #include <QSocketNotifier>
 #include <QProcessEnvironment>
@@ -781,7 +784,7 @@ void ProcessRunner::handlePtyReadyRead()
     // Um filho muito tagarela (ex.: `bash` aninhado sob PTY, trocando consultas de terminal em alta frequência) manteria
     // este laço não-bloqueante sempre com dado novo, sem devolver o controle ao event loop e travando a janela. O limite
     // de iterações por invocação agenda a continuação para o próximo ciclo.
-    constexpr int kMaxReadIterations = 64; // até 256 KiB por invocação (64 * 4096)
+    constexpr int kMaxReadIterations = 32; // até 128 KiB por invocação: a tela é redesenhada entre uma leva e outra
     char buffer[4096];
     QByteArray chunk;
     ssize_t n = 0;
@@ -996,9 +999,11 @@ bool ProcessRunner::startWithConPty(const QString &command, const QString &worki
     // thread do objeto). Ao ver EOF (processo saiu), emite finished.
     HANDLE outReadH = outRead;
     HANDLE procH = pi.hProcess;
-    m_conReader = QThread::create([this, outReadH, procH]() {
-        char buffer[4096];
+    auto pending = std::make_shared<OutputCoalescer>();
+    m_conReader = QThread::create([this, outReadH, procH, pending]() {
+        QByteArray buffer(64 * 1024, Qt::Uninitialized);
         DWORD read = 0;
+        DWORD idleMs = 1; // sem dados a espera dobra até 16 ms: rápido no meio de uma rajada, barato parado
         // Leitura NÃO-bloqueante: um ReadFile bloqueante travava para sempre quando o pipe ficava aberto após o processo
         // sair (ex.: bridge wsl.exe). PeekNamedPipe vê se há bytes; sem dados, checa se o processo saiu; depois da saída,
         // poucas passadas extras drenam o buffer e a thread desiste, mesmo se o pipe nunca fechar.
@@ -1010,14 +1015,16 @@ bool ProcessRunner::startWithConPty(const QString &command, const QString &worki
             DWORD avail = 0;
             const BOOL peekOk = ::PeekNamedPipe(outReadH, nullptr, 0, nullptr, &avail, nullptr);
             if (peekOk && avail > 0) {
-                const DWORD toRead = avail > sizeof(buffer) ? sizeof(buffer) : avail;
-                if (::ReadFile(outReadH, buffer, toRead, &read, nullptr) && read > 0) {
+                const DWORD toRead = qMin<DWORD>(avail, static_cast<DWORD>(buffer.size()));
+                if (::ReadFile(outReadH, buffer.data(), toRead, &read, nullptr) && read > 0) {
+                    idleMs = 1;
                     // Os bytes vão para a thread do objeto, decodificados pelo decoder incremental (por chunk aqui
                     // cortaria caracteres multi-byte na fronteira do buffer).
-                    const QByteArray chunk(buffer, static_cast<int>(read));
-                    QMetaObject::invokeMethod(this, [this, chunk]() {
-                        emit outputReady(decodeOut(chunk), false);
-                    }, Qt::QueuedConnection);
+                    if (pending->push(QByteArray(buffer.constData(), static_cast<int>(read)), m_conReaderAbort)) {
+                        QMetaObject::invokeMethod(this, [this, pending]() {
+                            emit outputReady(decodeOut(pending->take()), false);
+                        }, Qt::QueuedConnection);
+                    }
                     continue; // pode haver mais — drena tudo antes de checar saída
                 }
             }
@@ -1031,7 +1038,8 @@ bool ProcessRunner::startWithConPty(const QString &command, const QString &worki
                     break;
                 }
             }
-            ::Sleep(20);
+            ::Sleep(idleMs);
+            idleMs = qMin<DWORD>(idleMs * 2, 16);
         }
         DWORD code = 0;
         ::GetExitCodeProcess(procH, &code);

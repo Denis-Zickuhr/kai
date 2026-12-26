@@ -1,5 +1,6 @@
 #include "ui/features/history/process-list-dialog.h"
 
+#include <QTimer>
 #include <QKeyEvent>
 #include <QApplication>
 #include <QClipboard>
@@ -459,11 +460,24 @@ void ProcessListDialog::appendLogFor(const QString &commandId, const QString &te
     if (!m_logsVisible) {
         return;   // sem o painel não há por que acumular saída de processo
     }
-    m_logs[commandId] += text;
-    if (selectedId() == commandId && m_logView) {
-        m_logView->setPlainText(m_logs.value(commandId));
-        m_logView->verticalScrollBar()->setValue(m_logView->verticalScrollBar()->maximum());
+    // Teto e redesenho agrupado: refazer o texto inteiro a cada chunk travava a janela com um processo tagarela.
+    constexpr int kMaxLogChars = 256 * 1024;
+    QString &log = m_logs[commandId];
+    log += text;
+    if (log.size() > kMaxLogChars) {
+        log.remove(0, log.size() - kMaxLogChars * 3 / 4);
     }
+    if (selectedId() != commandId || !m_logView || m_logRefreshPending) {
+        return;
+    }
+    m_logRefreshPending = true;
+    QTimer::singleShot(100, this, [this]() {
+        m_logRefreshPending = false;
+        if (m_logsVisible && m_logView) {
+            m_logView->setPlainText(m_logs.value(selectedId()));
+            m_logView->verticalScrollBar()->setValue(m_logView->verticalScrollBar()->maximum());
+        }
+    });
 }
 
 void ProcessListDialog::setLabelProvider(std::function<Label(const QString &)> provider)

@@ -65,6 +65,7 @@ private:
     void setupUi();
     void rebuildList();
     void showDetail(int recordIndex);
+    void showTrend(const core::RunRecord &record);
     void applyStyle();
     void updateOrientation();
 
@@ -87,6 +88,8 @@ private:
     QLabel *m_title = nullptr;
     QLabel *m_status = nullptr;
     QLabel *m_meta = nullptr;
+    QLabel *m_trend = nullptr;    // mediana e comparação da execução escolhida
+    QWidget *m_chart = nullptr;   // barras das últimas execuções com sucesso
     QPushButton *m_rerun = nullptr;
     QPushButton *m_copy = nullptr;
     QToolButton *m_wrap = nullptr;

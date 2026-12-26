@@ -50,6 +50,29 @@ private:
     }
 
 private slots:
+    // Mediana e comparação só entre as que terminaram bem; com uma só execução não há o que comparar.
+    void theDetailShowsHowTheRunComparesWithTheOthers()
+    {
+        core::RunHistory history;
+        history.clear();
+        const QDateTime now = QDateTime::currentDateTime();
+        history.append(record(QStringLiteral("Build"), true, now.addSecs(-300), QString(), QStringLiteral("command"), 100000));
+        {
+            ui::RunHistoryDialog dialog(&history);
+            dialog.show();
+            QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("runTrend"))->isVisible());
+        }
+        history.append(record(QStringLiteral("Build"), false, now.addSecs(-200), QString(), QStringLiteral("command"), 3000));
+        history.append(record(QStringLiteral("Build"), true, now.addSecs(-100), QString(), QStringLiteral("command"), 300000));
+        ui::RunHistoryDialog dialog(&history);
+        dialog.show();
+        auto *trend = dialog.findChild<QLabel *>(QStringLiteral("runTrend"));
+        QVERIFY(trend->isVisible());
+        QVERIFY2(trend->text().contains(QStringLiteral("3 min 20 s")), qPrintable(trend->text())); // mediana de 100 s e 300 s
+        QVERIFY2(trend->text().contains(QStringLiteral("+50%")), qPrintable(trend->text()));
+        history.clear();
+    }
+
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);

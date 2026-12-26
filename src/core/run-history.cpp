@@ -3,6 +3,8 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -48,6 +50,7 @@ QVector<RunRecord> RunHistory::readAll() const
         r.durationMs = static_cast<qint64>(o.value("duration_ms").toDouble());
         r.success = o.value("success").toBool();
         r.output = o.value("output").toString();
+        r.keep = o.value("keep").toInt();
         records.append(r);
     }
     return records;
@@ -66,6 +69,9 @@ bool RunHistory::writeAll(const QVector<RunRecord> &records) const
         o["duration_ms"] = static_cast<double>(r.durationMs);
         o["success"] = r.success;
         o["output"] = r.output;
+        if (r.keep > 0) {
+            o["keep"] = r.keep;
+        }
         arr.append(o);
     }
     // Escrita atômica (tmp + rename).
@@ -95,16 +101,81 @@ void RunHistory::append(const RunRecord &record)
     if (r.output.size() > kMaxOutputChars) {
         r.output = r.output.right(kMaxOutputChars);
     }
-    records.prepend(r); // mais recente primeiro
-    while (records.size() > kMaxRecords) {
-        records.removeLast();
+    // As medidas são lidas antes de incluir o registro, para a montagem inicial não contá-lo duas vezes.
+    QJsonObject stats = readStats(records);
+    QJsonArray own = stats.value(r.commandId).toArray();
+    own.prepend(QJsonArray{r.startedAt.toString(Qt::ISODate), static_cast<double>(r.durationMs), r.success});
+    while (own.size() > kMaxStats) {
+        own.removeLast();
     }
-    writeAll(records);
+    stats.insert(r.commandId, own);
+    QFile statsFile(statsFilePath());
+    if (statsFile.open(QIODevice::WriteOnly)) {
+        statsFile.write(QJsonDocument(stats).toJson(QJsonDocument::Compact));
+        statsFile.close();
+    }
+
+    r.keep = qBound(0, r.keep, kMaxOwnRecords);
+    records.prepend(r); // mais recente primeiro
+
+    // Quem tem histórico próprio conta só nele; os demais dividem o limite geral. A preferência de agora vale para
+    // todos os registros do comando (desligar devolve os antigos ao limite geral).
+    QVector<RunRecord> kept;
+    QHash<QString, int> ownCount;
+    int shared = 0;
+    for (RunRecord &item : records) {
+        if (item.commandId == r.commandId) {
+            item.keep = r.keep;
+        }
+        const bool fits = item.keep > 0 ? ++ownCount[item.commandId] <= item.keep : ++shared <= kMaxRecords;
+        if (fits) {
+            kept.append(item);
+        }
+    }
+    writeAll(kept);
+}
+
+QString RunHistory::statsFilePath() const
+{
+    return QFileInfo(filePath()).dir().filePath(QStringLiteral("run-stats.json"));
+}
+
+QJsonObject RunHistory::readStats(const QVector<RunRecord> &records) const
+{
+    QFile f(statsFilePath());
+    if (f.open(QIODevice::ReadOnly)) {
+        return QJsonDocument::fromJson(f.readAll()).object(); // corrupção -> vazio (seguro)
+    }
+    QHash<QString, QJsonArray> byCommand;
+    for (const RunRecord &r : records) {
+        byCommand[r.commandId].append(
+            QJsonArray{r.startedAt.toString(Qt::ISODate), static_cast<double>(r.durationMs), r.success});
+    }
+    QJsonObject stats;
+    for (auto it = byCommand.cbegin(); it != byCommand.cend(); ++it) {
+        stats.insert(it.key(), it.value());
+    }
+    return stats;
+}
+
+QVector<RunStat> RunHistory::stats(const QString &commandId) const
+{
+    QVector<RunStat> result;
+    // O histórico só é lido quando as medidas ainda não existem (primeira vez).
+    const QVector<RunRecord> records = QFile::exists(statsFilePath()) ? QVector<RunRecord>() : readAll();
+    const QJsonArray entries = readStats(records).value(commandId).toArray();
+    for (const QJsonValue &value : entries) {
+        const QJsonArray entry = value.toArray();
+        result.append({QDateTime::fromString(entry.at(0).toString(), Qt::ISODate),
+                       static_cast<qint64>(entry.at(1).toDouble()), entry.at(2).toBool()});
+    }
+    return result;
 }
 
 void RunHistory::clear()
 {
     writeAll({});
+    QFile::remove(statsFilePath());
 }
 
 } // namespace kai::core

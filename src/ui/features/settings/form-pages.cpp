@@ -211,6 +211,8 @@ FormPage *theme(const SettingsData &settings, const QStringList &themes, const Q
                   {2, tr_("settings.corner.rounded")}});
     page->toggle(QStringLiteral("borderlessField"), tr_("settings.borderless"),
                  [](SettingsData &s) -> bool & { return s.uiBorderless; });
+    page->toggle(QStringLiteral("acrylicField"), tr_("settings.acrylic"),
+                 [](SettingsData &s) -> bool & { return s.uiAcrylic; });
     page->finish();
     return page;
 }

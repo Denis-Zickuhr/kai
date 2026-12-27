@@ -738,6 +738,7 @@
   "settings.density": "Density",
   "settings.density.comfortable": "Comfortable",
   "settings.density.compact": "Compact",
+  "settings.acrylic": "Translucent window (after restart)",
   "settings.borderless": "No borders",
   "settings.density.hint": "Compact: panels fill the window, like a terminal.",
   "settings.group.startup": "Startup and System",

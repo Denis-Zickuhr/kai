@@ -167,7 +167,7 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
         utils::Logger::warning(kLogTag, QStringLiteral("Tema '%1' não pôde ser carregado (pedido da IA).").arg(newSettings.activeTheme));
     }
     if (newSettings.uiDensity != old.uiDensity || newSettings.uiCornerStyle != old.uiCornerStyle
-        || newSettings.uiBorderless != old.uiBorderless
+        || newSettings.uiBorderless != old.uiBorderless || newSettings.uiAcrylic != old.uiAcrylic
         || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.treeLook != old.treeLook || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }

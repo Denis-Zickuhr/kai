@@ -125,6 +125,10 @@ public:
 
     // Preenche `menu` com as ações do painel (mover, flutuar, fechar).
     void populatePanelMenu(QMenu *menu, const QString &id);
+    // Respiro em volta do quadro. As faixas de ícones ficam fora dele, encostadas nas bordas.
+    void setBoardMargins(const QMargins &margins);
+    // Rodapé sob o quadro, entre as faixas laterais (a linha de status).
+    void setFooter(QWidget *footer);
     // Reaplica os títulos/ícones das abas (mudou o idioma ou o tema).
     void refreshTabs();
 
@@ -147,6 +151,7 @@ private:
     void revealZone(Zone zone, const QString &viewId);
     void rebuild();
     void updateBoardMinimum();
+    void applyBoardMargins();
     QStringList railViews(Edge edge) const;
     QStringList railOpen(Edge edge) const;
     QList<int> railGroups(Edge edge) const;
@@ -185,6 +190,9 @@ private:
     QHBoxLayout *m_rowLayout = nullptr;
     QVBoxLayout *m_outerLayout = nullptr;
     QScrollArea *m_scroll = nullptr;
+    QWidget *m_column = nullptr; // quadro + rodapé, entre as faixas laterais
+    QVBoxLayout *m_bodyLayout = nullptr;
+    QMargins m_boardMargins;
     QWidget *m_board = nullptr;
     QVBoxLayout *m_boardLayout = nullptr;
     // Células recolhidas abertas a partir da faixa: célula -> painel da frente (o modelo lembra o aberto, ver ZoneState::open).

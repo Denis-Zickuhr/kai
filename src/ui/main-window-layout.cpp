@@ -394,6 +394,7 @@ void MainWindow::setupLayout()
     if (auto *contentLayout = qobject_cast<QVBoxLayout *>(m_content->layout())) {
         contentLayout->addWidget(m_dock, 1);
     }
+    m_dock->setFooter(m_statusLine); // as faixas laterais passam ao lado dela, até o chão
     m_layoutController = new LayoutController(m_dock, m_layoutStore, {}, this, this);
     connect(m_dock, &DockHost::maximizedChanged, this, &MainWindow::syncCommandsCollapsed);
     connect(m_dock, &DockHost::restoreRequested, this, &MainWindow::restoreDefaultLayout);

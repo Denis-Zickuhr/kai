@@ -627,6 +627,15 @@ QString buildModernStylesheet()
         // CommandTreeWidget::applyBackgroundStyle aplica um setStyleSheet local que vence este.
         qss += QStringLiteral("CommandTreeWidget QTreeWidget { %1 }\n").arg(primaryBg);
     }
+    // Janela translúcida: o desfoque aparece no fundo entre os painéis e nas barras; painéis e Saída seguem opacos.
+    if (tk::effects().translucency) {
+        const QColor base(tk::backdrop());
+        qss += QStringLiteral("QWidget#rootContainer { background: rgba(%1, %2, %3, 170); }\n")
+                   .arg(base.red()).arg(base.green()).arg(base.blue());
+        qss += QStringLiteral("QWidget#rootContainer TopUtilityBar, TopUtilityBar QMenuBar, TopUtilityBar QLabel,"
+                              " QWidget#statusLine { background: transparent; }\n");
+    }
+
     // Fundo da árvore de comandos sempre transparente, em todos os estados: o Qt pinta hover/seleção por célula e, sem
     // regra para o estado normal, a 2ª coluna cai no fallback nativo (zebra da paleta) e reabre o vão ao passar o mouse.
     // Com tudo zerado, DraggableTreeWidget é o único dono do fundo (zebra, hover, seleção; ver setRowColors).
@@ -714,38 +723,30 @@ void applyWindowBackdrop(QWidget *window)
     if (!window) {
         return;
     }
-    const auto &fx = tk::effects();
-    if (!fx.translucency && !fx.blur) {
-        // A janela principal fica translúcida de propósito (cantos suaves, ver
-        // MainWindow): não desliga o atributo nela.
-        window->setAttribute(Qt::WA_TranslucentBackground,
-                             window->property("kaiRoundedWindow").toBool());
+    // Só a janela principal; diálogos continuam opacos.
+    if (!window->property("kaiTranslucent").toBool()) {
         return;
     }
-
 #if defined(Q_OS_WIN)
-    // Windows 11 (build 22000+): backdrop nativo do sistema (o compositor faz o blur, custo ~zero para o app).
-    if (fx.blur) {
-        const HWND hwnd = reinterpret_cast<HWND>(window->winId());
-        if (hwnd) {
-            // DWMWA_SYSTEMBACKDROP_TYPE = 38; 2 = Mica, 3 = Acrylic, 4 = Tabbed.
-            // DWMWA_USE_IMMERSIVE_DARK_MODE = 20.
-            int backdrop = 3; // Acrylic: mais "vidro" que o Mica
-            ::DwmSetWindowAttribute(hwnd, 38, &backdrop, sizeof(backdrop));
-            BOOL dark = QColor(tk::bg()).lightnessF() < 0.5 ? TRUE : FALSE;
-            ::DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));
-            window->setAttribute(Qt::WA_TranslucentBackground, true);
-            return;
-        }
+    // Janela frameless com alfa é "layered" no Windows, e nela o backdrop do DWM não aparece: o desfoque vem de
+    // SetWindowCompositionAttribute (não documentada, carregada em tempo de execução).
+    struct AccentPolicy { int state; int flags; unsigned int color; int animation; };
+    struct CompositionData { int attribute; void *data; SIZE_T size; };
+    using SetComposition = BOOL(WINAPI *)(HWND, CompositionData *);
+    const auto set = reinterpret_cast<SetComposition>(reinterpret_cast<void *>(
+        ::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")));
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    if (set && hwnd) {
+        const QColor tint(tk::backdrop());
+        // ACCENT_ENABLE_ACRYLICBLURBEHIND = 4 (0 desliga); a cor é AABBGGRR; WCA_ACCENT_POLICY = 19.
+        AccentPolicy accent{tk::effects().translucency ? 4 : 0, 2,
+                            (0x66u << 24) | (static_cast<unsigned>(tint.blue()) << 16)
+                                | (static_cast<unsigned>(tint.green()) << 8) | static_cast<unsigned>(tint.red()),
+                            0};
+        CompositionData data{19, &accent, sizeof(accent)};
+        set(hwnd, &data);
     }
 #endif
-
-    // Demais plataformas (e fallback do Windows): translucidez do próprio
-    // widget. Sem compositor com blur (ex: WSLg) o resultado é um vidro
-    // "fosco" simples, não um blur real — degradação consciente.
-    if (fx.translucency) {
-        window->setWindowOpacity(0.97);
-    }
 }
 
 void animateFadeIn(QWidget *widget, int durationMs)

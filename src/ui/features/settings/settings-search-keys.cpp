@@ -39,7 +39,7 @@ QStringList settingsSearchKeys(const QString &pageId)
           QStringLiteral("settings.theme.import.tip"), QStringLiteral("settings.active_theme"),
           QStringLiteral("settings.group.interface_style"), QStringLiteral("settings.density"),
           QStringLiteral("settings.density.comfortable"), QStringLiteral("settings.density.compact"),
-          QStringLiteral("settings.density.hint"), QStringLiteral("settings.corners"), QStringLiteral("settings.borderless"),
+          QStringLiteral("settings.density.hint"), QStringLiteral("settings.corners"), QStringLiteral("settings.borderless"), QStringLiteral("settings.acrylic"),
           QStringLiteral("settings.corner.straight"), QStringLiteral("settings.corner.soft"),
           QStringLiteral("settings.corner.rounded")
          }},

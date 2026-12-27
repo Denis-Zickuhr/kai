@@ -46,6 +46,24 @@ bool enableNativeSnap(QWidget *window)
     return true;
 }
 
+void fitMaximizedToWorkArea(QWidget *window)
+{
+    if (!window || !window->internalWinId() || window->isFullScreen()) {
+        return;
+    }
+    const HWND hwnd = reinterpret_cast<HWND>(window->internalWinId());
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    RECT rect;
+    if (!::IsZoomed(hwnd) || !::GetWindowRect(hwnd, &rect)
+        || !::GetMonitorInfoW(::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info)
+        || ::EqualRect(&rect, &info.rcWork)) {
+        return;
+    }
+    ::SetWindowPos(hwnd, nullptr, info.rcWork.left, info.rcWork.top, info.rcWork.right - info.rcWork.left,
+                   info.rcWork.bottom - info.rcWork.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
 bool handleNativeSnapMessage(QWidget *window, const QByteArray &eventType, void *message, qintptr *result,
                              const std::function<bool(const QPoint &)> &isCaptionAt)
 {
@@ -136,6 +154,8 @@ bool enableNativeSnap(QWidget *)
 {
     return false;
 }
+
+void fitMaximizedToWorkArea(QWidget *) {}
 
 bool handleNativeSnapMessage(QWidget *, const QByteArray &, void *, qintptr *,
                              const std::function<bool(const QPoint &)> &)

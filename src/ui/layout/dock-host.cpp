@@ -70,7 +70,22 @@ DockHost::DockHost(ViewRegistry *registry, QWidget *floatParent, QWidget *parent
     m_rowLayout->setSpacing(0);
     layout->addWidget(m_row, 1);
 
-    m_scroll = new QScrollArea(m_row);
+    m_column = new QWidget(m_row);
+    m_column->setObjectName(QStringLiteral("dockColumn"));
+    m_column->setStyleSheet(QStringLiteral("QWidget#dockColumn { background: transparent; }"));
+    auto *columnLayout = new QVBoxLayout(m_column);
+    columnLayout->setContentsMargins(0, 0, 0, 0);
+    columnLayout->setSpacing(0);
+    auto *body = new QWidget(m_column);
+    body->setObjectName(QStringLiteral("dockBody"));
+    body->setStyleSheet(QStringLiteral("QWidget#dockBody { background: transparent; }"));
+    m_bodyLayout = new QVBoxLayout(body);
+    m_bodyLayout->setContentsMargins(0, 0, 0, 0);
+    m_bodyLayout->setSpacing(0);
+    columnLayout->addWidget(body, 1);
+    m_rowLayout->addWidget(m_column, 1);
+
+    m_scroll = new QScrollArea(body);
     m_scroll->setObjectName(QStringLiteral("dockScroll"));
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_scroll->setWidgetResizable(true);
@@ -83,7 +98,7 @@ DockHost::DockHost(ViewRegistry *registry, QWidget *floatParent, QWidget *parent
     m_boardLayout->setContentsMargins(0, 0, 0, 0);
     m_boardLayout->setSpacing(0);
     m_scroll->setWidget(m_board);
-    m_rowLayout->addWidget(m_scroll, 1);
+    m_bodyLayout->addWidget(m_scroll, 1);
 
     // Onde os painéis esperam quando não estão em nenhuma zona (escondidos, mas vivos).
     m_stash = new QWidget(this);
@@ -105,7 +120,7 @@ DockHost::DockHost(ViewRegistry *registry, QWidget *floatParent, QWidget *parent
     restore->setCursor(Qt::PointingHandCursor);
     emptyLayout->addWidget(emptyLabel);
     emptyLayout->addWidget(restore, 0, Qt::AlignHCenter);
-    layout->addWidget(m_empty, 1);
+    m_bodyLayout->addWidget(m_empty, 1);
     m_empty->hide();
     connect(restore, &QPushButton::clicked, this, &DockHost::restoreRequested);
 
@@ -236,6 +251,36 @@ ViewZone *DockHost::createZone(Zone zone)
     connect(widget, &ViewZone::dragStarted, this, [this](const QString &) { beginViewDrag(); });
     connect(widget, &ViewZone::dragFinished, this, &DockHost::endViewDrag);
     return widget;
+}
+
+void DockHost::setBoardMargins(const QMargins &margins)
+{
+    m_boardMargins = margins;
+    applyBoardMargins();
+}
+
+// Do lado de uma faixa o quadro não repete a margem: a própria faixa já traz o vão.
+void DockHost::applyBoardMargins()
+{
+    QMargins margins = m_boardMargins;
+    if (m_rails.contains(Edge::Left)) {
+        margins.setLeft(0);
+    }
+    if (m_rails.contains(Edge::Right)) {
+        margins.setRight(0);
+    }
+    if (m_rails.contains(Edge::Top)) {
+        margins.setTop(0);
+    }
+    if (m_rails.contains(Edge::Bottom)) {
+        margins.setBottom(0);
+    }
+    m_bodyLayout->setContentsMargins(margins);
+}
+
+void DockHost::setFooter(QWidget *footer)
+{
+    m_column->layout()->addWidget(footer);
 }
 
 QStringList DockHost::railViews(Edge edge) const
@@ -394,19 +439,6 @@ void DockHost::rebuild()
                     revealZone(*zone, id);
                 }
             });
-            connect(rail, &ZoneRail::expandRequested, this, [this, edge]() {
-                bool changed = false;
-                for (Zone zone : m_model.cells()) {
-                    if (m_model.railEdge(zone) == std::optional<Edge>(edge) && m_model.zone(zone).collapsed) {
-                        m_revealed.remove(zone);
-                        changed |= m_model.setZoneCollapsed(zone, false);
-                    }
-                }
-                if (changed) {
-                    rebuild();
-                    edited();
-                }
-            });
             connect(rail, &ZoneRail::viewMenuRequested, this, &DockHost::showPanelMenu);
             connect(rail, &ZoneRail::dragStarted, this, [this](const QString &) { beginViewDrag(); });
             connect(rail, &ZoneRail::dragFinished, this, &DockHost::endViewDrag);
@@ -528,8 +560,9 @@ void DockHost::rebuild()
     for (ZoneRail *rail : std::as_const(m_rails)) {
         rail->setVisible(true);
     }
+    applyBoardMargins();
     updateBoardMinimum();
-    m_row->setVisible(any);
+    m_scroll->setVisible(any);
     m_empty->setVisible(!any);
     syncOpenToModel();
     m_signature = structureSignature();

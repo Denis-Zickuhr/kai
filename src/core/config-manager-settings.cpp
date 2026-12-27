@@ -43,6 +43,7 @@ SettingsData ConfigManager::loadSettings()
     // Quem já tinha configuração e nunca escolheu segue com bordas: uma atualização não muda a cara do app.
     if (!root.isEmpty()) {
         data.uiBorderless = root.value("ui_borderless").toBool(false);
+        data.uiAcrylic = root.value("ui_acrylic").toBool(false);
     }
     if (root.contains("tree_connector_style")) {
         data.treeConnectorStyle = root.value("tree_connector_style").toInt(data.treeConnectorStyle);
@@ -423,6 +424,7 @@ QJsonObject ConfigManager::settingsToJson(const SettingsData &data)
     root["ui_density"] = data.uiDensity;
     root["ui_corner_style"] = data.uiCornerStyle;
     root["ui_borderless"] = data.uiBorderless;
+    root["ui_acrylic"] = data.uiAcrylic;
     root["tree_connector_style"] = data.treeConnectorStyle;
     root["tree_look"] = data.treeLook;
     root["commands_background_image"] = data.commandsBackgroundImage;

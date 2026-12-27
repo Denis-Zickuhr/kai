@@ -65,7 +65,8 @@ MainWindow::MainWindow(QWidget *parent)
 {
     // A translucidez precisa ser definida antes de a janela nativa existir (ver shouldUseTranslucentWindow e
     // QMainWindow[kaiTranslucent] no QSS).
-    m_translucentWindow = shouldUseTranslucentWindow();
+    const bool acrylic = m_configManager.loadSettings().uiAcrylic;
+    m_translucentWindow = shouldUseTranslucentWindow(acrylic);
     if (m_translucentWindow) {
         setAttribute(Qt::WA_TranslucentBackground, true);
         setProperty("kaiRoundedWindow", true); // lido por applyWindowBackdrop

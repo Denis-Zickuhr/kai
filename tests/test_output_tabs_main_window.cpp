@@ -1,5 +1,8 @@
+#include "utils/design-tokens.h"
+#include "ui/app-stylesheet.h"
 #include "ui/shared/action-sidebar.h"
 #include "core/pinned-terminals.h"
+#include <QToolButton>
 #include <QTest>
 
 #include <QApplication>
@@ -184,6 +187,34 @@ private slots:
         emit drawer->outputTabs()->tabActivated(QStringLiteral("game"));
         QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("linha-antiga")), 4000);
         config.saveSettings(core::SettingsData());
+    }
+
+    // Aparência → janela translúcida: o fundo e as barras deixam passar o que está atrás; os painéis seguem opacos.
+    // (No Linux a janela só nasce translúcida com compositor, então aqui o efeito é ligado direto.)
+    void translucentSurfacesKeepThePanelsOpaque()
+    {
+        seed({shell(QStringLiteral("srv"), QStringLiteral("Server"), QStringLiteral("true"))});
+        MainWindow window;
+        window.setAttribute(Qt::WA_TranslucentBackground, true);
+        window.setProperty("kaiTranslucent", true);
+        window.resize(1100, 700);
+        window.show();
+        auto e = utils::tokens::effects();
+        e.translucency = true;
+        utils::tokens::setEffects(e);
+        window.setStyleSheet(buildModernStylesheet());
+        QTest::qWait(100);
+        QImage image(window.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        window.render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        QVERIFY2(qAlpha(image.pixel(4, 350)) < 255, "o fundo entre os painéis devia ser translúcido");
+        QVERIFY2(qAlpha(image.pixel(700, 20)) < 255, "a barra de título devia ser translúcida");
+        QCOMPARE(qAlpha(image.pixel(200, 400)), 255); // dentro do painel de comandos
+        if (const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR"); !shots.isEmpty()) {
+            image.save(QString::fromLocal8Bit(shots) + QStringLiteral("/translucent.png"));
+        }
+        e.translucency = false;
+        utils::tokens::setEffects(e);
     }
 
     void trimmedLogStaysInTheAlternateScreen()

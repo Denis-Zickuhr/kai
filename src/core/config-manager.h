@@ -75,6 +75,8 @@ struct SettingsData {
     QString uiDensity = QStringLiteral("comfortable");
     // Canto: 0 = reto, 1 = suave (padrão), 2 = arredondado (Material).
     int uiCornerStyle = 1;
+    // Fundo e barras da janela principal translúcidos (acrílico no Windows). Vale a partir da próxima abertura.
+    bool uiAcrylic = false;
     bool uiBorderless = true; // padrão só de instalação nova (ver loadSettings)
     // Linhas de conexão da árvore: 0 = nativa do Qt (some assim que um QSS de app é aplicado), 1 =
     // nenhuma (só o indicador de expandir), 2 = contínua (uma linha vertical por nível, padrão).

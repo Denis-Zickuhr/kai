@@ -738,6 +738,7 @@
   "settings.density": "Densidade",
   "settings.density.comfortable": "Confortável",
   "settings.density.compact": "Compacto",
+  "settings.acrylic": "Janela translúcida (ao reabrir)",
   "settings.borderless": "Sem bordas",
   "settings.density.hint": "Compacta: painéis ocupam a janela, como um terminal.",
   "settings.group.startup": "Inicialização e Sistema",

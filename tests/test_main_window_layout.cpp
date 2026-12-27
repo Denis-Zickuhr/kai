@@ -227,7 +227,7 @@ private slots:
         DockHost *dock = window.dockHost();
         auto *status = window.findChild<StatusLine *>();
         QVERIFY(status);
-        const QMargins normal = dock->parentWidget()->layout()->contentsMargins();
+        const QMargins normal = dock->findChild<QWidget *>(QStringLiteral("dockBody"))->layout()->contentsMargins();
 
         dock->applyLayout(LayoutModel::preset(LayoutModel::Preset::Terminal));
         QTest::qWait(50);
@@ -235,7 +235,7 @@ private slots:
         QVERIFY(!status->isVisible());
         auto *drawer = window.findChild<TerminalDrawer *>();
         QCOMPARE(drawer->layout()->contentsMargins(), QMargins());
-        QVERIFY(dock->parentWidget()->layout()->contentsMargins().left() < normal.left());
+        QVERIFY(dock->findChild<QWidget *>(QStringLiteral("dockBody"))->layout()->contentsMargins().left() < normal.left());
         const Zone zone = *dock->model().zoneOf(view_id::kOutput);
         QVERIFY(!dock->zoneWidget(zone)->findChild<QWidget *>(QStringLiteral("zoneTabStrip"))
                 || !dock->zoneWidget(zone)->findChild<QWidget *>(QStringLiteral("zoneTabStrip"))->isVisible());
@@ -244,7 +244,7 @@ private slots:
         QTest::qWait(50);
         QVERIFY(status->isVisible());
         QVERIFY(drawer->layout()->contentsMargins().left() > 0);
-        QCOMPARE(dock->parentWidget()->layout()->contentsMargins(), normal);
+        QCOMPARE(dock->findChild<QWidget *>(QStringLiteral("dockBody"))->layout()->contentsMargins(), normal);
     }
 
     // Densidade compacta: a janela inteira fica chapada, como a perspectiva Terminal; "sem bordas" tira também a linha.
@@ -260,8 +260,9 @@ private slots:
             window.show();
             QVERIFY(QTest::qWaitForWindowExposed(&window));
             const QLayout *content = window.dockHost()->parentWidget()->layout();
-            QVERIFY(content->contentsMargins().left() > 0 && content->contentsMargins().left() < 16);
-            QCOMPARE(content->contentsMargins().left(), content->contentsMargins().bottom());
+            const QLayout *board = window.dockHost()->findChild<QWidget *>(QStringLiteral("dockBody"))->layout();
+            QVERIFY(board->contentsMargins().left() > 0 && board->contentsMargins().left() < 16);
+            QCOMPARE(board->contentsMargins().left(), board->contentsMargins().bottom());
             QCOMPARE(content->spacing(), 0);
             QVERIFY(!window.findChild<StatusLine *>()->isVisible());
         }
@@ -271,7 +272,7 @@ private slots:
             MainWindow window;
             window.show();
             QVERIFY(QTest::qWaitForWindowExposed(&window));
-            QVERIFY(window.dockHost()->parentWidget()->layout()->contentsMargins().left() > 0);
+            QVERIFY(window.dockHost()->findChild<QWidget *>(QStringLiteral("dockBody"))->layout()->contentsMargins().left() > 0);
         }
         utils::tokens::setDensity(utils::tokens::Density::Comfortable);
         utils::tokens::setEffects({});

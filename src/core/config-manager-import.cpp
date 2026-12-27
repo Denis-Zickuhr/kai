@@ -168,6 +168,7 @@ ConfigManager::ImportResult ConfigManager::importFromJson(const QString &jsonTex
         result.settings.uiDensity = s.value("ui_density").toString(result.settings.uiDensity);
         result.settings.uiCornerStyle = s.value("ui_corner_style").toInt(result.settings.uiCornerStyle);
         result.settings.uiBorderless = s.value("ui_borderless").toBool(result.settings.uiBorderless);
+        result.settings.uiAcrylic = s.value("ui_acrylic").toBool(result.settings.uiAcrylic);
         result.settings.treeConnectorStyle = s.value("tree_connector_style").toInt(result.settings.treeConnectorStyle);
         if (s.value("tree_look").toString() == QLatin1String("explorer")) {
             result.settings.treeLook = QStringLiteral("explorer");

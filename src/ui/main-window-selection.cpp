@@ -361,7 +361,13 @@ void MainWindow::updateStatusLineVisibility()
         const bool flat = utils::tokens::flatChrome();
         // Compacto: só um respiro em volta; a perspectiva Terminal vai até as bordas.
         const int rim = utils::tokens::space(3);
-        m_content->layout()->setContentsMargins(bare ? QMargins() : flat ? QMargins(rim, rim, rim, rim) : QMargins(16, 8, 16, 16));
+        const QMargins margins = bare ? QMargins() : flat ? QMargins(rim, rim, rim, rim) : QMargins(16, 8, 16, 16);
+        // Com o quadro na tela a margem é dele, não do conteúdo: assim as faixas de ícones encostam nas bordas.
+        const bool boardShown = m_dock && !m_welcomeMode;
+        m_content->layout()->setContentsMargins(boardShown ? QMargins() : margins);
+        if (m_dock) {
+            m_dock->setBoardMargins(margins);
+        }
         m_content->layout()->setSpacing(flat ? 0 : 12);
         if (m_terminalDrawer) {
             m_terminalDrawer->setBare(bare);

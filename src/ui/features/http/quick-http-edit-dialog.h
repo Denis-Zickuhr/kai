@@ -9,13 +9,13 @@
 class QComboBox;
 class QDialogButtonBox;
 class QLineEdit;
+class QTabBar;
 
 namespace kai::ui {
 
 class HttpAuthEditorWidget;
 class HttpBodyEditorWidget;
 class HttpEntriesEditorWidget;
-class SectionNav;
 class EditorFooter;
 
 // Edição rápida de uma requisição HTTP sem abrir o editor completo: método, URL, corpo, query, headers e
@@ -33,13 +33,14 @@ public:
     void setApplyHandler(std::function<bool(const core::HttpConfig &)> handler);
 
 private:
-    void updateNavTitles();
+    void updateTabTitles();
+    void updateMethodColor();
 
     core::HttpConfig m_original;
     EditorFooter *m_footer = nullptr;
     QComboBox *m_method = nullptr;
     QLineEdit *m_url = nullptr;
-    SectionNav *m_nav = nullptr;
+    QTabBar *m_tabs = nullptr;
     HttpBodyEditorWidget *m_body = nullptr;
     HttpEntriesEditorWidget *m_query = nullptr;
     HttpEntriesEditorWidget *m_headers = nullptr;

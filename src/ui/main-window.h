@@ -767,8 +767,39 @@ private:
     // (sobrevive ao gap entre hooks) e o runner real no registry.
     bool isCommandRunning(const QString &commandId) const;
 
+    // INSTÂNCIAS (main-window-instances.cpp): execuções extras de um comando, cada uma um comando virtual.
+    struct CommandInstance {
+        QString baseId;
+        int number = 0;
+        QMap<QString, QString> params;
+        QString label;
+    };
+    // Estado de uma linha da árvore: o pai de instâncias roda se qualquer execução roda.
+    bool treeRowRunning(const QString &rowId) const;
+    // O comando de uma linha da árvore (o de uma instância ou do apelido é o comando base).
+    QString commandOfRow(const QString &rowId) const;
+    void syncRunStarts(const QSet<QString> &runningIds);
+    QHash<QString, QDateTime> m_runSince; // início de cada execução em andamento (cronômetros)
+    QString canonicalRunId(const QString &id) const;      // o apelido da árvore vira o id do próprio comando
+    bool hasInstances(const QString &commandId) const;
+    QStringList instanceIds(const QString &commandId) const; // em ordem de número
+    void runNewInstance(const QString &commandId);
     // Saída de um hook de cleanup destacado: vai para a guia do hook.
     void followDetachedOutput(const QString &hookId, const QString &outputFile, qint64 pid);
+    void waitAndRerun(const QString &commandId, const core::Command &command);
+    // Registra/atualiza o nome da execução antes de ela começar.
+    core::Command nameRun(const core::Command &command, const QMap<QString, QString> &paramValues);
+    void rebuildInstanceCommands();
+    void syncTreeInstances();
+    void removeInstance(const QString &instanceId);
+    void stopFromTree(const QString &commandId, bool force);
+    QString runDisplayName(const QString &commandId) const;
+    void triggerNewInstanceSelected();
+    bool supportsInstances(const QString &commandId) const;
+    QMap<QString, CommandInstance> m_instances; // id virtual -> instância
+    QMap<QString, QString> m_baseRunNames;      // nome pelo modelo da execução do próprio comando
+    QSet<QString> m_closedInstances;            // guia fechada com a instância rodando: sai quando terminar
+
     void applyAppearanceSettings();
 
     void applyWindowGeometryPreference();

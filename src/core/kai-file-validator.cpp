@@ -272,7 +272,7 @@ const QSet<QString> &commandKeys()
         QStringLiteral("icon"), QStringLiteral("command"), QStringLiteral("http_config"),
         QStringLiteral("working_dir"), QStringLiteral("folder"), QStringLiteral("is_background"),
         QStringLiteral("hidden"), QStringLiteral("hide_on_run"), QStringLiteral("capture_env"),
-        QStringLiteral("declared_env_vars"), QStringLiteral("open_last_link"),
+        QStringLiteral("declared_env_vars"), QStringLiteral("open_last_link"), QStringLiteral("instance_name"),
         QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
         QStringLiteral("terminal_actions"),
         QStringLiteral("kip"), QStringLiteral("kip_window"),
@@ -375,7 +375,7 @@ void validateKipCompatibility(ValidationResult &result, const QJsonObject &obj, 
     static const QStringList incompatibleFlags = {
         QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
         QStringLiteral("compact_output"),
-        QStringLiteral("open_last_link"), QStringLiteral("capture_env"),
+        QStringLiteral("open_last_link"), QStringLiteral("instance_name"), QStringLiteral("capture_env"),
         QStringLiteral("is_background"), QStringLiteral("auto_run"),
     };
     for (const QString &key : incompatibleFlags) {
@@ -613,7 +613,7 @@ void validateCommand(ValidationResult &result, const QJsonValue &value, const QS
     // Flags e números do comando: entre aspas ("true", "5") o Kai ignora o valor e fica no padrão.
     for (const QString &flag : {QStringLiteral("is_background"), QStringLiteral("hidden"), QStringLiteral("hide_on_run"),
                                 QStringLiteral("compact_output"), QStringLiteral("ignore_exit_code"),
-                                QStringLiteral("capture_env"), QStringLiteral("open_last_link"),
+                                QStringLiteral("capture_env"), QStringLiteral("open_last_link"), QStringLiteral("instance_name"),
                                 QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
                                 QStringLiteral("terminal_actions"),
                                 QStringLiteral("kip"), QStringLiteral("kip_window"),

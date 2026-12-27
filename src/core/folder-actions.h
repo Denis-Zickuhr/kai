@@ -20,7 +20,16 @@ QString folderActionCommandId(const QString &commandId, const QString &folderId)
 bool isFolderActionCommandId(const QString &id);
 // Terminal aberto num perfil de execução (o "+" da Saída): outro comando virtual, que não está em commands.json.
 bool isProfileShellCommandId(const QString &id);
-// Ação de pasta ou terminal de perfil: não entra em recentes e roda em paralelo, com pipeline próprio.
+// INSTÂNCIAS: execuções extras do mesmo comando (Ctrl+Enter), cada uma com id virtual, pipeline, saída e guia próprios.
+// O número 0 é só o apelido, na árvore, da execução do próprio comando (que roda com o id dele).
+QString instanceCommandId(const QString &commandId, int number);
+struct InstanceId {
+    QString commandId;
+    int number = 0;
+};
+std::optional<InstanceId> parseInstanceCommandId(const QString &id);
+
+// Ação de pasta, instância ou terminal de perfil: não entra em recentes e roda em paralelo, com pipeline próprio.
 bool isVirtualCommandId(const QString &id);
 // `shellLine` mantém o shell do perfil aberto, interativo.
 Command makeProfileShellCommand(const QString &profileName, const QString &shellLine, int instance = 0);

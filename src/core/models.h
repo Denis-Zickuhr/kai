@@ -379,6 +379,10 @@ struct Command {
     // Ao fim com sucesso, abre no navegador a ÚLTIMA URL http/https impressa (ex: ngrok, vite).
     bool openLastLink = false;
 
+    // Nome da execução na Saída e na árvore, com {{parâmetros}} (ex: "server {{mode}}"). Vazio: o nome do comando,
+    // e "Nome (N)" nas instâncias extras.
+    QString instanceName;
+
     // A Saída vira um emulador de terminal DE VERDADE (libvterm) em vez do parser de cores simples:
     // necessário para comandos que desenham com cursor/alternate screen (vim, htop, less). Só type ==
     // Command (HTTP não tem PTY). Ver ui::PtyTerminalWidget.

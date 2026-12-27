@@ -401,10 +401,13 @@ void MainWindow::setupUi()
     connect(m_commandTree, &CommandTreeWidget::noteFileActionRequested, this, &MainWindow::handleNoteFileActionRequested);
     connect(m_commandTree, &CommandTreeWidget::playRequested, this, &MainWindow::handleCommandActivated);
     connect(m_commandTree, &CommandTreeWidget::killRequested, this,
-            [this](const QString &commandId) { handleKillCommandRequested(commandId, false); });
+            [this](const QString &commandId) { stopFromTree(commandId, false); });
+    connect(m_commandTree, &CommandTreeWidget::newInstanceRequested, this, &MainWindow::runNewInstance);
+    connect(m_commandTree, &CommandTreeWidget::instanceRemoveRequested, this, &MainWindow::removeInstance);
     connect(m_commandTree, &CommandTreeWidget::forceStopRequested, this,
-            [this](const QString &commandId) { handleKillCommandRequested(commandId, true); });
-    connect(m_commandTree, &CommandTreeWidget::resetRequested, this, &MainWindow::handleResetCommandRequested);
+            [this](const QString &commandId) { stopFromTree(commandId, true); });
+    connect(m_commandTree, &CommandTreeWidget::resetRequested, this,
+            [this](const QString &id) { handleResetCommandRequested(canonicalRunId(id)); });
     connect(m_commandTree, &CommandTreeWidget::structureChanged, this, &MainWindow::handleTreeStructureChanged);
 
     // Os grupos de ações são reparentados em applyActionGroupPlacement().
@@ -462,7 +465,7 @@ void MainWindow::setupUi()
         if (!m_smartFocus) {
             return;
         }
-        if (commandId != m_connectedTerminalCommandId) {
+        if (canonicalRunId(commandId) != m_connectedTerminalCommandId) {
             handleCommandSelectionChanged(commandId, false);
         }
         revealViewQuietly(layout::view_id::kOutput); // já selecionado e com a aba do Documento à frente: volta a Saída
@@ -484,27 +487,29 @@ void MainWindow::setupUi()
     connect(m_commandTree, &CommandTreeWidget::folderActionActivated, this, &MainWindow::handleFolderActionActivated);
     connect(m_commandTree, &CommandTreeWidget::folderActionContextRequested, this, &MainWindow::showFolderActionMenu);
     // Sem o foco inteligente, saída e documento vêm pelo menu do item e pelos botões do grupo Execução.
-    m_commandTree->setFocusPredicates([this](const QString &commandId) { return !m_smartFocus && canShowOutput(commandId); },
+    m_commandTree->setFocusPredicates([this](const QString &commandId) { return !m_smartFocus && canShowOutput(canonicalRunId(commandId)); },
                                       [this](const QString &itemId) { return !m_smartFocus && !documentTargetFor(itemId).isEmpty(); });
-    connect(m_commandTree, &CommandTreeWidget::commandOutputRequested, this, &MainWindow::showCommandOutput);
+    connect(m_commandTree, &CommandTreeWidget::commandOutputRequested, this,
+            [this](const QString &id) { showCommandOutput(canonicalRunId(id)); });
     connect(m_commandTree, &CommandTreeWidget::documentRequested, this, &MainWindow::showDocumentFor);
     m_commandTree->setOutputMarksEnabled(!m_smartFocus);
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
 
     m_actionSidebar = new ActionSidebar(central);
     connect(m_actionSidebar, &ActionSidebar::playSelectedRequested, this, &MainWindow::triggerPlaySelected);
+    connect(m_actionSidebar, &ActionSidebar::newInstanceSelectedRequested, this, &MainWindow::triggerNewInstanceSelected);
     connect(m_actionSidebar, &ActionSidebar::stopSelectedRequested, this, &MainWindow::triggerStopSelected);
     connect(m_actionSidebar, &ActionSidebar::forceStopSelectedRequested, this, &MainWindow::triggerForceStopSelected);
     connect(m_actionSidebar, &ActionSidebar::resetSelectedRequested, this, &MainWindow::triggerResetSelected);
     connect(m_actionSidebar, &ActionSidebar::editBodySelectedRequested, this, &MainWindow::triggerEditBodySelected);
     connect(m_actionSidebar, &ActionSidebar::showOutputSelectedRequested, this, [this]() {
         const QString id = m_commandTree->currentSelectionId();
-        if (canShowOutput(id)) {
-            showCommandOutput(id);
+        if (canShowOutput(canonicalRunId(id))) {
+            showCommandOutput(canonicalRunId(id));
         }
     });
     connect(m_actionSidebar, &ActionSidebar::showDocumentSelectedRequested, this,
-            [this]() { showDocumentFor(m_commandTree->currentSelectionId()); });
+            [this]() { showDocumentFor(commandOfRow(m_commandTree->currentSelectionId())); });
 
     m_terminalDrawer = new TerminalDrawer(central);
     connect(m_terminalDrawer, &TerminalDrawer::detachedPanelCreated, this, [this](OutputPanel *panel, const QString &commandId) {

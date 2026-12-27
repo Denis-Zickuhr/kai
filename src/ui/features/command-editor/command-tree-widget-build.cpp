@@ -119,7 +119,10 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
             if (!m_commandHasOutput(id)) {
                 return Mark::None;
             }
-            return (id == m_shownCommandId && ownsFocusMarks()) ? Mark::Shown : Mark::Available;
+            // Com várias execuções, a do próprio comando é a primeira filha: a marca vai nela, não no pai.
+            const QString shown = m_instances.contains(m_shownCommandId)
+                ? core::instanceCommandId(m_shownCommandId, 0) : m_shownCommandId;
+            return (id == shown && ownsFocusMarks()) ? Mark::Shown : Mark::Available;
         };
         auto *actionsView = new FolderActionsView(tree, std::move(provider));
         connect(actionsView, &FolderActionsView::activated, this, &CommandTreeWidget::folderActionActivated);

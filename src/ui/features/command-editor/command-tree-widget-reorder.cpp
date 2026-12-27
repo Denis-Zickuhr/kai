@@ -33,6 +33,9 @@ void CommandTreeWidget::handleItemsReordered()
 
     std::function<void(QTreeWidgetItem *, const QString &)> visit =
         [&](QTreeWidgetItem *item, const QString &parentId) {
+            if (item->data(0, kIsInstanceRole).toBool()) {
+                return; // execução não é item salvo
+            }
             const QString id = item->data(0, kCommandIdRole).toString();
             const bool isCommand = item->data(0, kIsCommandRole).toBool();
             const bool isNote = item->data(0, kIsNoteRole).toBool();

@@ -464,6 +464,7 @@ void MainWindow::setupActionShortcuts()
             }
             showFindPalette();
         }},
+        {QStringLiteral("action.new_instance"), [this]() { triggerNewInstanceSelected(); }},
         {QStringLiteral("action.context_menu"), [this]() { m_commandTree->openContextMenuForCurrent(); }},
         {QStringLiteral("action.focus_output"), [this]() { toggleOutputFocus(); }},
         {QStringLiteral("action.command_palette"), [this]() { showCommandPalette(); }},

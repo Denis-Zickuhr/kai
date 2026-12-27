@@ -75,6 +75,7 @@ void MainWindow::startPipelineRun(const core::Command &command, const QMap<QStri
     }
     m_pipelineRunningIds.insert(commandId);
     m_commandTree->resetRunTimer(commandId);
+    m_runSince.insert(commandId, QDateTime::currentDateTime());
     updateRunningCommandStatus();
 
     utils::Logger::info(kLogTag, QStringLiteral("Executando pipeline '%1'.").arg(command.name));

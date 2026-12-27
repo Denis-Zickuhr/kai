@@ -13,7 +13,7 @@ namespace kai::ui {
 
 // Formas de ícone desenhadas vetorialmente (nítidas em qualquer DPI e recoloríveis pelo tema).
 enum class ActionIconShape {
-    Play, Stop, ForceStop, Reset, EditBody, ShowOutput, ShowDocument
+    Play, Stop, ForceStop, Reset, EditBody, ShowOutput, ShowDocument, NewInstance
 };
 
 // Grupo de ações "Execução" do item selecionado na árvore: Executar, Parar, Forçar Parada, Resetar e Editar body
@@ -29,6 +29,8 @@ public:
     // Contexto da linha selecionada, habilitando as row actions conforme tipo e estado; `hasSelection` false =
     // tudo desabilitado.
     void setRowContext(bool hasSelection, bool isCommand, bool isRunning, bool hasFailed, bool isHttp = false);
+    // A linha é um comando que pode ter mais de uma execução ao mesmo tempo.
+    void setCanAddInstance(bool can);
     // Sem o foco inteligente a seleção não traz a Saída nem o Documento: estes dois botões trazem (`visible` false os
     // esconde, com o foco inteligente ligado).
     void setFocusActions(bool visible, bool canShowOutput, bool canShowDocument);
@@ -44,6 +46,7 @@ public:
 signals:
     // Row actions do item selecionado (o MainWindow resolve o id via CommandTreeWidget::currentSelectionId).
     void playSelectedRequested();
+    void newInstanceSelectedRequested();
     void stopSelectedRequested();
     void forceStopSelectedRequested();
     void resetSelectedRequested();
@@ -60,6 +63,7 @@ private:
     QVector<QPair<QToolButton *, ActionIconShape>> m_neutralButtons;
 
     QToolButton *m_playButton = nullptr;
+    QToolButton *m_newInstanceButton = nullptr;
     QToolButton *m_stopButton = nullptr;
     QToolButton *m_forceStopButton = nullptr;
     QToolButton *m_resetButton = nullptr;

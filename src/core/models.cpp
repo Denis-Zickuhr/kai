@@ -538,6 +538,7 @@ QJsonObject Command::toJson() const
         obj["declared_env_vars"] = declaredArr;
     }
     if (openLastLink) obj["open_last_link"] = true;
+    if (!instanceName.isEmpty()) obj["instance_name"] = instanceName;
     if (interactiveTerminal) obj["interactive_terminal"] = true;
     if (formattedOutput) obj["formatted_output"] = true;
     if (terminalActions) obj["terminal_actions"] = true;
@@ -633,6 +634,7 @@ Command Command::fromJson(const QJsonObject &obj)
         c.declaredEnvVars << DeclaredEnvVar::fromJson(v.toObject());
     }
     c.openLastLink = obj.value("open_last_link").toBool(false);
+    c.instanceName = obj.value("instance_name").toString();
     c.interactiveTerminal = obj.value("interactive_terminal").toBool(false);
     c.formattedOutput = obj.value("formatted_output").toBool(false);
     c.terminalActions = obj.value("terminal_actions").toBool(false);

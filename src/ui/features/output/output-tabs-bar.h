@@ -24,6 +24,8 @@ struct OutputTabInfo {
     OutputTabStatus status = OutputTabStatus::Idle;
     bool pinned = false;
     bool terminal = false; // terminal de perfil: ícone no lugar do ponto, na mesma cor de estado
+    bool instance = false; // uma de várias execuções do mesmo comando: ícone próprio no lugar do ponto
+    QDateTime startedAt;   // início da execução (o cronômetro); inválido = desde que a guia a viu rodando
 };
 
 // Barra de guias das saídas, logo acima da saída: uma guia por comando executado na sessão, com ponto de status, nome,

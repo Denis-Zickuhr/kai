@@ -223,7 +223,7 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
     }
 
     const auto it = m_commandsById.constFind(commandId);
-    const QString displayName = (it != m_commandsById.constEnd()) ? it.value().name : commandId;
+    const QString displayName = runDisplayName(commandId);
 
     // Terminal interativo: o corpo do painel vira o terminal real do comando (cada
     // comando tem o seu emulador, guardado entre trocas; ver OutputPanel::showTerminal).
@@ -386,6 +386,7 @@ void MainWindow::ensureOutputTab(const QString &commandId)
     if (commandId.isEmpty() || !m_commandsById.contains(commandId) || livesInPanel(commandId)) {
         return;
     }
+    m_closedInstances.remove(commandId); // reabriu a saída: a execução não sai mais sozinha
     if (!m_outputTabOrder.contains(commandId)) {
         m_outputTabOrder.append(commandId);
     }
@@ -469,12 +470,13 @@ void MainWindow::refreshOutputTabs()
     }
     QVector<OutputTabInfo> tabs;
     for (const QString &id : std::as_const(m_outputTabOrder)) {
-        const auto cmdIt = m_commandsById.constFind(id);
         OutputTabInfo info;
         info.id = id;
         info.terminal = core::isProfileShellCommandId(id);
         info.pinned = m_pinnedTerminals.contains(id);
-        info.title = cmdIt != m_commandsById.constEnd() ? cmdIt->name : id;
+        info.title = runDisplayName(id);
+        info.instance = m_instances.contains(id) || hasInstances(id);
+        info.startedAt = m_runSince.value(id);
         QString where;
         if (const auto actionIds = core::parseFolderActionCommandId(id)) {
             where = folderDisplayName(actionIds->folderId);
@@ -578,6 +580,9 @@ void MainWindow::closeOutputTab(const QString &tabId)
         refreshOutputTabs();
     }
     m_terminalDrawer->dropTerminalFor(commandId);
+    if (m_instances.contains(commandId)) {
+        removeInstance(commandId); // a instância sai com a guia (rodando, só quando terminar)
+    }
     // Fechar um terminal encerra a sessão dele (nos comandos o processo continua). Só depois de a tela sair da guia:
     // o refresh do kill recolocaria a guia em exibição até o processo morrer.
     if (core::isProfileShellCommandId(commandId) && isCommandRunning(commandId)) {

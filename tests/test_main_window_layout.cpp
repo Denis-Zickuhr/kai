@@ -1170,10 +1170,10 @@ private slots:
         auto *strip = mirror->output()->findChild<ActionSidebar *>();
         QVERIFY(strip != nullptr);
         const auto buttons = strip->findChildren<QToolButton *>();
-        QVERIFY(buttons.size() >= 4); // executar, parar, forçar, reiniciar (e o body no HTTP)
-        QTRY_VERIFY_WITH_TIMEOUT(!buttons.at(0)->isEnabled() && buttons.at(1)->isEnabled(), 4000); // rodando: só parar
-        buttons.at(1)->click();
-        QTRY_VERIFY_WITH_TIMEOUT(buttons.at(0)->isEnabled() && !buttons.at(1)->isEnabled(), 6000); // parou: só executar
+        QVERIFY(buttons.size() >= 5); // executar, nova instância, parar, forçar, reiniciar (e o body no HTTP)
+        QTRY_VERIFY_WITH_TIMEOUT(!buttons.at(0)->isEnabled() && buttons.at(2)->isEnabled(), 4000); // rodando: só parar
+        buttons.at(2)->click();
+        QTRY_VERIFY_WITH_TIMEOUT(buttons.at(0)->isEnabled() && !buttons.at(2)->isEnabled(), 6000); // parou: só executar
     }
 
     void droppingARunTabOnAZoneOpensItsPanel()

@@ -23,6 +23,7 @@ QString lucideNameFor(ActionIconShape shape)
     case ActionIconShape::EditBody:   return QStringLiteral("braces");
     case ActionIconShape::ShowOutput: return QStringLiteral("monitor");
     case ActionIconShape::ShowDocument: return QStringLiteral("file-text");
+    case ActionIconShape::NewInstance: return QStringLiteral("square-plus");
     }
     return QString();
 }
@@ -69,6 +70,10 @@ void ActionSidebar::setupUi()
     m_playButton = makeButton(ActionIconShape::Play, playColor, utils::tr(QStringLiteral("tree.run")));
     connect(m_playButton, &QToolButton::clicked, this, &ActionSidebar::playSelectedRequested);
 
+    m_newInstanceButton = makeButton(ActionIconShape::NewInstance, accent, utils::tr(QStringLiteral("ctx.command.new_instance")));
+    m_newInstanceButton->setObjectName(QStringLiteral("actionSidebarButton"));
+    connect(m_newInstanceButton, &QToolButton::clicked, this, &ActionSidebar::newInstanceSelectedRequested);
+
     m_stopButton = makeButton(ActionIconShape::Stop, stopColor, utils::tr(QStringLiteral("tree.stop")));
     connect(m_stopButton, &QToolButton::clicked, this, &ActionSidebar::stopSelectedRequested);
 
@@ -89,6 +94,7 @@ void ActionSidebar::setupUi()
     connect(m_showDocumentButton, &QToolButton::clicked, this, &ActionSidebar::showDocumentSelectedRequested);
 
     m_neutralButtons = {
+        {m_newInstanceButton, ActionIconShape::NewInstance},
         {m_resetButton, ActionIconShape::Reset},
         {m_editBodyButton, ActionIconShape::EditBody},
         {m_showOutputButton, ActionIconShape::ShowOutput},
@@ -96,6 +102,7 @@ void ActionSidebar::setupUi()
     };
 
     m_layout->addWidget(m_playButton);
+    m_layout->addWidget(m_newInstanceButton);
     m_layout->addWidget(m_stopButton);
     m_layout->addWidget(m_forceStopButton);
     m_layout->addWidget(m_resetButton);
@@ -106,6 +113,7 @@ void ActionSidebar::setupUi()
 
     setRowContext(false, false, false, false);
     setFocusActions(false, false, false);
+    setCanAddInstance(false);
 }
 
 void ActionSidebar::setFocusActions(bool visible, bool canShowOutput, bool canShowDocument)
@@ -114,6 +122,11 @@ void ActionSidebar::setFocusActions(bool visible, bool canShowOutput, bool canSh
     m_showDocumentButton->setVisible(visible);
     m_showOutputButton->setEnabled(canShowOutput);
     m_showDocumentButton->setEnabled(canShowDocument);
+}
+
+void ActionSidebar::setCanAddInstance(bool can)
+{
+    m_newInstanceButton->setEnabled(can);
 }
 
 void ActionSidebar::setOrientation(Qt::Orientation orientation)

@@ -189,6 +189,116 @@ private slots:
         config.saveSettings(core::SettingsData());
     }
 
+    // Ctrl+Enter: mais execuções do mesmo comando, cada uma com nome (pelo modelo), guia e saída próprias, listadas
+    // como filhas; parar o comando para todas, e fechar a guia de uma parada tira a filha.
+    void newInstancesRunSideBySideUnderTheCommand()
+    {
+        core::Command server = shell(QStringLiteral("srv"), QStringLiteral("Server"),
+                                     QStringLiteral("echo ola-$$; sleep 20"));
+        seed({server});
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        auto *tree = window.findChild<CommandTreeWidget *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+
+        activate(window, QStringLiteral("srv"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->ids(), (QStringList{QStringLiteral("srv")}), 4000);
+        QVERIFY(!tree->hasInstances(QStringLiteral("srv")));
+
+        QVERIFY(tree->selectCommand(QStringLiteral("srv")));
+        emit tree->newInstanceRequested(QStringLiteral("srv"));
+        const QString second = QStringLiteral("inst:2|srv");
+        QTRY_COMPARE_WITH_TIMEOUT(bar->ids(), (QStringList{QStringLiteral("srv"), second}), 4000);
+        QVERIFY(tree->hasInstances(QStringLiteral("srv")));
+        QCOMPARE(bar->tabs().at(1).title, QStringLiteral("Server (2)"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().at(0).status, OutputTabStatus::Running, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().at(1).status, OutputTabStatus::Running, 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(window.storedOutputFor(second).contains(QStringLiteral("ola-")), 4000);
+        QVERIFY(window.storedOutputFor(second) != window.storedOutputFor(QStringLiteral("srv")));
+
+        // A primeira filha é a execução do próprio comando: a barra tem de tratá-la como rodando (antes mostrava
+        // Executar habilitado e Parar apagado), e o "nova instância" continua disponível.
+        const auto toolbarButton = [&window](const QString &tip) {
+            for (QToolButton *button : window.findChildren<QToolButton *>(QStringLiteral("actionSidebarButton"))) {
+                if (button->toolTip() == tip) {
+                    return button;
+                }
+            }
+            return static_cast<QToolButton *>(nullptr);
+        };
+        QVERIFY(tree->selectCommand(QStringLiteral("inst:0|srv")));
+        QTRY_VERIFY(toolbarButton(utils::tr(QStringLiteral("tree.stop")))->isEnabled());
+        QVERIFY(!toolbarButton(utils::tr(QStringLiteral("tree.run")))->isEnabled());
+        QVERIFY(toolbarButton(utils::tr(QStringLiteral("ctx.command.new_instance")))->isEnabled());
+        QVERIFY(!toolbarButton(utils::tr(QStringLiteral("ctx.command.new_instance")))->icon().isNull());
+        QVERIFY(tree->selectCommand(second));
+
+        // Fechar a guia de uma execução e reabrir a saída não reinicia o cronômetro dela.
+        const QDateTime since = bar->tabs().at(1).startedAt;
+        QVERIFY(since.isValid());
+        emit bar->tabCloseRequested(second);
+        QTRY_COMPARE(bar->ids().size(), 1);
+        QTest::qWait(1100);
+        emit tree->commandOutputRequested(second);
+        QTRY_COMPARE(bar->ids().size(), 2);
+        QCOMPARE(bar->tabs().at(1).startedAt, since);
+        QVERIFY(bar->tabs().at(1).instance);
+
+        // Clicar no comando pai não tira a Saída da instância.
+        QCOMPARE(bar->currentId(), second);
+        emit tree->commandClicked(QStringLiteral("srv"));
+        QCOMPARE(bar->currentId(), second);
+
+        if (const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR"); !shots.isEmpty()) {
+            QTest::qWait(1200);
+            window.grab().save(QString::fromLocal8Bit(shots) + QStringLiteral("/instances.png"));
+        }
+
+        emit tree->killRequested(QStringLiteral("srv")); // no pai: todas
+        QTRY_VERIFY_WITH_TIMEOUT(bar->tabs().at(0).status != OutputTabStatus::Running, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->tabs().at(1).status != OutputTabStatus::Running, 8000);
+        QVERIFY(tree->hasInstances(QStringLiteral("srv"))); // parada continua listada
+
+        emit bar->tabCloseRequested(second);
+        QTRY_VERIFY(!tree->hasInstances(QStringLiteral("srv")));
+        QCOMPARE(bar->ids(), (QStringList{QStringLiteral("srv")}));
+    }
+
+    // "server {{mode}}": o nome de cada execução vem dos parâmetros escolhidos no formulário.
+    void instanceNamesComeFromTheTemplateAndTheParameters()
+    {
+        core::Command server = shell(QStringLiteral("srv"), QStringLiteral("cmd server"),
+                                     QStringLiteral("echo {{mode}}; sleep 20"));
+        core::Parameter mode;
+        mode.name = QStringLiteral("mode");
+        server.params = {mode};
+        server.lastParamValues = {{QStringLiteral("mode"), QStringLiteral("prod")}};
+        server.instanceName = QStringLiteral("server {{mode}} #{{n}}");
+        seed({server});
+        MainWindow window;
+        window.show();
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+        const auto confirmForm = []() {
+            QTimer::singleShot(200, qApp, []() {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                    dialog->accept();
+                }
+            });
+        };
+        confirmForm();
+        activate(window, QStringLiteral("srv"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().size(), 1, 4000);
+        QCOMPARE(bar->tabs().at(0).title, QStringLiteral("server prod #1"));
+        confirmForm();
+        emit window.findChild<CommandTreeWidget *>()->newInstanceRequested(QStringLiteral("srv"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().size(), 2, 4000);
+        QCOMPARE(bar->tabs().at(1).title, QStringLiteral("server prod #2"));
+    }
+
     // Aparência → janela translúcida: o fundo e as barras deixam passar o que está atrás; os painéis seguem opacos.
     // (No Linux a janela só nasce translúcida com compositor, então aqui o efeito é ligado direto.)
     void translucentSurfacesKeepThePanelsOpaque()

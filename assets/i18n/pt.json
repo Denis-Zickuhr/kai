@@ -3241,5 +3241,13 @@
   "editor.group.execution": "Execução",
   "editor.group.request": "Requisição",
   "editor.group.automation": "Automação",
-  "editor.group.integration": "Integração"
+  "editor.group.integration": "Integração",
+  "settings.shortcut.new_instance": "Nova instância",
+  "settings.shortcut.new_instance.desc": "Executa outra cópia do comando selecionado",
+  "command_editor.instance_name": "Nome da execução",
+  "command_editor.instance_name.placeholder": "ex.: server {{mode}}",
+  "ctx.command.new_instance": "Nova instância",
+  "ctx.command.stop_all": "Parar todas",
+  "ctx.instance.remove": "Remover",
+  "tree.instances.tooltip": "%1 em execução"
 }

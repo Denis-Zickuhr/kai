@@ -3241,5 +3241,13 @@
   "editor.group.execution": "Execution",
   "editor.group.request": "Request",
   "editor.group.automation": "Automation",
-  "editor.group.integration": "Integration"
+  "editor.group.integration": "Integration",
+  "settings.shortcut.new_instance": "New instance",
+  "settings.shortcut.new_instance.desc": "Run another copy of the selected command",
+  "command_editor.instance_name": "Run name",
+  "command_editor.instance_name.placeholder": "e.g. server {{mode}}",
+  "ctx.command.new_instance": "New instance",
+  "ctx.command.stop_all": "Stop all",
+  "ctx.instance.remove": "Remove",
+  "tree.instances.tooltip": "%1 running"
 }

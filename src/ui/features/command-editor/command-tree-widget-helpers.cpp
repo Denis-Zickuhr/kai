@@ -1,3 +1,5 @@
+#include <QPainter>
+#include <QPixmap>
 #include "ui/features/command-editor/command-tree-widget-internal.h"
 
 #include "ui/shared/lucide-icons.h"
@@ -80,6 +82,35 @@ void applyRunningIndicator(QTreeWidgetItem *item, bool isRunning)
         item->setToolTip(kStatusColumn, QString());
         item->setText(kStatusColumn, QString());
     }
+}
+
+void applyInstanceCount(QTreeWidgetItem *item, int running)
+{
+    item->setText(kStatusColumn, QString());
+    if (running <= 0) {
+        item->setIcon(kStatusColumn, QIcon());
+        item->setToolTip(kStatusColumn, QString());
+        return;
+    }
+    constexpr int kScale = 3; // desenhado maior e reduzido: texto nítido em qualquer fator de escala
+    const int side = kRunningIndicatorSize * kScale;
+    QPixmap pixmap(side, side);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(utils::tokens::successFg()));
+    const qreal radius = qMin<qreal>(utils::tokens::radiusSm() * kScale, side / 2.0);
+    painter.drawRoundedRect(QRectF(0, 0, side, side), radius, radius);
+    QFont font = painter.font();
+    font.setBold(true);
+    font.setPixelSize(side * 3 / 4);
+    painter.setFont(font);
+    painter.setPen(QColor(utils::tokens::terminalBg()));
+    painter.drawText(pixmap.rect(), Qt::AlignCenter, running > 9 ? QStringLiteral("9+") : QString::number(running));
+    painter.end();
+    item->setIcon(kStatusColumn, QIcon(pixmap));
+    item->setToolTip(kStatusColumn, utils::tr(QStringLiteral("tree.instances.tooltip")).arg(running));
 }
 
 } // namespace kai::ui::cmdtree

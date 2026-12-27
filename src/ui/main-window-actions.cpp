@@ -26,7 +26,10 @@ void MainWindow::openFolderDocs(const QString &folderId)
 
 void MainWindow::applyEditShortcutOnSelection()
 {
-    const QString id = m_commandTree->currentSelectionId();
+    QString id = canonicalRunId(m_commandTree->currentSelectionId());
+    if (const auto instance = m_instances.constFind(id); instance != m_instances.constEnd()) {
+        id = instance->baseId; // editar uma execução é editar o comando
+    }
     if (!id.isEmpty()) {
         if (m_commandTree->currentSelectionIsNote()) {
             handleNoteEditRequested(id);
@@ -41,6 +44,13 @@ void MainWindow::applyEditShortcutOnSelection()
 void MainWindow::applyDeleteShortcutOnSelection()
 {
     const QString id = m_commandTree->currentSelectionId();
+    // Delete numa execução remove só ela da lista, nunca o comando.
+    if (m_instances.contains(id) || canonicalRunId(id) != id) {
+        if (!isCommandRunning(canonicalRunId(id))) {
+            removeInstance(id);
+        }
+        return;
+    }
     if (!id.isEmpty()) {
         if (m_commandTree->currentSelectionIsNote()) {
             handleNoteDeleteRequested(id);
@@ -66,7 +76,7 @@ void MainWindow::triggerStopSelected()
 {
     const QString id = m_commandTree->currentSelectionId();
     if (!id.isEmpty() && !m_commandTree->currentSelectionIsFolder()) {
-        handleKillCommandRequested(id);
+        stopFromTree(id, false);
     }
 }
 
@@ -74,7 +84,7 @@ void MainWindow::triggerForceStopSelected()
 {
     const QString id = m_commandTree->currentSelectionId();
     if (!id.isEmpty() && !m_commandTree->currentSelectionIsFolder()) {
-        handleKillCommandRequested(id, /*force=*/true);
+        stopFromTree(id, true);
     }
 }
 
@@ -82,13 +92,13 @@ void MainWindow::triggerResetSelected()
 {
     const QString id = m_commandTree->currentSelectionId();
     if (!id.isEmpty() && !m_commandTree->currentSelectionIsFolder()) {
-        handleResetCommandRequested(id);
+        handleResetCommandRequested(canonicalRunId(id));
     }
 }
 
 void MainWindow::triggerEditSelected()
 {
-    const QString id = m_commandTree->currentSelectionId();
+    const QString id = commandOfRow(m_commandTree->currentSelectionId());
     if (!id.isEmpty()) {
         if (m_commandTree->currentSelectionIsNote()) {
             handleNoteEditRequested(id);
@@ -102,7 +112,7 @@ void MainWindow::triggerEditSelected()
 
 void MainWindow::triggerEditBodySelected()
 {
-    const QString id = m_commandTree->currentSelectionId();
+    const QString id = commandOfRow(m_commandTree->currentSelectionId());
     if (id.isEmpty()) {
         return;
     }
@@ -116,6 +126,10 @@ void MainWindow::triggerEditBodySelected()
 void MainWindow::triggerDeleteSelected()
 {
     const QString id = m_commandTree->currentSelectionId();
+    if (m_instances.contains(id) || canonicalRunId(id) != id) {
+        applyDeleteShortcutOnSelection(); // numa execução, só ela sai da lista
+        return;
+    }
     if (!id.isEmpty()) {
         if (m_commandTree->currentSelectionIsNote()) {
             handleNoteDeleteRequested(id);

@@ -9,6 +9,7 @@ namespace kai::core {
 namespace {
 const QString kPrefix = QStringLiteral("act:");
 const QString kShellPrefix = QStringLiteral("shell:");
+const QString kInstancePrefix = QStringLiteral("inst:");
 constexpr QChar kSeparator = QLatin1Char('|');
 } // namespace
 
@@ -29,7 +30,30 @@ bool isProfileShellCommandId(const QString &id)
 
 bool isVirtualCommandId(const QString &id)
 {
-    return isProfileShellCommandId(id) || isFolderActionCommandId(id);
+    const auto instance = parseInstanceCommandId(id);
+    return isProfileShellCommandId(id) || isFolderActionCommandId(id) || (instance && instance->number > 0);
+}
+
+QString instanceCommandId(const QString &commandId, int number)
+{
+    return kInstancePrefix + QString::number(number) + kSeparator + commandId;
+}
+
+std::optional<InstanceId> parseInstanceCommandId(const QString &id)
+{
+    if (!id.startsWith(kInstancePrefix)) {
+        return std::nullopt;
+    }
+    const qsizetype bar = id.indexOf(kSeparator, kInstancePrefix.size());
+    if (bar < 0) {
+        return std::nullopt;
+    }
+    bool ok = false;
+    const int number = id.mid(kInstancePrefix.size(), bar - kInstancePrefix.size()).toInt(&ok);
+    if (!ok || number < 0 || bar + 1 >= id.size()) {
+        return std::nullopt;
+    }
+    return InstanceId{id.mid(bar + 1), number};
 }
 
 Command makeProfileShellCommand(const QString &profileName, const QString &shellLine, int instance)

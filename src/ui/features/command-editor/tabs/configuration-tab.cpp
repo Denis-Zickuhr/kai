@@ -11,7 +11,6 @@
 #include "ui/shared/collapsible-section-card.h"
 #include "utils/cron-expression.h"
 #include "utils/translation-manager.h"
-#include <QLineEdit>
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -111,6 +110,11 @@ void CommandEditorDialog::buildConfigurationTab()
     historyRow->addWidget(m_historyLimitField);
     historyRow->addStretch();
     executionGrid->addLayout(historyRow, 3, 0, 1, 2);
+    m_instanceNameField = new QLineEdit(executionBody);
+    m_instanceNameField->setObjectName(QStringLiteral("instanceNameField"));
+    m_instanceNameField->setPlaceholderText(utils::tr(QStringLiteral("command_editor.instance_name.placeholder")));
+    executionGrid->addWidget(wrapWithLabel(executionBody,
+        utils::tr(QStringLiteral("command_editor.instance_name")), m_instanceNameField), 4, 0, 1, 2);
     
     makeSectionCard(shellLayout, QStringLiteral("command_editor.advanced_settings.section.execution"), executionBody);
 

@@ -257,6 +257,16 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
     m_commandField->setEditorSetup(attachToCommand);
     attachEnvVarAutocomplete(m_bodyEditor->textField()->editor(), availableVars, /*supportConditionals=*/true);
     attachEnvVarAutocomplete(m_urlField, availableVars, /*supportConditionals=*/true);
+    attachEnvVarAutocomplete(m_instanceNameField, [this, availableVars]() -> QStringList {
+        QStringList names = {QStringLiteral("n"),    QStringLiteral("name"), QStringLiteral("folder"),
+                             QStringLiteral("date"), QStringLiteral("time"), QStringLiteral("timestamp")};
+        names += availableVars();
+        for (const core::Folder &folder : core::folderChain(currentFolderId(), m_allFolders)) {
+            names += folder.envVars.keys();
+        }
+        names.removeDuplicates();
+        return names;
+    });
     // Mesmo provider nas condições de execução.
     if (m_conditionsEditor) {
         m_conditionsEditor->setAvailableVarsProvider(availableVars);
@@ -287,6 +297,7 @@ void CommandEditorDialog::setupUi(const core::Command *existingCommand)
             m_declaredEnvVarsEditor->setDeclaredVars(existingCommand->declaredEnvVars);
             m_declaredEnvVarsCard->setCount(m_declaredEnvVarsEditor->totalCount());
             m_openLastLinkField->setChecked(existingCommand->openLastLink);
+            m_instanceNameField->setText(existingCommand->instanceName);
             m_hideOnRunField->setChecked(existingCommand->hideOnRun);
             m_ignoreExitCodeField->setChecked(existingCommand->ignoreExitCode);
             m_interactiveTerminalField->setChecked(existingCommand->interactiveTerminal);
@@ -574,6 +585,7 @@ core::Command CommandEditorDialog::buildCommand() const
         command.captureEnv = m_captureEnvField->isChecked();
         command.declaredEnvVars = m_declaredEnvVarsEditor->declaredVars();
         command.openLastLink = m_openLastLinkField->isChecked();
+        command.instanceName = m_instanceNameField->text().trimmed();
         command.hideOnRun = m_hideOnRunField->isChecked();
         command.ignoreExitCode = m_ignoreExitCodeField->isChecked();
         command.interactiveTerminal = m_interactiveTerminalField->isChecked();

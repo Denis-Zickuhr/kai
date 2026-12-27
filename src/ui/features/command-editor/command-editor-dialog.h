@@ -208,6 +208,7 @@ private:
     QCheckBox *m_backgroundField = nullptr;
     QCheckBox *m_captureEnvField = nullptr;
     QCheckBox *m_openLastLinkField = nullptr;
+    QLineEdit *m_instanceNameField = nullptr;
     QCheckBox *m_hideOnRunField = nullptr;
     QCheckBox *m_ignoreExitCodeField = nullptr;
     QCheckBox *m_interactiveTerminalField = nullptr;

@@ -177,6 +177,20 @@ private slots:
         QVERIFY(folders[0].groupIcons.isEmpty());
     }
 
+    void instanceIdsRoundTripAndAreVirtual()
+    {
+        const QString id = instanceCommandId(QStringLiteral("cmd|x"), 2);
+        const auto parsed = parseInstanceCommandId(id);
+        QVERIFY(parsed);
+        QCOMPARE(parsed->commandId, QStringLiteral("cmd|x"));
+        QCOMPARE(parsed->number, 2);
+        QVERIFY(isVirtualCommandId(id));
+        // O 0 é o apelido, na árvore, da execução do próprio comando: não é uma execução à parte.
+        QVERIFY(!isVirtualCommandId(instanceCommandId(QStringLiteral("c"), 0)));
+        QVERIFY(!parseInstanceCommandId(QStringLiteral("inst:x|c")));
+        QVERIFY(!parseInstanceCommandId(QStringLiteral("cmd")));
+    }
+
     void removingACommandDropsEveryReference()
     {
         QVector<Folder> folders(2);

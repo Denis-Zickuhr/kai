@@ -713,6 +713,7 @@ ActionSidebar *MainWindow::makeCommandActionStrip(const QString &commandId)
     strip->setFocusActions(false, false, false);
     strip->applyAccentColor(QColor(utils::tokens::accent()));
     connect(strip, &ActionSidebar::playSelectedRequested, this, [this, commandId]() { handleCommandActivated(commandId); });
+    connect(strip, &ActionSidebar::newInstanceSelectedRequested, this, [this, commandId]() { runNewInstance(commandId); });
     connect(strip, &ActionSidebar::stopSelectedRequested, this, [this, commandId]() { handleKillCommandRequested(commandId); });
     connect(strip, &ActionSidebar::forceStopSelectedRequested, this,
             [this, commandId]() { handleKillCommandRequested(commandId, /*force=*/true); });
@@ -733,6 +734,7 @@ void MainWindow::refreshCommandActionStrips()
         const bool known = found != m_commandsById.constEnd();
         strip->setRowContext(known, known, isCommandRunning(id), m_failedCommandIds.contains(id),
                              known && found->type == core::CommandType::Http);
+        strip->setCanAddInstance(known && supportsInstances(id));
     }
 }
 
@@ -979,7 +981,7 @@ void MainWindow::syncDocumentPlacement()
     if (!m_commandTree) {
         return;
     }
-    const QString id = m_commandTree->currentSelectionId();
+    const QString id = commandOfRow(m_commandTree->currentSelectionId());
     if (id.isEmpty()) {
         return;
     }

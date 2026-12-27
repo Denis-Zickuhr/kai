@@ -855,6 +855,7 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/main-window-crud.cpp
     src/ui/main-window-docs.cpp
     src/ui/main-window-external.cpp
+    src/ui/main-window-instances.cpp
     src/ui/main-window-layout.cpp
     src/ui/main-window-output.cpp
     src/ui/main-window-palette.cpp

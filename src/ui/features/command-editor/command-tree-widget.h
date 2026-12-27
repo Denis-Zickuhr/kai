@@ -44,6 +44,12 @@ struct TreeNodePlacement {
     int order = 0;
 };
 
+// Uma execução listada como filha do comando (ver core/folder-actions.h, instanceCommandId).
+struct TreeInstance {
+    QString id;
+    QString label;
+};
+
 // Abas dinâmicas: cada pasta raiz (parent_id == null) vira uma aba com o ícone da pasta;
 // subpastas e comandos ficam aninhados na árvore da aba.
 class CommandTreeWidget : public QWidget {
@@ -78,6 +84,10 @@ public:
     // Atualiza os controles visuais inline por comando nas árvores dinâmicas:
     // comandos em execução exibem Rodando e botão Stop; os demais exibem Play.
     void setRunningCommandIds(const QSet<QString> &runningCommandIds);
+
+    // Comandos com mais de uma execução: cada uma vira filha dele, e a linha do comando mostra quantas estão rodando.
+    void setInstances(const QMap<QString, QVector<TreeInstance>> &instances);
+    bool hasInstances(const QString &commandId) const { return m_instances.contains(commandId); }
 
     // AÇÕES de pasta (ver core/folder-actions.h): ícones na linha de cada
     // subpasta — as globais (aqui) antes das da própria pasta (Folder::actions).
@@ -270,6 +280,8 @@ signals:
     // (Documento) precisa voltar à frente.
     void folderClicked(const QString &itemId);
     void killRequested(const QString &commandId);
+    void newInstanceRequested(const QString &commandId);
+    void instanceRemoveRequested(const QString &instanceId);
     void playRequested(const QString &commandId);
 
     // Botão inline de reset (comando rodando ou última execução com erro): encerra o processo, se
@@ -328,6 +340,9 @@ private:
     // Ordena por ordem manual e reconstrói as abas (chamado pelas sobrecargas de setData).
     void applyDataAndRebuild();
     void refreshCommandVisuals();
+    void applyInstances();
+    void showInstanceMenu(const QString &instanceId, const QPoint &globalPos);
+    QMap<QString, QVector<TreeInstance>> m_instances;
     QTreeWidget *createTreeForRoot(const core::Folder &rootFolder);
     void applyFilterToTree(QTreeWidget *tree, const QString &query);
     bool applyFilterToItem(QTreeWidgetItem *item, const QString &query);

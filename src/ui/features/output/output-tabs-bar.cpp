@@ -38,7 +38,7 @@ constexpr int kInnerGap = 6;      // entre o ponto, o nome, o tempo...
 constexpr int kDot = 8;           // diâmetro do ponto de status
 constexpr int kTerminalIcon = 13;
 constexpr int kPinIcon = 11;
-int markWidth(const OutputTabInfo &tab) { return tab.terminal ? kTerminalIcon : kDot; }
+int markWidth(const OutputTabInfo &tab) { return tab.terminal || tab.instance ? kTerminalIcon : kDot; }
 constexpr int kUnreadDot = 6;     // marca de saída nova
 constexpr int kClose = 16;        // lado da área do "×"
 constexpr int kMaxTextWidth = 170;
@@ -129,7 +129,9 @@ void OutputTabsBar::setTabs(const QVector<OutputTabInfo> &tabs)
     for (const OutputTabInfo &tab : m_tabs) {
         present.insert(tab.id);
         const bool timed = tab.status == OutputTabStatus::Running || tab.status == OutputTabStatus::Waiting;
-        if (timed && !m_started.contains(tab.id)) {
+        if (timed && tab.startedAt.isValid()) {
+            m_started.insert(tab.id, tab.startedAt);
+        } else if (timed && !m_started.contains(tab.id)) {
             m_started.insert(tab.id, now);
         } else if (!timed) {
             m_started.remove(tab.id);
@@ -626,8 +628,9 @@ void OutputTabsBar::paintTabs(QPainter &painter, const Layout &layout) const
         const int centerY = rect.center().y();
         painter.setPen(Qt::NoPen);
         painter.setBrush(dotColor(tab.status));
-        if (tab.terminal) {
-            LucideIcons::icon(QStringLiteral("square-terminal"), dotColor(tab.status), kTerminalIcon)
+        if (tab.terminal || tab.instance) {
+            LucideIcons::icon(tab.terminal ? QStringLiteral("square-terminal") : QStringLiteral("copy"),
+                              dotColor(tab.status), kTerminalIcon)
                 .paint(&painter, QRect(x, centerY - kTerminalIcon / 2, kTerminalIcon, kTerminalIcon));
         } else {
             painter.drawEllipse(QRectF(x, centerY - kDot / 2.0, kDot, kDot));

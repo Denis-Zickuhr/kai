@@ -305,10 +305,11 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
     if (!m_scheduledRun && !core::isVirtualCommandId(command.id)) {
         noteRecentCommand(command.id);
     }
+    const core::Command named = nameRun(command, paramValues);
 
     // Ação de pasta: pipeline e ambiente próprios, em paralelo.
     if (core::isVirtualCommandId(command.id)) {
-        startFolderAction(command, paramValues);
+        startFolderAction(named, paramValues);
         return;
     }
 
@@ -353,6 +354,7 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
         // setRunningCommandIds só reinicia o cronômetro quando o poll vê o id ausente; um re-disparo rápido nunca passa
         // por esse estado, daí o reset explícito.
         m_commandTree->resetRunTimer(command.id);
+        m_runSince.insert(command.id, QDateTime::currentDateTime());
     }
     m_runStartedAt = QDateTime::currentDateTime();
     if (!quiet) {
@@ -362,7 +364,7 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
     m_failedCommandIds.remove(command.id);
     updateRunningCommandStatus();
     if (!quiet) {
-        prepareDrawerForRun(command);
+        prepareDrawerForRun(named);
     } else if (inPanel) {
         forEachMirror(command.id, [](RunMirrorPanel *panel) { panel->beginRun(); });
         if (m_autoStartingKip) {

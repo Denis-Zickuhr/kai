@@ -148,6 +148,19 @@ echo "Starting on port {{PORT}} ({{NODE_ENV}})"
 Precedence: `Global < Folder/Project < Dynamic < Parameters`. See
 [variables.md](variables.md).
 
+## Several instances
+
+**Ctrl+Enter** on a command (or *New instance* in its menu) runs another copy next to the one already running. Each
+copy has its own output tab and appears under the command in the tree, where you stop, rerun or remove it. The command
+line shows how many are running; **Stop** on it stops them all. With more than one instance, Enter or a click on the
+command only opens and closes the list. A finished copy stays until you close its tab. Parameters are asked for each
+new copy, pre-filled with the last values. KIP apps and pipelines run one at a time.
+
+**Run name** (command editor, *Execution*) names each run, e.g. `server {{mode}}` gives `server prod` and
+`server qa` (`instance_name` in `kai.yml`). **Ctrl+Space** lists what it accepts: parameters, environment and folder
+variables, plus `{{n}}` (instance number), `{{name}}`, `{{folder}}`, `{{date}}`, `{{time}}` and `{{timestamp}}`.
+Empty: the command name, then `Name (2)`. The toolbar also has a *New instance* button.
+
 ## Background
 
 Check **Run in background** for long-lived processes (e.g. a dev server).

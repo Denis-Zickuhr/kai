@@ -168,7 +168,7 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
     }
     if (newSettings.uiDensity != old.uiDensity || newSettings.uiCornerStyle != old.uiCornerStyle
         || newSettings.uiBorderless != old.uiBorderless || newSettings.uiAcrylic != old.uiAcrylic
-        || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.treeLook != old.treeLook || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss) {
+        || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.treeLook != old.treeLook || newSettings.treeFolderCards != old.treeFolderCards || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }
     if (newSettings.commandsBackgroundImage != old.commandsBackgroundImage
@@ -338,6 +338,7 @@ bool MainWindow::applySettingsChanges(const SettingsDialog::Changes &changes, QW
         || newSettings.uiBorderless != currentSettings.uiBorderless
         || newSettings.treeConnectorStyle != currentSettings.treeConnectorStyle
         || newSettings.treeLook != currentSettings.treeLook
+        || newSettings.treeFolderCards != currentSettings.treeFolderCards
         || newSettings.autoHideOnFocusLoss != currentSettings.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }

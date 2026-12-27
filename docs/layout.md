@@ -67,6 +67,10 @@ The **chevron** next to the *Commands* tab (and the *Commands* row of the **View
 
 Folders and parent commands that hold a matching item stay as context. An extra tree is a *view* of the same data: running state, marks, the context menu and the inline actions work as in the main tree, and selecting an item there selects it in the main tree (so the Output and the Document follow). **Dragging reorders for real**: the order is the same as in the main tree; what is filtered out keeps its place and the visible items trade the positions they already had. *Edit tree* (chevron menu or the panel's menu) changes the filters of an open tree on the spot, and the dialog has **Delete tree**. The definitions live in `tree-views.json` (personal, never exported) and where each panel sits is saved in `layout.json` like any other panel.
 
+## Folders as cards (experimental)
+
+**Settings → Layout → Browse folders as cards** (off by default) replaces the folder tabs and tree rows with a file-explorer grid: folders first, then commands, notes and collections. One click selects (the Output and the Document follow), a double click or `Enter` opens a folder or runs an item, `Backspace` / `Alt+←` goes up. The path bar on top goes to any level and holds the folder's actions. Drag a card onto another to reorder, or onto a folder to move it inside.
+
 ## Moving panels
 
 1. **View → Rearrange panels** is on by default: every cell shows its tab strip. Turn it off to hide the strip of cells that have a single panel (the choice is remembered).

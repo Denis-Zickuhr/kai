@@ -22,6 +22,7 @@
 #include "utils/design-tokens.h"
 #include "utils/scoped-timer.h"
 #include "ui/features/command-editor/command-tree-widget-internal.h"
+#include "ui/features/command-editor/folder-cards-view.h"
 
 namespace kai::ui {
 
@@ -61,7 +62,7 @@ void CommandTreeWidget::setTabsPosition(const QString &position)
     m_tabWidget->tabBar()->setStyleSheet(flatTabBarQss(m_tabBarHeight > 0 ? m_tabBarHeight : standardTabBarHeight(), pos));
     // A faixa de overflow é só da barra horizontal no topo; nas outras posições as abas rolam pelos botões.
     if (m_tabOverflow) {
-        m_tabOverflow->setSuppressed(pos != QTabWidget::North);
+        m_tabOverflow->setSuppressed(m_folderCards || pos != QTabWidget::North);
     }
     updateRunningOnlyHint();
 }
@@ -106,6 +107,15 @@ void CommandTreeWidget::setupUi()
     // Ao trocar de aba o foco vai p/ a árvore e seleciona o primeiro item, p/ ↑/↓ navegarem sem clique.
     connect(m_tabWidget, &QTabWidget::currentChanged, this, [this](int) {
         m_mirrorTree = nullptr; // trocar de aba é escolha de quem usa esta árvore
+        if (m_folderCards) {
+            if (isCardsHome()) {
+                m_cards->setCurrentId(currentRootFolderId());
+                return; // na grade, a árvore por baixo não está à vista: nada foi selecionado
+            }
+            if (!m_rebuilding) {
+                enterFolder(currentRootFolderId()); // próxima/anterior pasta raiz
+            }
+        }
         // Reconstruir a árvore (ex.: comando editado pelo agente de IA) troca de aba sozinho: o
         // teclado só vai p/ a árvore se já era dela (rebuildTabs devolve o foco no fim).
         if (!m_rebuilding) {
@@ -140,6 +150,7 @@ void CommandTreeWidget::setupUi()
         QTimer::singleShot(0, this, [this]() { handleTabsReordered(); });
     });
     layout->addWidget(m_tabWidget);
+    setupCards(layout);
 }
 
 void CommandTreeWidget::setData(const QVector<core::Folder> &folders,
@@ -208,6 +219,7 @@ void CommandTreeWidget::addFollower(CommandTreeWidget *follower)
     follower->setTabsPosition(m_tabsPosition);
     follower->setTreeConnectorStyle(m_treeConnectorStyle, m_treeConnectorLineColor);
     follower->setExplorerLook(m_explorerLook);
+    follower->setFolderCards(m_folderCards);
     follower->setGlobalActions(m_globalActions);
     follower->setInlineActionsEnabled(m_inlineActions);
     follower->setOutputMarksEnabled(m_outputMarks);
@@ -370,6 +382,8 @@ void CommandTreeWidget::setRunningCommandIds(const QSet<QString> &runningCommand
     // "Só em execução": quem começa/termina de rodar entra/sai da lista na hora.
     if (m_showRunningOnly && runningSetChanged) {
         setFilterQuery(m_currentFilter);
+    } else if (runningSetChanged) {
+        syncCards(); // o selo de "rodando" no card
     }
 
     // Tique de 1s só existe enquanto HÁ algo rodando (sem timer ocioso).
@@ -452,6 +466,7 @@ void CommandTreeWidget::updateElapsedLabels()
             visit(tree->topLevelItem(i));
         }
     }
+    syncCards(); // o tempo vai no selo do card
 }
 
 void CommandTreeWidget::setFailedCommandIds(const QSet<QString> &failedCommandIds)
@@ -459,6 +474,7 @@ void CommandTreeWidget::setFailedCommandIds(const QSet<QString> &failedCommandId
     forFollowers([&](CommandTreeWidget *f) { f->setFailedCommandIds(failedCommandIds); });
     m_failedCommandIds = failedCommandIds;
     refreshCommandVisuals();
+    syncCards();
 }
 
 void CommandTreeWidget::rebuildTabs()
@@ -470,6 +486,8 @@ void CommandTreeWidget::rebuildTabs()
         ~RebuildGuard() { flag = false; }
     } rebuildGuard(m_rebuilding);
     m_refreshing = !m_treesByRootId.isEmpty();
+    const QString openFolderId = m_openFolderId;
+    m_openFolderId.clear(); // as árvores vão ser recriadas; reaberta no fim
     QString activeRootId;
     if (m_tabWidget->currentIndex() >= 0) {
         activeRootId = m_tabWidget->tabBar()->tabData(m_tabWidget->currentIndex()).toString();
@@ -576,6 +594,7 @@ void CommandTreeWidget::rebuildTabs()
     }
 
     if (m_tabWidget->count() == 0) {
+        applyCardsMode();
         return;
     }
 
@@ -598,13 +617,25 @@ void CommandTreeWidget::rebuildTabs()
 
     // Seleciona o primeiro item da aba ativa (↑/↓/Enter sem clique), após o
     // filtro p/ não pegar item escondido; só se nada foi restaurado.
-    if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget())) {
+    // Reabre a pasta que estava aberta nas árvores novas; excluída ou ocultada, volta para a grade.
+    if (m_folderCards && !openFolderId.isEmpty()) {
+        const bool cardsActive = m_cardsActive;
+        if (!enterFolder(openFolderId)) {
+            m_openFolderId.clear();
+        }
+        m_cardsActive = cardsActive && !m_openFolderId.isEmpty();
+    }
+    applyCardsMode();
+
+    if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget()); tree && !isCardsHome()) {
         if (!tree->currentItem() || tree->currentItem()->isHidden()) {
             selectFirstVisible(tree);
         }
     }
 
-    if (keepsFocus) {
+    if (keepsFocus && isCardsHome()) {
+        m_cards->focusCurrent();
+    } else if (keepsFocus) {
         if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget())) {
             tree->setFocus();
         }
@@ -750,6 +781,7 @@ void CommandTreeWidget::refreshSyncMarks()
         const QString tip = syncTooltipFor(folder->id);
         m_tabWidget->setTabToolTip(i, tip.isEmpty() ? folder->name : folder->name + QStringLiteral("\n") + tip);
     }
+    syncCards();
 }
 
 void CommandTreeWidget::refreshCommandVisuals()

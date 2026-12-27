@@ -220,7 +220,7 @@ QString MainWindow::resolveTargetFolderId() const
         }
     }
 
-    const QString activeRootId = m_commandTree->currentRootFolderId();
+    const QString activeRootId = m_commandTree->currentFolderId();
     if (!activeRootId.isEmpty()) {
         return activeRootId;
     }
@@ -344,7 +344,9 @@ void MainWindow::handleNewFolderRequested()
 {
     dismissWhatsNew();
     // Sugere a pasta pai pela seleção/aba atual; o usuário pode trocar antes de salvar.
-    const QString suggestedParentId = resolveTargetFolderId();
+    // Na grade de cards, uma pasta nova é um card novo (raiz), não filha do card marcado.
+    const QString suggestedParentId = m_explicitCreateFolderId.isEmpty() && m_commandTree->isCardsHome()
+        ? QString() : resolveTargetFolderId();
     FolderEditorDialog dialog(m_commandsData.folders, this, nullptr, suggestedParentId,
                               m_configManager.loadSettings().terminalProfiles, m_commandsData.commands);
     if (dialog.exec() != QDialog::Accepted) {

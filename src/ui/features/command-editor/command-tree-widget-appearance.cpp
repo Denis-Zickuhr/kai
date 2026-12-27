@@ -2,6 +2,7 @@
 
 #include <QMovie>
 
+#include "ui/features/command-editor/folder-cards-view.h"
 #include "ui/shared/draggable-tree-widget.h"
 
 #include "ui/shared/tab-bar-style.h"
@@ -114,6 +115,17 @@ void CommandTreeWidget::applyBackgroundStyle()
             tree->setStyleSheet(kTreeItemTransparentQss);
             vp->update();
         }
+    }
+    if (m_cards) {
+        QWidget *vp = m_cards->viewport();
+        vp->removeEventFilter(this);
+        if (hasBg) {
+            vp->installEventFilter(this);
+        }
+        vp->setAutoFillBackground(!hasBg);
+        m_cards->setStyleSheet(QStringLiteral("QListWidget { background: %1; border: none; }")
+                                   .arg(hasBg ? QStringLiteral("transparent") : utils::tokens::bg()));
+        vp->update();
     }
     if (m_tabWidget) {
         m_tabWidget->setStyleSheet(hasBg

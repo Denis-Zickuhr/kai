@@ -83,6 +83,8 @@ struct SettingsData {
     int treeConnectorStyle = 2;
     // Visual da árvore de comandos (principal e extras): "classic" ou "explorer" (estilo explorador de pastas).
     QString treeLook = QStringLiteral("classic");
+    // Navegação por pastas em cards em vez de abas e árvore (experimental).
+    bool treeFolderCards = false;
 
     // Imagem de fundo da árvore de comandos (caminho absoluto; vazio = sem fundo).
     QString commandsBackgroundImage;

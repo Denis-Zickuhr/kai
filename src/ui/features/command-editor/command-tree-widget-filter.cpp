@@ -68,7 +68,7 @@ void CommandTreeWidget::updateRootTabVisibility()
         }
         bool hasVisible = false;
         for (int i = 0; i < tree->topLevelItemCount() && !hasVisible; ++i) {
-            hasVisible = !tree->topLevelItem(i)->isHidden();
+            hasVisible = tree->topLevelItem(i)->data(0, kMatchRole).toBool();
         }
         const bool show = !m_showRunningOnly || hasVisible;
         m_tabWidget->setTabVisible(index, show);
@@ -78,7 +78,8 @@ void CommandTreeWidget::updateRootTabVisibility()
     }
     // A aba atual sumiu: vai para a primeira que sobrou.
     const int current = m_tabWidget->currentIndex();
-    if (firstVisible >= 0 && current >= 0 && !m_tabWidget->isTabVisible(current)) {
+    // Dentro de um card a pasta aberta fica: trocar sozinho levaria o usuário para outra.
+    if (firstVisible >= 0 && current >= 0 && !m_tabWidget->isTabVisible(current) && (!m_folderCards || isCardsHome())) {
         m_tabWidget->setCurrentIndex(firstVisible);
     }
 }
@@ -100,6 +101,7 @@ void CommandTreeWidget::setFilterQuery(const QString &query)
     }
     updateRootTabVisibility();
     updateRunningOnlyHint();
+    syncCards();
 }
 
 void CommandTreeWidget::setShowRunningOnly(bool runningOnly)
@@ -122,7 +124,7 @@ void CommandTreeWidget::updateRunningOnlyHint()
         nothingVisible = true;
         if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget())) {
             for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-                if (!tree->topLevelItem(i)->isHidden()) {
+                if (tree->topLevelItem(i)->data(0, kMatchRole).toBool()) {
                     nothingVisible = false;
                     break;
                 }
@@ -205,7 +207,9 @@ bool CommandTreeWidget::applyFilterToItem(QTreeWidgetItem *item, const QString &
     } else {
         visible = selfMatches || childMatches;
     }
-    item->setHidden(!visible);
+    item->setData(0, kMatchRole, visible);
+    const bool isFolder = !item->data(0, kIsCommandRole).toBool() && !item->data(0, kIsCollectionRole).toBool();
+    item->setHidden(!visible || (m_folderCards && isFolder));
 
     // Expande até o que casou: sempre p/ a busca; p/ "só em execução" só quando
     // o item acabou de aparecer (senão reabriria pastas que o usuário fechou).

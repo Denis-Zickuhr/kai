@@ -610,6 +610,11 @@ add_library(kai-ui ${KAI_LIB_TYPE}
     src/ui/features/command-editor/command-tree-widget-selection.cpp
     src/ui/features/command-editor/command-tree-widget-reorder.cpp
     src/ui/features/command-editor/command-tree-widget-appearance.cpp
+    src/ui/features/command-editor/command-tree-widget-cards.cpp
+    src/ui/features/command-editor/folder-cards-view.h
+    src/ui/features/command-editor/folder-cards-view.cpp
+    src/ui/features/command-editor/folder-path-bar.h
+    src/ui/features/command-editor/folder-path-bar.cpp
     src/ui/features/command-editor/command-tree-widget-actions.cpp
     src/ui/shared/draggable-tree-widget.h
     src/ui/shared/draggable-table-widget.h

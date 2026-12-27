@@ -267,6 +267,8 @@ FormPage *treeLook(const SettingsData &settings, QWidget *parent)
                   {2, tr_("settings.tree_lines.continuous")}});
 
     page->group(tr_("settings.group.folder_tabs"));
+    page->toggle(QStringLiteral("treeFolderCardsField"), tr_("settings.tree_folder_cards"),
+                 [](SettingsData &s) -> bool & { return s.treeFolderCards; });
     page->choice(QStringLiteral("treeTabsPositionField"), tr_("settings.tree.tabs_position"),
                  [](SettingsData &s) -> QString & { return s.treeTabsPosition; }, positions());
     page->toggle(QStringLiteral("treeSideTabsAutoWidthField"), tr_("settings.tree.side_tabs_auto_width"),

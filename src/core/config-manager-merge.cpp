@@ -188,6 +188,7 @@ bool ConfigManager::mergeImportResult(const ImportResult &result)
         currentSettings.uiAcrylic = result.settings.uiAcrylic;
         currentSettings.treeConnectorStyle = result.settings.treeConnectorStyle;
         currentSettings.treeLook = result.settings.treeLook;
+        currentSettings.treeFolderCards = result.settings.treeFolderCards;
         currentSettings.commandsBackgroundImage = result.settings.commandsBackgroundImage;
         currentSettings.commandsBackgroundOpacity = result.settings.commandsBackgroundOpacity;
         currentSettings.itemActionsPlacement = result.settings.itemActionsPlacement;

@@ -52,6 +52,7 @@ SettingsData ConfigManager::loadSettings()
         const QString look = root.value("tree_look").toString();
         data.treeLook = look == QLatin1String("explorer") ? look : QStringLiteral("classic");
     }
+    data.treeFolderCards = root.value("tree_folder_cards").toBool(data.treeFolderCards);
     data.commandsBackgroundImage = root.value("commands_background_image").toString(data.commandsBackgroundImage);
     data.commandsBackgroundOpacity = root.value("commands_background_opacity").toInt(data.commandsBackgroundOpacity);
     if (root.contains("auto_hide_on_focus_loss")) {
@@ -430,6 +431,7 @@ QJsonObject ConfigManager::settingsToJson(const SettingsData &data)
     root["ui_acrylic"] = data.uiAcrylic;
     root["tree_connector_style"] = data.treeConnectorStyle;
     root["tree_look"] = data.treeLook;
+    root["tree_folder_cards"] = data.treeFolderCards;
     root["commands_background_image"] = data.commandsBackgroundImage;
     root["commands_background_opacity"] = data.commandsBackgroundOpacity;
     root["auto_hide_on_focus_loss"] = data.autoHideOnFocusLoss;

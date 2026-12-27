@@ -27,7 +27,8 @@ public:
     void setBundleDir(const QString &bundleDir);
 
     // Resolve um nome do pool ou um path com prefixo "file:" para QIcon. Nulo se não reconhecido (vazio = "sem ícone").
-    static QIcon iconForName(const QString &iconName);
+    // `size`: lado em px lógicos do ícone desenhado (0 = o tamanho dos seletores e das árvores).
+    static QIcon iconForName(const QString &iconName, int size = 0);
 
     // Nomes do pool e rótulos de exibição, para a grade do IconPickerDialog.
     static QStringList poolIconNames();

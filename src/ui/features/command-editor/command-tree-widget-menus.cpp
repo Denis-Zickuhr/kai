@@ -5,6 +5,7 @@
 #include <QTimer>
 
 #include "core/http-resolve.h"
+#include "ui/features/command-editor/folder-cards-view.h"
 #include "ui/shared/lucide-icons.h"
 
 #include "ui/shared/tab-bar-style.h"
@@ -62,6 +63,17 @@ void CommandTreeWidget::handleTreeContextMenuRequested(const QPoint &pos)
 
 void CommandTreeWidget::openContextMenuForCurrent()
 {
+    if (m_folderCards) {
+        const QListWidgetItem *card = m_cards->currentItem();
+        const QPoint pos = card ? m_cards->viewport()->mapToGlobal(m_cards->visualItemRect(card).center())
+                                : m_cards->mapToGlobal(QPoint(m_cards->width() / 2, 20));
+        if (card && isCardsHome()) {
+            showTabContextMenu(m_cards->row(card), pos);
+        } else {
+            showContextMenu(selectionItem(), pos);
+        }
+        return;
+    }
     auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget());
     if (!tree) {
         return;
@@ -117,6 +129,9 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
     // Onde criar pelo menu: a própria pasta; para comando, nota ou coleção, o pai deles (a pasta ou o comando em que estão).
     // Clique fora de um item: vazio, e quem recebe decide pela seleção/aba.
     m_creationTargetId.clear();
+    if (!item && m_folderCards) {
+        m_creationTargetId = m_openFolderId; // área vazia de uma pasta aberta: cria dentro dela
+    }
     if (item) {
         const QString itemId = item->data(0, kCommandIdRole).toString();
         const bool isContainer = !item->data(0, kIsCommandRole).toBool() && !item->data(0, kIsCollectionRole).toBool();
@@ -125,7 +140,7 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
         } else if (item->parent()) {
             m_creationTargetId = item->parent()->data(0, kCommandIdRole).toString();
         } else {
-            m_creationTargetId = currentRootFolderId();
+            m_creationTargetId = currentFolderId();
         }
     }
     const QColor accent(utils::tokens::accent());

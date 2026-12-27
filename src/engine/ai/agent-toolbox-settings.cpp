@@ -194,6 +194,8 @@ QVector<Spec> buildSpecs(const AgentToolHost *host)
                            qs({"native", "none", "continuous"}), [](SettingsData &d) -> int & { return d.treeConnectorStyle; });
     out << enumSpec(q("appearance.tree_look"), q("Look of the command trees (main and extra): classic or folder-explorer style."),
                     qs({"classic", "explorer"}), [](SettingsData &d) -> QString & { return d.treeLook; });
+    out << boolSpec(q("appearance.tree_folder_cards"), q("Browse folders as cards instead of tabs and tree rows."),
+                    [](SettingsData &d) -> bool & { return d.treeFolderCards; });
     out << stringSpec(q("appearance.commands_background_image"), q("Absolute path of the image behind the command tree; empty = none."), true,
                       [](SettingsData &d) -> QString & { return d.commandsBackgroundImage; });
     out << intSpec(q("appearance.commands_background_opacity"), q("Opacity of the tree rows over the background image (100 = solid)."), 0, 100,

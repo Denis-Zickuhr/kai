@@ -173,6 +173,7 @@ ConfigManager::ImportResult ConfigManager::importFromJson(const QString &jsonTex
         if (s.value("tree_look").toString() == QLatin1String("explorer")) {
             result.settings.treeLook = QStringLiteral("explorer");
         }
+        result.settings.treeFolderCards = s.value("tree_folder_cards").toBool(result.settings.treeFolderCards);
         result.settings.commandsBackgroundImage = s.value("commands_background_image").toString(result.settings.commandsBackgroundImage);
         result.settings.commandsBackgroundOpacity = s.value("commands_background_opacity").toInt(result.settings.commandsBackgroundOpacity);
         result.settings.itemActionsPlacement = s.value("item_actions_placement").toString(result.settings.itemActionsPlacement);

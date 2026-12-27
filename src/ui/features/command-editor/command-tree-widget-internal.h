@@ -31,6 +31,8 @@ inline constexpr int kChipColorRole = Qt::UserRole + 7;
 inline constexpr int kChipIconRole = Qt::UserRole + 8;
 // Filha de um comando que é uma execução dele (ver CommandTreeWidget::setInstances). Também leva kIsCommandRole.
 inline constexpr int kIsInstanceRole = Qt::UserRole + 9;
+// Passou pelo filtro (busca/só em execução). Separado de isHidden: na navegação por cards a linha de pasta fica sempre oculta.
+inline constexpr int kMatchRole = Qt::UserRole + 10;
 inline constexpr int kStatusColumn = 1;
 // Fundo do item sempre transparente, aplicado como stylesheet LOCAL (prioridade garantida sobre o
 // tema): o DraggableTreeWidget pinta normal/zebra/hover/seleção em linha inteira (ver paintEvent/setRowColors).

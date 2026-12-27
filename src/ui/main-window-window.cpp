@@ -340,6 +340,7 @@ void MainWindow::applyAppearanceSettings()
     if (m_commandTree) {
         m_commandTree->setTreeConnectorStyle(st.treeConnectorStyle, QColor(utils::tokens::accent()));
         m_commandTree->setExplorerLook(st.treeLook == QLatin1String("explorer"));
+        m_commandTree->setFolderCards(st.treeFolderCards);
     }
 
     applyFrameInsets();

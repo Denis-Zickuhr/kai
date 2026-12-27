@@ -18,6 +18,8 @@ class QPaintEvent;
 class QEvent;
 class QLabel;
 class QMovie;
+class QShortcut;
+class QVBoxLayout;
 
 #include "core/models.h"
 #include "core/note-files.h"
@@ -30,6 +32,9 @@ class QMenu;
 class QAction;
 
 namespace kai::ui {
+
+class FolderCardsView;
+class FolderPathBar;
 
 // Colocação de um nó após drag-and-drop: novo pai (pasta ou outro comando; vazio = raiz da aba)
 // e nova ordem sequencial dentro do tipo.
@@ -195,6 +200,12 @@ public:
     void refreshTreeConnectorColor(const QColor &lineColor);
     // Visual de explorador de pastas (Configurações → Layout); repassado às árvores extras.
     void setExplorerLook(bool on);
+    // Navegação por pastas (cards) em vez de abas (Configurações → Layout); repassado às árvores extras.
+    void setFolderCards(bool on);
+    // Na grade inicial, sem nenhuma pasta aberta.
+    bool isCardsHome() const;
+    // A pasta aberta (cards) ou a raiz da aba: o destino de uma criação sem seleção.
+    QString currentFolderId() const;
 
     void selectNextTab();
     void selectPreviousTab();
@@ -314,6 +325,25 @@ private slots:
 
 private:
     void setupUi();
+    void setupCards(QVBoxLayout *layout);
+    void applyCardsMode();
+    void syncCards();
+    void openCard(const QString &id);
+    QString markedRootCard() const;
+    void updatePathBar();
+    bool enterFolder(const QString &folderId);
+    void navigateToFolder(const QString &folderId);
+    void goUpFolder();
+    void highlightCard(const QString &id);
+    void moveCard(int from, int to);
+    QTreeWidgetItem *openFolderItem() const;
+    QTreeWidgetItem *selectionItem() const;
+    bool m_folderCards = false;
+    bool m_cardsActive = false; // a seleção é o card marcado, não uma linha
+    QString m_openFolderId;     // vazio = grade inicial
+    FolderCardsView *m_cards = nullptr;
+    FolderPathBar *m_pathBar = nullptr;
+    QVector<QShortcut *> m_backShortcuts;
     // Guarda os dados (já filtrados, se esta é uma árvore extra) e os repassa às seguidoras.
     void storeData(const QVector<core::Folder> &folders, const QVector<core::Command> &commands,
                    const QVector<core::Collection> &collections, const QVector<core::Note> &notes);

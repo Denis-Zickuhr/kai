@@ -385,6 +385,100 @@ void isolateDetachedProcess(QProcess &process)
 #endif
 }
 
+bool startDetachedToFile(QProcess &process, const QString &outputFile, qint64 *pid)
+{
+#if defined(Q_OS_WIN)
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    const std::wstring path = QDir::toNativeSeparators(outputFile).toStdWString();
+    HANDLE handles[2] = {
+        ::CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      &inheritable, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr),
+        ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr)};
+    if (handles[0] == INVALID_HANDLE_VALUE || handles[1] == INVALID_HANDLE_VALUE) {
+        for (HANDLE handle : handles) {
+            if (handle != INVALID_HANDLE_VALUE) {
+                ::CloseHandle(handle);
+            }
+        }
+        return false;
+    }
+    // Só estes dois handles são herdados (lista explícita): os pipes da interop do WSL continuam de fora.
+    SIZE_T size = 0;
+    ::InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    QByteArray storage(static_cast<qsizetype>(size), '\0');
+    auto *attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    bool ready = ::InitializeProcThreadAttributeList(attributes, 1, 0, &size)
+        && ::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles),
+                                       nullptr, nullptr);
+    STARTUPINFOEXW extended{};
+    process.setCreateProcessArgumentsModifier([&](QProcess::CreateProcessArguments *args) {
+        extended.StartupInfo = *reinterpret_cast<STARTUPINFOW *>(args->startupInfo);
+        extended.StartupInfo.cb = sizeof(extended);
+        extended.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+        extended.StartupInfo.hStdOutput = handles[0];
+        extended.StartupInfo.hStdError = handles[0];
+        extended.StartupInfo.hStdInput = handles[1];
+        extended.lpAttributeList = attributes;
+        args->startupInfo = reinterpret_cast<decltype(args->startupInfo)>(&extended.StartupInfo);
+        args->flags |= CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+        args->inheritHandles = true;
+    });
+    if (process.workingDirectory().isEmpty() || isUncWorkingDir(process.workingDirectory())) {
+        process.setWorkingDirectory(safeNonUncStartDir());
+    }
+    const bool started = ready && process.startDetached(pid);
+    if (ready) {
+        ::DeleteProcThreadAttributeList(attributes);
+    }
+    ::CloseHandle(handles[0]);
+    ::CloseHandle(handles[1]);
+    return started;
+#else
+    process.setStandardOutputFile(outputFile, QIODevice::Append);
+    process.setStandardErrorFile(outputFile, QIODevice::Append);
+    return process.startDetached(pid);
+#endif
+}
+
+DetachedOutputFollower::DetachedOutputFollower(const QString &outputFile, qint64 pid, QObject *parent)
+    : QObject(parent)
+    , m_file(outputFile)
+    , m_pid(pid)
+{
+    auto *timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, &DetachedOutputFollower::poll);
+    timer->start(200);
+}
+
+void DetachedOutputFollower::poll()
+{
+#if defined(Q_OS_WIN)
+    const HANDLE handle = ::OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(m_pid));
+    const bool alive = handle && ::WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+    if (handle) {
+        ::CloseHandle(handle);
+    }
+#else
+    const bool alive = ::kill(static_cast<pid_t>(m_pid), 0) == 0;
+#endif
+    // Lido depois de consultar o processo: o que ele escreveu antes de sair já está no arquivo.
+    if (m_file.isOpen() || m_file.open(QIODevice::ReadOnly)) {
+        const QString text = m_decoder.decode(m_file.readAll());
+        if (!text.isEmpty()) {
+            emit output(text);
+        }
+    }
+    if (!alive) {
+        m_file.close();
+        m_file.remove();
+        emit finished();
+        deleteLater();
+        if (auto *timer = findChild<QTimer *>()) {
+            timer->stop();
+        }
+    }
+}
+
 ProcessRunner::ProcessRunner(QObject *parent)
     : QObject(parent)
     , m_process(std::make_unique<QProcess>(this))

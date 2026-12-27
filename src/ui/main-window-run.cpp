@@ -1,4 +1,5 @@
 
+#include "engine/process-runner.h"
 #include "ui/features/output/hook-progress-overlay.h"
 #include "ui/features/output/actions-overlay.h"
 #include "core/folder-actions.h"
@@ -526,6 +527,14 @@ void MainWindow::recordRun(core::RunRecord record)
     const auto it = m_commandsById.constFind(record.commandId);
     record.keep = it != m_commandsById.constEnd() ? it->historyLimit : 0;
     m_runHistory.append(record);
+}
+
+void MainWindow::followDetachedOutput(const QString &hookId, const QString &outputFile, qint64 pid)
+{
+    auto *follower = new engine::DetachedOutputFollower(outputFile, pid, this);
+    connect(follower, &engine::DetachedOutputFollower::output, this,
+            [this, hookId](const QString &text) { handlePipelineLog(hookId, text, false); });
+    connect(follower, &engine::DetachedOutputFollower::finished, this, [this]() { refreshOutputTabs(); });
 }
 
 void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawText, bool isError)

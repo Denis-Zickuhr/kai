@@ -767,6 +767,8 @@ private:
     // (sobrevive ao gap entre hooks) e o runner real no registry.
     bool isCommandRunning(const QString &commandId) const;
 
+    // Saída de um hook de cleanup destacado: vai para a guia do hook.
+    void followDetachedOutput(const QString &hookId, const QString &outputFile, qint64 pid);
     void applyAppearanceSettings();
 
     void applyWindowGeometryPreference();

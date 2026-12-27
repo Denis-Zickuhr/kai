@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QFile>
+#include <QStringDecoder>
 #include <QObject>
 #include <QProcess>
 #include <QString>
@@ -37,6 +39,29 @@ QString windowsSafeNonUncStartDir();
 // no modo CLI são o terminal do usuário (o kill remoto do destrutor rodava depois do kai sair e sujava o prompt).
 // Windows: CREATE_NO_WINDOW, sem herança de handles e cwd seguro (nunca UNC). No-op fora do Windows.
 void isolateDetachedProcess(QProcess &process);
+
+// Lança `process` destacado (ver isolateDetachedProcess) escrevendo stdout e stderr em `outputFile`: o processo segue
+// vivo se o Kai fechar, e a saída não se perde.
+bool startDetachedToFile(QProcess &process, const QString &outputFile, qint64 *pid);
+
+// Acompanha a saída de um processo destacado pelo arquivo dele; quando o processo some, apaga o arquivo e se destrói.
+class DetachedOutputFollower : public QObject {
+    Q_OBJECT
+
+public:
+    DetachedOutputFollower(const QString &outputFile, qint64 pid, QObject *parent = nullptr);
+
+signals:
+    void output(const QString &text);
+    void finished();
+
+private:
+    void poll();
+
+    QFile m_file;
+    qint64 m_pid = 0;
+    QStringDecoder m_decoder{QStringConverter::Utf8};
+};
 
 // Resultado final da execução de um ProcessRunner.
 struct ProcessResult {

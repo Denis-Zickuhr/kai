@@ -149,6 +149,7 @@ void MainWindow::startFolderAction(const core::Command &command, const QMap<QStr
     pipeline->setGracefulStopTimeoutMs(settings.gracefulStopTimeoutSec * 1000);
 
     connect(pipeline, &engine::ExecutionPipeline::logMessage, this, &MainWindow::handlePipelineLog);
+    connect(pipeline, &engine::ExecutionPipeline::detachedOutputStarted, this, &MainWindow::followDetachedOutput);
     connect(pipeline, &engine::ExecutionPipeline::pipelineFinished, this,
             [this, actionId](const engine::PipelineResult &result) { handleActionFinished(actionId, result); });
     connect(pipeline, &engine::ExecutionPipeline::stageStarted, this,

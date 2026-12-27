@@ -262,6 +262,22 @@ private slots:
         QCOMPARE(widget.verticalScrollBar()->value(), 0);
     }
 
+    // Uma enxurrada de 20 mil linhas fica inteira no histórico, da primeira à última, com a cor.
+    void scrollbackKeepsAFloodOfTwentyThousandLines()
+    {
+        PtyTerminalWidget widget;
+        widget.resize(600, 300);
+        widget.show();
+        QByteArray flood;
+        for (int i = 0; i < 20000; ++i) {
+            flood += "\x1b[38;2;200;10;10mlinha-" + QByteArray::number(i) + "\x1b[0m\r\n";
+        }
+        widget.feed(flood);
+        const QString text = widget.plainText();
+        QVERIFY(text.startsWith(QStringLiteral("linha-0\n")));
+        QVERIFY(text.contains(QStringLiteral("linha-19999")));
+    }
+
     // Reconectar a OUTRO comando (widget compartilhado) não pode herdar o scrollback do anterior.
     void resetScreenClearsScrollback()
     {

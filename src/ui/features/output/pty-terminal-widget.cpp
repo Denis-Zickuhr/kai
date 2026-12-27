@@ -980,16 +980,29 @@ int PtyTerminalWidget::screenSbPushlineTrampoline(int cols, const VTermScreenCel
 
     // Teto de memória: a linha mais antiga sai (m_topIndex desliza junto, para a visão não pular) e a memória dela
     // recebe a nova.
-    constexpr int kMaxScrollbackLines = 5000;
-    QVector<VTermScreenCell> line;
+    constexpr int kMaxScrollbackLines = 25000;
+    QVector<HistoryCell> line;
     if (self->m_scrollback.size() >= kMaxScrollbackLines) {
         line = self->m_scrollback.takeFirst();
         if (self->m_topIndex > 0) {
             --self->m_topIndex;
         }
     }
-    line.resize(cols);
-    std::copy(cells, cells + cols, line.begin());
+    int used = cols;
+    while (used > 0) {
+        const VTermScreenCell &cell = cells[used - 1];
+        if (cell.chars[0] != 0 || !VTERM_COLOR_IS_DEFAULT_BG(&cell.bg) || cell.attrs.reverse || cell.attrs.underline
+            || cell.attrs.strike) {
+            break;
+        }
+        --used;
+    }
+    line.resize(used);
+    line.squeeze();
+    for (int i = 0; i < used; ++i) {
+        const VTermScreenCell &cell = cells[i];
+        line[i] = HistoryCell{{cell.chars[0], cell.chars[0] ? cell.chars[1] : 0}, cell.attrs, cell.fg, cell.bg, cell.width};
+    }
     self->m_scrollback.append(std::move(line));
 
     // Grudado no fundo (padrão de terminal); se o usuário rolou para a história, a posição dele fica parada.
@@ -1008,14 +1021,11 @@ int PtyTerminalWidget::screenSbPoplineTrampoline(int cols, VTermScreenCell *cell
         return 0; // nada guardado pra devolver — a libvterm usa células em branco
     }
 
-    const QVector<VTermScreenCell> line = self->m_scrollback.takeLast();
-    const int n = qMin(cols, line.size());
-    std::copy(line.constBegin(), line.constBegin() + n, cells);
-    // `cols` maior que a linha guardada (salva numa largura menor): completa em branco.
-    for (int i = n; i < cols; ++i) {
-        cells[i] = VTermScreenCell{};
-        cells[i].width = 1;
+    // cellAt completa em branco o que passa do fim da linha guardada.
+    for (int i = 0; i < cols; ++i) {
+        self->cellAt(self->m_scrollback.size() - 1, i, &cells[i]);
     }
+    self->m_scrollback.removeLast();
 
     if (self->m_topIndex > self->m_scrollback.size()) {
         self->m_topIndex = self->m_scrollback.size();
@@ -1070,14 +1080,29 @@ void PtyTerminalWidget::handleScrollBarValueChanged(int value)
     update();
 }
 
+VTermScreenCell PtyTerminalWidget::blankCell()
+{
+    VTermScreenCell cell{};
+    cell.width = 1;
+    cell.fg.type = VTERM_COLOR_DEFAULT_FG;
+    cell.bg.type = VTERM_COLOR_DEFAULT_BG;
+    return cell;
+}
+
 bool PtyTerminalWidget::cellAt(int absoluteRow, int col, VTermScreenCell *out) const
 {
     if (absoluteRow < m_scrollback.size()) {
-        const QVector<VTermScreenCell> &line = m_scrollback.at(absoluteRow);
-        if (col >= line.size()) {
-            return false; // linha guardada mais estreita (era de antes de um resize)
+        const QVector<HistoryCell> &line = m_scrollback.at(absoluteRow);
+        *out = blankCell();
+        if (col < line.size()) {
+            const HistoryCell &cell = line.at(col);
+            out->chars[0] = cell.chars[0];
+            out->chars[1] = cell.chars[1];
+            out->attrs = cell.attrs;
+            out->fg = cell.fg;
+            out->bg = cell.bg;
+            out->width = cell.width;
         }
-        *out = line.at(col);
         return true;
     }
     if (!m_screen) {

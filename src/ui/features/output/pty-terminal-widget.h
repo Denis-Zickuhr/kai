@@ -29,7 +29,7 @@ namespace kai::ui {
 // bruto, o que reconstrói a tela. Só captura teclas com foco de teclado real, nunca ao trocar de comando.
 //
 // Scrollback: linhas que saem por cima da tela principal (o alternate screen não tem) são guardadas via
-// sb_pushline/sb_popline, limitadas a kMaxScrollbackLines. A barra é uma QScrollBar FILHA comum, posicionada em
+// sb_pushline/sb_popline, limitadas a kMaxScrollbackLines (25 mil). A barra é uma QScrollBar FILHA comum, posicionada em
 // resizeEvent, e não QAbstractScrollArea: a máquina de viewport dela redimensionava de forma síncrona, causando
 // reentrância em vterm_set_size (não reentrante) e travando o terminal.
 //
@@ -116,6 +116,16 @@ private slots:
     void handleScrollBarValueChanged(int value);
 
 private:
+    // Célula guardada no scrollback: menos da metade de uma VTermScreenCell (só uma marca combinante é mantida).
+    struct HistoryCell {
+        uint32_t chars[2];
+        VTermScreenCellAttrs attrs;
+        VTermColor fg;
+        VTermColor bg;
+        char width;
+    };
+    static VTermScreenCell blankCell();
+
     // Fonte de um estilo (normal, negrito, itálico, ambos) e o cache de glifos dela.
     struct GlyphFace {
         QFont font;
@@ -195,9 +205,9 @@ private:
     QColor m_palette[16];
 
     QScrollBar *m_scrollBar = nullptr;
-    // Linhas roladas para fora da tela principal, da mais antiga (0) à mais recente. Cada entrada tem `cols`
-    // células do tamanho da tela quando saiu (pode divergir de m_cols; renderizada até o menor).
-    QList<QVector<VTermScreenCell>> m_scrollback;
+    // Linhas roladas para fora da tela principal, da mais antiga (0) à mais recente, sem o vazio do fim (e com a
+    // largura que a tela tinha quando saíram).
+    QList<QVector<HistoryCell>> m_scrollback;
     // Linha absoluta (scrollback + tela viva) no topo da área visível; == m_scrollback.size() mostra a tela viva.
     int m_topIndex = 0;
     // true = output novo mantém a visão no fundo; vira false ao rolar para cima e volta a true no fim.

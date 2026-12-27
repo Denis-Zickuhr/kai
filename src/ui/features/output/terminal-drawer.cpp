@@ -620,14 +620,14 @@ void TerminalDrawer::setFormattedOutputEnabled(bool enabled)
     m_panel->setFormattedOutputEnabled(enabled);
 }
 
-void TerminalDrawer::feedInteractive(const QString &text)
+void TerminalDrawer::showTerminal(const QString &key, int generation, const QString &rawLog)
 {
-    m_panel->feedInteractive(text);
+    m_panel->showTerminal(key, generation, rawLog);
 }
 
-void TerminalDrawer::resetInteractiveAndReplay(const QString &rawLog)
+void TerminalDrawer::feedTerminal(const QString &key, int generation, const QString &text, bool fresh)
 {
-    m_panel->resetInteractiveAndReplay(rawLog);
+    m_panel->feedTerminal(key, generation, text, fresh);
 }
 
 void TerminalDrawer::setInteractiveAcceptingInput(bool accepting)

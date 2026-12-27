@@ -607,7 +607,8 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
     const bool connectedIsInteractive = connectedIt != m_commandsById.constEnd()
         && connectedIt->type == core::CommandType::Command && connectedIt->interactiveTerminal;
     if (connectedIsInteractive) {
-        m_terminalDrawer->feedInteractive(text);
+        m_terminalDrawer->showTerminal(commandId, m_commandLogGeneration.value(commandId),
+                                         m_commandLogs.value(commandId));
     } else {
         m_terminalDrawer->appendRawText(text, isError);
     }

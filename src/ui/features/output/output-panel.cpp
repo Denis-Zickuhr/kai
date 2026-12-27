@@ -381,10 +381,9 @@ void OutputPanel::setupUi()
         connect(m_requestFormatButton, &QToolButton::toggled, this, &OutputPanel::refreshRequestBodyView);
     }
 
-    m_ptyTerminal = new PtyTerminalWidget(this);
+    m_scratchTerminal = createTerminal();
+    m_ptyTerminal = m_scratchTerminal;
     m_ptyTerminal->setObjectName(QStringLiteral("outputPtyTerminal"));
-    connect(m_ptyTerminal, &PtyTerminalWidget::rawInputBytes, this, &OutputPanel::rawTerminalInput);
-    connect(m_ptyTerminal, &PtyTerminalWidget::sizeChanged, this, &OutputPanel::terminalSizeChanged);
 
     m_skippedPanel = new QWidget(this);
     {
@@ -456,6 +455,7 @@ void OutputPanel::setupUi()
     auto *terminalLayout = new QVBoxLayout(m_terminalPage);
     terminalLayout->setContentsMargins(0, 0, 0, 0);
     terminalLayout->addWidget(m_ptyTerminal);
+    m_terminalPageHost = m_terminalPage;
     m_bodyStack->addWidget(m_terminalPage);
     m_bodyStack->addWidget(m_skippedPanel);
     m_bodyStack->addWidget(m_emptyPanel);

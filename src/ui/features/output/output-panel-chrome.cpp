@@ -101,8 +101,12 @@ void OutputPanel::clearSharedState()
     }
     updateTabVisibility();
     showPage(m_stdoutTabEnabled ? static_cast<QWidget *>(m_outputContainer) : static_cast<QWidget *>(m_jsonView));
-    if (m_interactiveMode && m_ptyTerminal) {
-        m_ptyTerminal->resetScreen();
+    // O terminal do comando que sai fica guardado como está; entra o de rascunho, em branco.
+    if (m_scratchTerminal) {
+        activateTerminal(m_scratchTerminal);
+        if (m_interactiveMode) {
+            m_scratchTerminal->resetScreen();
+        }
     }
 }
 
@@ -267,6 +271,115 @@ void OutputPanel::resetInteractiveAndReplay(const QString &rawLog)
     if (m_ptyTerminal) {
         m_ptyTerminal->resetAndReplay(rawLog);
     }
+}
+
+PtyTerminalWidget *OutputPanel::createTerminal()
+{
+    auto *terminal = new PtyTerminalWidget(this);
+    // Só o terminal em cena fala com o processo: um guardado responderia consultas ao programa errado.
+    connect(terminal, &PtyTerminalWidget::rawInputBytes, this, [this, terminal](const QByteArray &data) {
+        if (terminal == m_ptyTerminal) {
+            emit rawTerminalInput(data);
+        }
+    });
+    connect(terminal, &PtyTerminalWidget::sizeChanged, this, [this, terminal](int rows, int cols) {
+        if (terminal == m_ptyTerminal) {
+            emit terminalSizeChanged(rows, cols);
+        }
+    });
+    return terminal;
+}
+
+void OutputPanel::activateTerminal(PtyTerminalWidget *terminal)
+{
+    if (terminal == m_ptyTerminal || !m_terminalPageHost) {
+        return;
+    }
+    PtyTerminalWidget *previous = m_ptyTerminal;
+    const bool hadFocus = previous->hasFocus();
+    previous->setObjectName(QString());
+    previous->hide();
+    m_ptyTerminal = terminal;
+    terminal->setObjectName(QStringLiteral("outputPtyTerminal"));
+    terminal->setGeometry(previous->geometry());
+    terminal->show();
+    if (hadFocus) {
+        terminal->setFocus();
+    }
+    if (m_interactiveMode) {
+        terminal->resyncSize();
+    }
+}
+
+int OutputPanel::terminalIndex(const QString &key) const
+{
+    for (int i = 0; i < m_terminals.size(); ++i) {
+        if (m_terminals.at(i).key == key) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void OutputPanel::showTerminal(const QString &key, int generation, const QString &rawLog)
+{
+    if (!m_terminalPageHost) {
+        return;
+    }
+    int index = terminalIndex(key);
+    bool replay = rawLog.isEmpty();
+    if (index < 0) {
+        PtyTerminalWidget *terminal = createTerminal();
+        terminal->hide();
+        m_terminalPageHost->layout()->addWidget(terminal);
+        // Já no tamanho de quem está em cena, para o log não ser montado numa grade 80x24.
+        terminal->setGeometry(m_ptyTerminal->geometry());
+        terminal->applyThemeColors();
+        index = m_terminals.size();
+        m_terminals.append({key, generation, terminal});
+        replay = true;
+    } else {
+        replay = replay || m_terminals.at(index).generation != generation;
+        m_terminals[index].generation = generation;
+    }
+    activateTerminal(m_terminals.at(index).widget);
+    if (replay) {
+        m_ptyTerminal->resetAndReplay(rawLog);
+        updateBodyStackPage();
+    }
+}
+
+void OutputPanel::feedTerminal(const QString &key, int generation, const QString &text, bool fresh)
+{
+    const int index = terminalIndex(key);
+    if (index < 0) {
+        return;
+    }
+    KeptTerminal &kept = m_terminals[index];
+    if (fresh) {
+        kept.widget->resetScreen();
+        kept.generation = generation;
+    } else if (kept.generation != generation) {
+        return; // de outra execução: showTerminal remonta
+    }
+    kept.widget->feed(text);
+    if (kept.widget == m_ptyTerminal && m_bodyStack && m_clearButton && !m_clearButton->isEnabled()) {
+        updateBodyStackPage();
+    }
+}
+
+void OutputPanel::dropTerminal(const QString &key)
+{
+    const int index = terminalIndex(key);
+    if (index < 0) {
+        return;
+    }
+    PtyTerminalWidget *terminal = m_terminals.takeAt(index).widget;
+    if (terminal == m_ptyTerminal) {
+        activateTerminal(m_scratchTerminal);
+        m_scratchTerminal->resetScreen();
+    }
+    delete terminal;
 }
 
 void OutputPanel::setInteractiveAcceptingInput(bool accepting)

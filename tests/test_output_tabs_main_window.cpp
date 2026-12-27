@@ -157,6 +157,35 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("no-terminal")), 4000);
     }
 
+    // O terminal de cada comando fica vivo: o que veio antes de um programa de tela cheia que estourou o teto do log
+    // continua lá ao trocar de guia (antes a tela era remontada pelo log cortado). Fechar a guia remonta pelo log.
+    void interactiveHistorySurvivesSwitchingEvenAfterTheLogWasTrimmed()
+    {
+        core::ConfigManager config;
+        core::Command game = shell(QStringLiteral("game"), QStringLiteral("Game"), QStringLiteral(
+            "printf 'linha-antiga\\n'; sleep 1; printf '\\033[?1049h'; for i in $(seq 200); do printf 'quadro %0100d\\n' $i; done; "
+            "printf '\\033[?1049lfim-do-jogo\\n'; sleep 20"));
+        game.interactiveTerminal = true;
+        seed({game, shell(QStringLiteral("other"), QStringLiteral("Other"), QStringLiteral("echo outro; sleep 20"))});
+        core::SettingsData settings = config.loadSettings();
+        settings.outputMaxLogSizeKb = 4;
+        QVERIFY(config.saveSettings(settings));
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        activate(window, QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("fim-do-jogo")), 8000);
+        QVERIFY(!window.storedOutputFor(QStringLiteral("game")).contains(QStringLiteral("linha-antiga")));
+        activate(window, QStringLiteral("other"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("outro")), 8000);
+        QVERIFY(!drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("linha-antiga")));
+        emit drawer->outputTabs()->tabActivated(QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("linha-antiga")), 4000);
+        config.saveSettings(core::SettingsData());
+    }
+
     void trimmedLogStaysInTheAlternateScreen()
     {
         core::ConfigManager config;

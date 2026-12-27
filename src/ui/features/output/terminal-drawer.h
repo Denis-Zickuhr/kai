@@ -151,8 +151,9 @@ public:
     void setStdoutTabVisible(bool visible);
     // Ver OutputPanel::setFormattedOutputEnabled (Command::formattedOutput).
     void setFormattedOutputEnabled(bool enabled);
-    void feedInteractive(const QString &text);
-    void resetInteractiveAndReplay(const QString &rawLog);
+    // Ver OutputPanel::showTerminal/feedTerminal.
+    void showTerminal(const QString &key, int generation, const QString &rawLog);
+    void feedTerminal(const QString &key, int generation, const QString &text, bool fresh);
     void setInteractiveAcceptingInput(bool accepting);
     void focusInteractiveTerminal();
     // Repassa ao painel embutido (OutputPanel::focusSearch); usado pelo atalho de pesquisa quando a Saída já está em
@@ -183,7 +184,13 @@ public:
     qint64 shownTotal() const { return m_panel->sessionShownTotal(); }
     int sessionGeneration() const { return m_panel->sessionGeneration(); }
     void markShown(qint64 total, int generation) { m_panel->setSessionShown(total, generation); }
-    void dropSessionFor(const QString &commandId) { m_panel->dropSession(commandId); }
+    void dropSessionFor(const QString &commandId)
+    {
+        m_panel->dropSession(commandId);
+        m_panel->dropTerminal(commandId);
+    }
+    // Guia fechada: o emulador sai; reabrir remonta a tela pelo log.
+    void dropTerminalFor(const QString &commandId) { m_panel->dropTerminal(commandId); }
     OutputPanel *detachedPanel() const { return m_detachedPanel; }
     bool detachedWindowActive() const;
 

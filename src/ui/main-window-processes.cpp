@@ -339,7 +339,8 @@ void MainWindow::handleBackgroundProcessOutput(const QString &commandId, const Q
         const auto it = m_commandsById.constFind(commandId);
         if (it != m_commandsById.constEnd() && it->type == core::CommandType::Command
             && it->interactiveTerminal) {
-            m_terminalDrawer->feedInteractive(text);
+            m_terminalDrawer->showTerminal(commandId, m_commandLogGeneration.value(commandId),
+                                         m_commandLogs.value(commandId));
         } else {
             m_terminalDrawer->appendRawText(text, isError);
         }

@@ -195,6 +195,13 @@ public:
     void feedInteractive(const QString &text);
     // Reconstrói a tela do zero a partir do log bruto do comando (ao reconectar; ver PtyTerminalWidget::resetAndReplay).
     void resetInteractiveAndReplay(const QString &rawLog);
+
+    // Um emulador vivo por comando interativo, para trocar de comando sem remontar a tela pelo log (que tem teto e
+    // perdia o histórico). showTerminal traz o do comando (criado do log se ainda não existe ou é de outra execução);
+    // feedTerminal mantém em dia o que já existe, visível ou não (`fresh` = log recomeçado); dropTerminal descarta.
+    void showTerminal(const QString &key, int generation, const QString &rawLog);
+    void feedTerminal(const QString &key, int generation, const QString &text, bool fresh);
+    void dropTerminal(const QString &key);
     // Enquanto false, o terminal não encaminha teclas ao processo (finalizado/morto).
     void setInteractiveAcceptingInput(bool accepting);
     // Foco deliberado (clique ou atalho); nunca chamado automaticamente ao rodar/trocar de comando.
@@ -398,11 +405,22 @@ private:
     // Ordem canônica das abas (Resposta, Saída, Headers): addTabPage insere nela, para uma aba reexibida não
     // voltar ao fim.
     QVector<QWidget *> m_tabOrder;
-    // m_bodyStack alterna entre m_normalBody (m_pages + m_inputField) e m_ptyTerminal, reaproveitado entre comandos
-    // (resetInteractiveAndReplay).
+    // m_bodyStack alterna entre m_normalBody (m_pages + m_inputField) e o terminal. m_ptyTerminal é o que está em cena:
+    // o de rascunho (m_scratchTerminal, das janelas espelho e do painel sem comando) ou um dos m_terminals.
     QStackedWidget *m_bodyStack = nullptr;
     QWidget *m_normalBody = nullptr;
     PtyTerminalWidget *m_ptyTerminal = nullptr;
+    struct KeptTerminal {
+        QString key;
+        int generation = 0;
+        PtyTerminalWidget *widget = nullptr;
+    };
+    PtyTerminalWidget *createTerminal();
+    void activateTerminal(PtyTerminalWidget *terminal);
+    int terminalIndex(const QString &key) const;
+    PtyTerminalWidget *m_scratchTerminal = nullptr;
+    QList<KeptTerminal> m_terminals; // vivem enquanto a guia do comando estiver aberta
+    QWidget *m_terminalPageHost = nullptr;
     // Painéis extras de m_bodyStack: "nada rodou ainda" (updateBodyStackPage) e "pulado" (setSkipped).
     QWidget *m_emptyPanel = nullptr;   // "nada rodou ainda" (ver updateBodyStackPage)
     QLabel *m_emptyIcon = nullptr;

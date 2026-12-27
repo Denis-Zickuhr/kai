@@ -10,6 +10,7 @@
 
 #include "ui/features/kip/kip-view.h"
 
+#include <QLayout>
 #include <QLineEdit>
 
 #include <QScrollBar>
@@ -157,8 +158,11 @@ void OutputPanel::applyThemeVariables(const QMap<QString, QString> &variables)
     applyHeaderStyle();
     applyEmptyStateStyle();
     applyOutputSearchOverlayStyle();
-    if (m_ptyTerminal) {
-        m_ptyTerminal->applyThemeColors();
+    if (m_scratchTerminal) {
+        m_scratchTerminal->applyThemeColors();
+    }
+    for (const KeptTerminal &kept : std::as_const(m_terminals)) {
+        kept.widget->applyThemeColors();
     }
     // A view KIP monta o estilo na construção: refaz com os tokens do tema novo, religando a mesma sessão.
     if (m_kipView) {

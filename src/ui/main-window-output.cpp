@@ -128,7 +128,8 @@ void MainWindow::loadConfig()
 void MainWindow::appendToCommandLog(const QString &commandId, const QString &text)
 {
     QString &log = m_commandLogs[commandId];
-    if (log.isEmpty()) {
+    const bool fresh = log.isEmpty();
+    if (fresh) {
         m_commandLogDroppedLines.remove(commandId); // log novo (a execução limpou o anterior): o aviso de descarte recomeça
         m_commandLogTotal.remove(commandId);
         const int generation = ++m_commandLogGeneration[commandId];
@@ -144,6 +145,7 @@ void MainWindow::appendToCommandLog(const QString &commandId, const QString &tex
     m_commandLogTotal[commandId] += text.size();
     if (m_terminalDrawer) {
         m_terminalDrawer->outputTabs()->markActivity(commandId);
+        m_terminalDrawer->feedTerminal(commandId, m_commandLogGeneration.value(commandId), text, fresh);
     }
 
     // Limita o buffer por comando (configurável em Configurações → Saída): descarta o início, mantém o fim. Corta numa
@@ -223,8 +225,8 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
     const auto it = m_commandsById.constFind(commandId);
     const QString displayName = (it != m_commandsById.constEnd()) ? it.value().name : commandId;
 
-    // Terminal interativo: o corpo do painel vira o terminal real e a tela é reconstruída a partir do log bruto (um
-    // único vterm é reaproveitado entre comandos, ver OutputPanel::setInteractiveMode).
+    // Terminal interativo: o corpo do painel vira o terminal real do comando (cada
+    // comando tem o seu emulador, guardado entre trocas; ver OutputPanel::showTerminal).
     const bool isKip = (it != m_commandsById.constEnd()) && core::showsKipView(*it);
     const bool isInteractive = (it != m_commandsById.constEnd())
         && it->type == core::CommandType::Command && it->interactiveTerminal && !isKip;
@@ -259,7 +261,7 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
         m_terminalDrawer->flushPendingOutput();
     }
     if (isInteractive && reapply) {
-        m_terminalDrawer->resetInteractiveAndReplay(m_commandLogs.value(commandId));
+        m_terminalDrawer->showTerminal(commandId, generation, storedLog);
     }
 
     // "Ver JSON" só para HTTP: em logs de shell a detecção por conteúdo dava falso positivo (a Saída formatada cobre
@@ -575,6 +577,7 @@ void MainWindow::closeOutputTab(const QString &tabId)
     } else {
         refreshOutputTabs();
     }
+    m_terminalDrawer->dropTerminalFor(commandId);
     // Fechar um terminal encerra a sessão dele (nos comandos o processo continua). Só depois de a tela sair da guia:
     // o refresh do kill recolocaria a guia em exibição até o processo morrer.
     if (core::isProfileShellCommandId(commandId) && isCommandRunning(commandId)) {

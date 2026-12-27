@@ -20,9 +20,12 @@ class AiTab : public QWidget {
     Q_OBJECT
 
 public:
-    AiTab(const core::AiSettings &settings, int conversationCount, QWidget *parent = nullptr);
+    enum Section { Providers = 1, Assistant = 2, Mcp = 4, All = 7 };
+    AiTab(const core::AiSettings &settings, int conversationCount, QWidget *parent = nullptr, int sections = All);
 
     core::AiSettings settings() const;
+    // Escreve só o que esta página mostra.
+    void writeTo(core::AiSettings &settings) const;
 
     QTableWidget *profilesTable() const { return m_table; }
     QComboBox *defaultField() const { return m_default; }
@@ -53,6 +56,7 @@ private:
     void rebuildDefaultCombo();
     void refreshConversationCount(int count);
 
+    core::AiSettings m_original;
     QVector<core::AiProfile> m_profiles;
     QString m_defaultId;
     QString m_mcpToken;

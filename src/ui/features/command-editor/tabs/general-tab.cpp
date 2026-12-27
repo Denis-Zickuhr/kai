@@ -46,7 +46,7 @@ using layout_helpers::makeSurfaceCard;
 // (nome/pasta/ícone).
 void CommandEditorDialog::buildGeneralTab()
 {
-    auto *generalLayout = addNavPage(utils::tr(QStringLiteral("command.tab.general")), QStringLiteral("settings"));
+    auto *generalLayout = addNavPage(utils::tr(QStringLiteral("command.tab.general")), utils::tr(QStringLiteral("editor.group.basic")));
 
     // Identificação: grid de 2 colunas com rótulo pequeno acima de cada campo.
     auto *identityCard = makeSurfaceCard(this);
@@ -188,7 +188,7 @@ void CommandEditorDialog::buildGeneralTab()
     identityCollapsible->setShowCountBadge(false);
     identityCollapsible->setBody(identityCard);
     identityCollapsible->setExpanded(true, false);
-    identityCollapsible->setCollapsible(false);
+    identityCollapsible->setExpanded(true, false);
     generalLayout->addWidget(identityCollapsible);
     // addStretch() no fim: sem ele o Qt reparte o espaço vertical sobrando entre os cards em vez de
     // deixá-lo em branco.

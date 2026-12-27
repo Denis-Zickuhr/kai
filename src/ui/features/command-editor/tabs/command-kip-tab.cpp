@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
@@ -18,7 +20,7 @@ namespace kai::ui {
 // `set_env`. As preferências globais ficam em Configurações → KIP.
 void CommandEditorDialog::buildKipTab()
 {
-    auto *pageLayout = addNavPage(utils::tr(QStringLiteral("command.tab.kip")), QStringLiteral("wand-sparkles"));
+    auto *pageLayout = addNavPage(utils::tr(QStringLiteral("command.tab.kip")), utils::tr(QStringLiteral("editor.group.execution")));
     m_navRowKip = m_sideNav->count() - 1;
 
     auto makeSection = [this, pageLayout](const QString &titleKey, QWidget *body) {

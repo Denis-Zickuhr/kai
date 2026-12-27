@@ -12,6 +12,7 @@
 #include "utils/asset-paths.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
+#include "kai-build-version.h"
 
 namespace kai::ui {
 

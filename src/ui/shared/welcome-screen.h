@@ -14,6 +14,10 @@ class WelcomeScreen : public QWidget {
 public:
     explicit WelcomeScreen(QWidget *parent = nullptr);
 
+    // Modo "o Kai foi atualizado": as novidades vêm primeiro e o guia de primeiros passos sai.
+    void setUpdateMode(bool update);
+    bool isUpdateMode() const { return m_updateMode; }
+
     // Refaz a tela inteira com os tokens atuais: o estilo é montado uma vez na construção, então o MainWindow chama isto a cada (re)carga de tema.
     void applyTheme();
 
@@ -22,15 +26,19 @@ signals:
     void newFolderRequested();
     void newCommandRequested();
     void checkUpdatesRequested();
+    void helpRequested(const QString &topicId);
     // "x" no canto superior direito; a MainWindow decide o que mostrar no lugar (a árvore, mesmo vazia).
     void closeRequested();
 
 private:
     void buildContent(QWidget *root);
+    QWidget *buildWhatsNew(QWidget *parent);
+    QWidget *buildHighlightCard(QWidget *parent, const struct ReleaseHighlight &highlight);
     QWidget *buildShortcutsCard();
     QWidget *buildProTipCard();
 
     QWidget *m_root = nullptr;   // conteúdo atual (descartado e refeito em applyTheme)
+    bool m_updateMode = false;
 };
 
 } // namespace kai::ui

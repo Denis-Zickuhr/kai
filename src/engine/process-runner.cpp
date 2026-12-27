@@ -1,9 +1,12 @@
 #include "core/terminal-actions.h"
 #include "engine/process-runner.h"
 
+#include "engine/output-coalescer.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QTimer>
+#include <memory>
 #include <QFile>
 #include <QSocketNotifier>
 #include <QProcessEnvironment>
@@ -45,6 +48,31 @@ typedef VOID *HPCON;
 #include "utils/translation-manager.h"
 
 namespace kai::engine {
+
+#if defined(Q_OS_WIN)
+namespace {
+// Pipe da saída do ConPTY com a nossa ponta em modo overlapped (CreatePipe não permite) e folga para rajadas.
+bool createOverlappedPipe(HANDLE &readEnd, HANDLE &writeEnd)
+{
+    static std::atomic<unsigned> serial{0};
+    const QString name = QStringLiteral("\\\\.\\pipe\\kai-conpty-%1-%2").arg(::GetCurrentProcessId()).arg(++serial);
+    const std::wstring wname = name.toStdWString();
+    readEnd = ::CreateNamedPipeW(wname.c_str(), PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                 PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, 1 << 20, 0, nullptr);
+    if (readEnd == INVALID_HANDLE_VALUE) {
+        readEnd = nullptr;
+        return false;
+    }
+    writeEnd = ::CreateFileW(wname.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (writeEnd == INVALID_HANDLE_VALUE) {
+        ::CloseHandle(readEnd);
+        readEnd = writeEnd = nullptr;
+        return false;
+    }
+    return true;
+}
+} // namespace
+#endif
 
 namespace {
 
@@ -355,6 +383,100 @@ void isolateDetachedProcess(QProcess &process)
 #else
     Q_UNUSED(process);
 #endif
+}
+
+bool startDetachedToFile(QProcess &process, const QString &outputFile, qint64 *pid)
+{
+#if defined(Q_OS_WIN)
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    const std::wstring path = QDir::toNativeSeparators(outputFile).toStdWString();
+    HANDLE handles[2] = {
+        ::CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      &inheritable, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr),
+        ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable, OPEN_EXISTING, 0, nullptr)};
+    if (handles[0] == INVALID_HANDLE_VALUE || handles[1] == INVALID_HANDLE_VALUE) {
+        for (HANDLE handle : handles) {
+            if (handle != INVALID_HANDLE_VALUE) {
+                ::CloseHandle(handle);
+            }
+        }
+        return false;
+    }
+    // Só estes dois handles são herdados (lista explícita): os pipes da interop do WSL continuam de fora.
+    SIZE_T size = 0;
+    ::InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    QByteArray storage(static_cast<qsizetype>(size), '\0');
+    auto *attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    bool ready = ::InitializeProcThreadAttributeList(attributes, 1, 0, &size)
+        && ::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof(handles),
+                                       nullptr, nullptr);
+    STARTUPINFOEXW extended{};
+    process.setCreateProcessArgumentsModifier([&](QProcess::CreateProcessArguments *args) {
+        extended.StartupInfo = *reinterpret_cast<STARTUPINFOW *>(args->startupInfo);
+        extended.StartupInfo.cb = sizeof(extended);
+        extended.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+        extended.StartupInfo.hStdOutput = handles[0];
+        extended.StartupInfo.hStdError = handles[0];
+        extended.StartupInfo.hStdInput = handles[1];
+        extended.lpAttributeList = attributes;
+        args->startupInfo = reinterpret_cast<decltype(args->startupInfo)>(&extended.StartupInfo);
+        args->flags |= CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+        args->inheritHandles = true;
+    });
+    if (process.workingDirectory().isEmpty() || isUncWorkingDir(process.workingDirectory())) {
+        process.setWorkingDirectory(safeNonUncStartDir());
+    }
+    const bool started = ready && process.startDetached(pid);
+    if (ready) {
+        ::DeleteProcThreadAttributeList(attributes);
+    }
+    ::CloseHandle(handles[0]);
+    ::CloseHandle(handles[1]);
+    return started;
+#else
+    process.setStandardOutputFile(outputFile, QIODevice::Append);
+    process.setStandardErrorFile(outputFile, QIODevice::Append);
+    return process.startDetached(pid);
+#endif
+}
+
+DetachedOutputFollower::DetachedOutputFollower(const QString &outputFile, qint64 pid, QObject *parent)
+    : QObject(parent)
+    , m_file(outputFile)
+    , m_pid(pid)
+{
+    auto *timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, &DetachedOutputFollower::poll);
+    timer->start(200);
+}
+
+void DetachedOutputFollower::poll()
+{
+#if defined(Q_OS_WIN)
+    const HANDLE handle = ::OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(m_pid));
+    const bool alive = handle && ::WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+    if (handle) {
+        ::CloseHandle(handle);
+    }
+#else
+    const bool alive = ::kill(static_cast<pid_t>(m_pid), 0) == 0;
+#endif
+    // Lido depois de consultar o processo: o que ele escreveu antes de sair já está no arquivo.
+    if (m_file.isOpen() || m_file.open(QIODevice::ReadOnly)) {
+        const QString text = m_decoder.decode(m_file.readAll());
+        if (!text.isEmpty()) {
+            emit output(text);
+        }
+    }
+    if (!alive) {
+        m_file.close();
+        m_file.remove();
+        emit finished();
+        deleteLater();
+        if (auto *timer = findChild<QTimer *>()) {
+            timer->stop();
+        }
+    }
 }
 
 ProcessRunner::ProcessRunner(QObject *parent)
@@ -781,7 +903,7 @@ void ProcessRunner::handlePtyReadyRead()
     // Um filho muito tagarela (ex.: `bash` aninhado sob PTY, trocando consultas de terminal em alta frequência) manteria
     // este laço não-bloqueante sempre com dado novo, sem devolver o controle ao event loop e travando a janela. O limite
     // de iterações por invocação agenda a continuação para o próximo ciclo.
-    constexpr int kMaxReadIterations = 64; // até 256 KiB por invocação (64 * 4096)
+    constexpr int kMaxReadIterations = 32; // até 128 KiB por invocação: a tela é redesenhada entre uma leva e outra
     char buffer[4096];
     QByteArray chunk;
     ssize_t n = 0;
@@ -880,8 +1002,7 @@ bool ProcessRunner::startWithConPty(const QString &command, const QString &worki
 
     HANDLE inRead = nullptr, inWrite = nullptr;
     HANDLE outRead = nullptr, outWrite = nullptr;
-    if (!::CreatePipe(&inRead, &inWrite, nullptr, 0) ||
-        !::CreatePipe(&outRead, &outWrite, nullptr, 0)) {
+    if (!::CreatePipe(&inRead, &inWrite, nullptr, 0) || !createOverlappedPipe(outRead, outWrite)) {
         utils::Logger::warning(kLogTag, QStringLiteral("CreatePipe falhou; fallback cmd /c."));
         return false;
     }
@@ -996,42 +1117,55 @@ bool ProcessRunner::startWithConPty(const QString &command, const QString &worki
     // thread do objeto). Ao ver EOF (processo saiu), emite finished.
     HANDLE outReadH = outRead;
     HANDLE procH = pi.hProcess;
-    m_conReader = QThread::create([this, outReadH, procH]() {
-        char buffer[4096];
-        DWORD read = 0;
-        // Leitura NÃO-bloqueante: um ReadFile bloqueante travava para sempre quando o pipe ficava aberto após o processo
-        // sair (ex.: bridge wsl.exe). PeekNamedPipe vê se há bytes; sem dados, checa se o processo saiu; depois da saída,
-        // poucas passadas extras drenam o buffer e a thread desiste, mesmo se o pipe nunca fechar.
-        int drainsAfterExit = 0;
-        for (;;) {
-            if (m_conReaderAbort.load(std::memory_order_relaxed)) {
-                break; // dtor pediu para sair: join confiável
-            }
-            DWORD avail = 0;
-            const BOOL peekOk = ::PeekNamedPipe(outReadH, nullptr, 0, nullptr, &avail, nullptr);
-            if (peekOk && avail > 0) {
-                const DWORD toRead = avail > sizeof(buffer) ? sizeof(buffer) : avail;
-                if (::ReadFile(outReadH, buffer, toRead, &read, nullptr) && read > 0) {
-                    // Os bytes vão para a thread do objeto, decodificados pelo decoder incremental (por chunk aqui
-                    // cortaria caracteres multi-byte na fronteira do buffer).
-                    const QByteArray chunk(buffer, static_cast<int>(read));
-                    QMetaObject::invokeMethod(this, [this, chunk]() {
-                        emit outputReady(decodeOut(chunk), false);
-                    }, Qt::QueuedConnection);
-                    continue; // pode haver mais — drena tudo antes de checar saída
+    auto pending = std::make_shared<OutputCoalescer>();
+    m_conReader = QThread::create([this, outReadH, procH, pending]() {
+        QByteArray buffer(64 * 1024, Qt::Uninitialized);
+        // Leitura por evento (overlapped): a thread acorda assim que há bytes. Sondar o pipe e dormir custava ~15 ms por
+        // Sleep no Windows, e uma enxurrada de linhas levava 20 vezes mais. Um ReadFile bloqueante não serve: travava
+        // para sempre quando o pipe ficava aberto após o processo sair (ex.: bridge wsl.exe); depois da saída, drena
+        // até o pipe ficar quieto e desiste.
+        constexpr DWORD kPollMs = 100; // de quanto em quanto olha o pedido de abortar, e o silêncio que encerra a drenagem
+        OVERLAPPED overlapped{};
+        overlapped.hEvent = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        bool exited = false;
+        while (overlapped.hEvent && !m_conReaderAbort.load(std::memory_order_relaxed)) {
+            DWORD read = 0;
+            if (!::ReadFile(outReadH, buffer.data(), static_cast<DWORD>(buffer.size()), nullptr, &overlapped)) {
+                if (::GetLastError() != ERROR_IO_PENDING) {
+                    break; // pipe realmente fechado/quebrado
                 }
-            }
-            if (!peekOk) {
-                break; // pipe realmente fechado/quebrado
-            }
-            const bool exited =
-                (::WaitForSingleObject(procH, 0) == WAIT_OBJECT_0);
-            if (exited) {
-                if (++drainsAfterExit > 5) {
+                const HANDLE handles[2] = {overlapped.hEvent, procH};
+                DWORD wait = WAIT_TIMEOUT;
+                while (!m_conReaderAbort.load(std::memory_order_relaxed)) {
+                    wait = ::WaitForMultipleObjects(exited ? 1 : 2, handles, FALSE, kPollMs);
+                    if (wait == WAIT_OBJECT_0 + 1) {
+                        exited = true;
+                        continue;
+                    }
+                    if (wait != WAIT_TIMEOUT || exited) {
+                        break;
+                    }
+                }
+                if (wait != WAIT_OBJECT_0) {
+                    // A leitura pendente usa o buffer desta thread: cancela e espera antes de sair.
+                    ::CancelIo(outReadH);
+                    ::GetOverlappedResult(outReadH, &overlapped, &read, TRUE);
                     break;
                 }
             }
-            ::Sleep(20);
+            if (!::GetOverlappedResult(outReadH, &overlapped, &read, TRUE)) {
+                break;
+            }
+            // Os bytes vão para a thread do objeto, decodificados pelo decoder incremental (por chunk aqui cortaria
+            // caracteres multi-byte na fronteira do buffer).
+            if (read > 0 && pending->push(QByteArray(buffer.constData(), static_cast<int>(read)), m_conReaderAbort)) {
+                QMetaObject::invokeMethod(this, [this, pending]() {
+                    emit outputReady(decodeOut(pending->take()), false);
+                }, Qt::QueuedConnection);
+            }
+        }
+        if (overlapped.hEvent) {
+            ::CloseHandle(overlapped.hEvent);
         }
         DWORD code = 0;
         ::GetExitCodeProcess(procH, &code);

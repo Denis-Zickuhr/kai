@@ -16,13 +16,18 @@ struct IdentificationSettings {
     bool folderProject = false;
     // Marca uma pasta que contém comandos HTTP (direta ou indiretamente) como "coleção HTTP".
     bool folderHttpCollection = false;
+    // Marca as demais pastas, as coleções de dados e os comandos pipeline.
+    bool folder = false;
+    bool collection = false;
+    bool pipeline = false;
 
     bool operator==(const IdentificationSettings &other) const = default;
 
     // Algum chip ligado? Com nenhum, a árvore nem monta os dados de chip.
     bool anyEnabled() const
     {
-        return httpVerb || scriptLanguage || note || folderProject || folderHttpCollection;
+        return httpVerb || scriptLanguage || note || folderProject || folderHttpCollection || folder || collection
+            || pipeline;
     }
 };
 

@@ -1,6 +1,7 @@
 #include "ui/features/command-editor/command-tree-widget.h"
 
 #include "ui/features/command-editor/command-tree-widget-internal.h"
+#include "ui/features/command-editor/folder-cards-view.h"
 
 #include <QApplication>
 
@@ -17,6 +18,16 @@ void CommandTreeWidget::handleTreeCurrentItemChanged(QTreeWidgetItem *current,
     // Mover um item passa o "atual" por vizinhos: a reconstrução que vem depois do drop é que informa a seleção.
     if (const auto *source = qobject_cast<DraggableTreeWidget *>(sender()); source && source->isMoving()) {
         return;
+    }
+    // Na grade, as árvores por baixo não estão à vista (salvo a seleção espelhada de uma árvore extra).
+    if (isCardsHome() && (!m_mirrorTree || sender() != m_mirrorTree)) {
+        return;
+    }
+    if (!m_rebuilding) {
+        m_cardsActive = false; // a escolha agora é uma linha
+        if (!isCardsHome() && current) {
+            m_cards->setCurrentId(current->data(0, kCommandIdRole).toString());
+        }
     }
     // Outra seleção tira o foco do ícone de ação (restaurar após rebuild não conta).
     if (!m_rebuilding && !m_focusedActionId.isEmpty()) {
@@ -42,16 +53,16 @@ QTreeWidget *CommandTreeWidget::selectionTree() const
     if (m_mirrorTree && m_mirrorTree->currentItem()) {
         return m_mirrorTree;
     }
+    if (isCardsHome()) {
+        return nullptr;
+    }
     return qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget());
 }
 
 QString CommandTreeWidget::currentSelectionId() const
 {
-    auto *tree = selectionTree();
-    if (!tree || !tree->currentItem()) {
-        return QString();
-    }
-    return tree->currentItem()->data(0, kCommandIdRole).toString();
+    const QTreeWidgetItem *item = selectionItem();
+    return item ? item->data(0, kCommandIdRole).toString() : markedRootCard();
 }
 
 void CommandTreeWidget::expandCurrentItem()
@@ -92,34 +103,25 @@ void CommandTreeWidget::collapseAll()
 
 bool CommandTreeWidget::currentSelectionIsFolder() const
 {
-    auto *tree = selectionTree();
-    if (!tree || !tree->currentItem()) {
-        return false;
-    }
+    const QTreeWidgetItem *item = selectionItem();
     // Coleção NÃO é pasta: o botão de editar da sidebar roteia ao editor certo.
-    if (tree->currentItem()->data(0, kIsCollectionRole).toBool()) {
-        return false;
+    if (!item) {
+        return !markedRootCard().isEmpty();
     }
-    return !tree->currentItem()->data(0, kIsCommandRole).toBool();
+    return !item->data(0, kIsCollectionRole).toBool() && !item->data(0, kIsCommandRole).toBool();
 }
 
 bool CommandTreeWidget::currentSelectionIsCollection() const
 {
-    auto *tree = selectionTree();
-    if (!tree || !tree->currentItem()) {
-        return false;
-    }
     // Nota é um item não-executável como a coleção, mas tem fluxo próprio (ver currentSelectionIsNote).
-    return tree->currentItem()->data(0, kIsCollectionRole).toBool() && !tree->currentItem()->data(0, kIsNoteRole).toBool();
+    const QTreeWidgetItem *item = selectionItem();
+    return item && item->data(0, kIsCollectionRole).toBool() && !item->data(0, kIsNoteRole).toBool();
 }
 
 bool CommandTreeWidget::currentSelectionIsNote() const
 {
-    auto *tree = selectionTree();
-    if (!tree || !tree->currentItem()) {
-        return false;
-    }
-    return tree->currentItem()->data(0, kIsNoteRole).toBool();
+    const QTreeWidgetItem *item = selectionItem();
+    return item && item->data(0, kIsNoteRole).toBool();
 }
 
 QString CommandTreeWidget::currentRootFolderId() const
@@ -133,6 +135,14 @@ QString CommandTreeWidget::currentRootFolderId() const
 
 void CommandTreeWidget::focusFirstVisibleItem()
 {
+    if (isCardsHome()) {
+        m_cards->focusCurrent();
+        // O card marcado vale como seleção, como o primeiro item da árvore.
+        if (currentSelectionId().isEmpty() && m_cards->currentItem()) {
+            highlightCard(m_cards->currentId());
+        }
+        return;
+    }
     auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget());
     if (tree) {
         focusFirstVisibleItem(tree);
@@ -184,8 +194,10 @@ void CommandTreeWidget::selectFirstVisible(QTreeWidget *tree)
         return true;
     };
 
-    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        if (selectFirst(tree->topLevelItem(i))) {
+    const QTreeWidgetItem *open = tree == m_tabWidget->currentWidget() ? openFolderItem() : nullptr;
+    const int count = open ? open->childCount() : tree->topLevelItemCount();
+    for (int i = 0; i < count; ++i) {
+        if (selectFirst(open ? open->child(i) : tree->topLevelItem(i))) {
             return;
         }
     }
@@ -263,17 +275,38 @@ bool CommandTreeWidget::selectItemById(const QString &id, bool mirror)
                 return nullptr;
             };
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            if (QTreeWidgetItem *found = find(tree->topLevelItem(i)); found && !found->isHidden()) {
+            QTreeWidgetItem *found = find(tree->topLevelItem(i));
+            const bool folderCard = found && m_folderCards && !found->data(0, kIsCommandRole).toBool()
+                && !found->data(0, kIsCollectionRole).toBool();
+            if (found && (folderCard ? found->data(0, kMatchRole).toBool() : !found->isHidden())) {
                 if (mirror) {
-                    m_mirrorTree = tree == visibleTree ? nullptr : tree;
+                    m_mirrorTree = tree == visibleTree && !m_folderCards ? nullptr : tree;
                 } else {
                     m_mirrorTree = nullptr;
                     m_tabWidget->setCurrentWidget(tree);
+                    // Ir para um item abre a pasta dele; a reconstrução só restaura, não navega.
+                    if (m_folderCards && !m_rebuilding) {
+                        const QTreeWidgetItem *folder = found->parent();
+                        while (folder && (folder->data(0, kIsCommandRole).toBool())) {
+                            folder = folder->parent();
+                        }
+                        enterFolder(folder ? folder->data(0, kCommandIdRole).toString() : currentRootFolderId());
+                    }
+                }
+                if (folderCard && !mirror) {
+                    m_cardsActive = true;
+                    m_cards->setCurrentId(id);
+                    emit selectionChanged(id, true);
+                    return true;
                 }
                 tree->setCurrentItem(found);
                 tree->clearSelection();
                 found->setSelected(true);
                 tree->scrollToItem(found);
+                if (m_folderCards && !mirror) {
+                    m_cardsActive = false;
+                    m_cards->setCurrentId(id);
+                }
                 return true;
             }
         }
@@ -289,6 +322,7 @@ bool CommandTreeWidget::showRootTab(const QString &rootFolderId)
         return false;
     }
     m_tabWidget->setCurrentIndex(index);
+    enterFolder(rootFolderId);
     tree->clearSelection();
     tree->setCurrentItem(nullptr);
     return true;

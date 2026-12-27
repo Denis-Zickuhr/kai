@@ -1,6 +1,7 @@
 #include "ui/features/docs/note-dialog.h"
 
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
 #include "ui/shared/folder-picker-widget.h"
 #include "ui/shared/icon-picker-widget.h"
 #include "utils/design-tokens.h"
@@ -31,7 +32,7 @@ NotePropertiesDialog::NotePropertiesDialog(const core::Note &note, const QVector
     setMinimumWidth(520);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(tk::space(4), tk::space(4), tk::space(4), tk::space(4));
+    layout->setContentsMargins(tk::space(4), tk::space(4), tk::space(4), 0);
     layout->setSpacing(tk::space(3));
 
     m_name = new QLineEdit(this);
@@ -79,15 +80,14 @@ NotePropertiesDialog::NotePropertiesDialog(const core::Note &note, const QVector
     layout->addWidget(hint);
     layout->addStretch(1);
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    stripDialogButtonIcons(buttons);
-    buttons->button(QDialogButtonBox::Ok)->setText(utils::tr(QStringLiteral("dialog.save")));
-    buttons->button(QDialogButtonBox::Cancel)->setText(utils::tr(QStringLiteral("dialog.cancel")));
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    layout->addWidget(buttons);
-    layout->setSizeConstraint(QLayout::SetMinimumSize);
-    adjustSize();
+    auto *footer = new EditorFooter(this, QStringLiteral("organizing"));
+    connect(footer->buttons(), &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(footer->buttons(), &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(footer);
+    // O texto quebrado faz a altura depender da largura: sem isto os campos eram espremidos.
+    const int height = qMax(layout->totalHeightForWidth(minimumWidth()), sizeHint().height());
+    setMinimumHeight(height);
+    resize(minimumWidth(), height);
     centerOnParent(this);
     m_name->setFocus();
     m_name->selectAll();

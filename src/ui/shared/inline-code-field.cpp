@@ -112,6 +112,29 @@ void InlineCodeField::setLineRange(int minLines, int maxLines)
     updateHeightForContent();
 }
 
+void InlineCodeField::setFillHeight(bool fill)
+{
+    m_fill = fill;
+    if (!fill) {
+        updateHeightForContent();
+        return;
+    }
+    // Uma área grande afunda em relação ao fundo, para se destacar do resto da janela.
+    const QColor sunken = QColor(tk::bg()).darker(QColor(tk::bg()).lightness() < 128 ? 165 : 103);
+    m_edit->setStyleSheet(QStringLiteral(
+        "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3;"
+        " border-radius: %4px; padding: %5px %6px; }")
+        .arg(sunken.name(), tk::fg(), tk::borderColor())
+        .arg(tk::radiusMd()).arg(m_editPadding).arg(m_editPaddingX));
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    for (QWidget *widget : {static_cast<QWidget *>(this), static_cast<QWidget *>(m_edit)}) {
+        widget->setMinimumHeight(tk::space(20));
+        widget->setMaximumHeight(QWIDGETSIZE_MAX);
+    }
+    updateGeometry();
+}
+
 void InlineCodeField::setJsonSyntax(bool enabled)
 {
     if (m_jsonSyntax == enabled) {
@@ -142,6 +165,9 @@ void InlineCodeField::setPlainField(bool plain)
 // Cresce com o conteúdo entre minLines e maxLines; acima do teto aparece a barra de rolagem.
 void InlineCodeField::updateHeightForContent()
 {
+    if (m_fill) {
+        return;
+    }
     const QFontMetrics fm(m_edit->font());
     const int lineHeight = fm.lineSpacing();
     const int contentLines = qMax(1, m_edit->document()->blockCount());

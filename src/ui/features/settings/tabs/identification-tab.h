@@ -30,6 +30,9 @@ private:
     QCheckBox *m_note = nullptr;
     QCheckBox *m_folderProject = nullptr;
     QCheckBox *m_folderHttpCollection = nullptr;
+    QCheckBox *m_folder = nullptr;
+    QCheckBox *m_collection = nullptr;
+    QCheckBox *m_pipeline = nullptr;
 };
 
 } // namespace kai::ui

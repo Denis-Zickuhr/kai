@@ -47,7 +47,7 @@ void OutputJsonContent::applyTheme()
 {
     this->setStyleSheet(QString(
         "OutputJsonContent { background-color: %1; color: %2; border-radius: %3px; }"
-    ).arg(tk::codeBg()).arg(tk::codeFg()).arg(tk::radiusMd()));
+    ).arg(tk::terminalBg()).arg(tk::codeFg()).arg(tk::radiusMd()));
 }
 
 } // namespace kai::ui

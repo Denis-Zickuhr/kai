@@ -1026,11 +1026,13 @@ private slots:
         QWidget *header = panel.findChild<QWidget *>(QStringLiteral("outputHeader"));
         QVERIFY(header);
         panel.appendOutput(QStringLiteral("hi\n"), false); // vazia, a Saída esconde a barra (página "sem execução")
-        QVERIFY(header->isVisible());
+        QWidget *tools = panel.findChild<QWidget *>(QStringLiteral("outputToolsDock"));
+        QVERIFY(tools && tools->isVisible());
 
         panel.setKipSession(&session);
         panel.kipView()->flushRefresh();
         QVERIFY(!header->isVisible());
+        QVERIFY(!tools->isVisible());
 
         // recolhido, a barra volta: é o único caminho para reabrir o painel
         panel.setBodyVisible(false);
@@ -1046,7 +1048,8 @@ private slots:
         QVERIFY(!panel.kipView()->detachButton()->isVisible());
 
         panel.setKipSession(nullptr);
-        QVERIFY(header->isVisible());
+        QVERIFY(!header->isVisible()); // uma aba só: sem barra, volta a toolbox flutuante
+        QVERIFY(tools->isVisible());
     }
 
     void failureOpensDetailsOnlyWhenTheSettingAllowsIt()

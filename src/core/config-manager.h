@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QObject>
 #include <QMap>
 #include <QSet>
@@ -74,11 +75,16 @@ struct SettingsData {
     QString uiDensity = QStringLiteral("comfortable");
     // Canto: 0 = reto, 1 = suave (padrão), 2 = arredondado (Material).
     int uiCornerStyle = 1;
+    // Fundo e barras da janela principal translúcidos (acrílico no Windows). Vale a partir da próxima abertura.
+    bool uiAcrylic = false;
+    bool uiBorderless = true; // padrão só de instalação nova (ver loadSettings)
     // Linhas de conexão da árvore: 0 = nativa do Qt (some assim que um QSS de app é aplicado), 1 =
     // nenhuma (só o indicador de expandir), 2 = contínua (uma linha vertical por nível, padrão).
     int treeConnectorStyle = 2;
     // Visual da árvore de comandos (principal e extras): "classic" ou "explorer" (estilo explorador de pastas).
     QString treeLook = QStringLiteral("classic");
+    // Navegação por pastas em cards em vez de abas e árvore (experimental).
+    bool treeFolderCards = false;
 
     // Imagem de fundo da árvore de comandos (caminho absoluto; vazio = sem fundo).
     QString commandsBackgroundImage;
@@ -321,6 +327,8 @@ public:
 
     // Escrita atômica (tmp + rename).
     bool saveSettings(const SettingsData &data);
+    // O conteúdo do settings.json para `data` (Configurações compara páginas modificadas por ele).
+    static QJsonObject settingsToJson(const SettingsData &data);
 
     // Mesma política de recuperação dos demais arquivos.
     QVector<Collection> loadCollections();

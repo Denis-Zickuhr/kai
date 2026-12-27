@@ -19,11 +19,11 @@ namespace kai::ui::layout {
 namespace tk = kai::utils::tokens;
 
 namespace {
-constexpr int kIcon = 16;
-constexpr int kSlot = 28;
+constexpr int kIcon = 20;
+constexpr int kSlot = 36;
 constexpr int kSep = 9; // o vão (com o traço fino) entre os painéis de células diferentes
-constexpr int kPad = 9; // respiro entre a borda da pílula e o primeiro/último botão
-constexpr double kGap = 6.0; // o vão do divisor entre os cartões: a faixa o repete do lado do conteúdo
+constexpr int kPad = 9; // respiro entre a ponta da faixa e o primeiro/último botão
+constexpr int kGap = 6; // o vão do divisor entre os cartões: a faixa o repete do lado do conteúdo
 } // namespace
 
 ZoneRail::ZoneRail(Edge edge, ViewRegistry *registry, QWidget *parent)
@@ -44,7 +44,7 @@ ZoneRail::ZoneRail(Edge edge, ViewRegistry *registry, QWidget *parent)
 
 QSize ZoneRail::sizeHint() const
 {
-    const int length = int(m_ids.size() + 1) * kSlot + 2 * kPad + separatorsBefore(int(m_ids.size())) * kSep;
+    const int length = int(m_ids.size()) * kSlot + 2 * kPad + separatorsBefore(int(m_ids.size())) * kSep;
     return vertical() ? QSize(kThickness, length) : QSize(length, kThickness);
 }
 
@@ -58,26 +58,20 @@ void ZoneRail::setViews(const QStringList &ids, const QStringList &open, const Q
     update();
 }
 
-QRectF ZoneRail::pillRect() const
+QRect ZoneRail::bodyRect() const
 {
-    // Ao longo da faixa ela vai de ponta a ponta, como os cartões ao lado; na outra direção só o vão do divisor do lado do
-    // conteúdo (a borda da janela não ganha respiro: os cartões também a encostam).
-    QRectF pill = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    // A faixa encosta nas bordas da janela; só do lado do conteúdo fica o vão do divisor.
     switch (m_edge) {
     case Edge::Left:
-        pill.setRight(pill.right() - kGap);
-        break;
+        return rect().adjusted(0, 0, -kGap, 0);
     case Edge::Right:
-        pill.setLeft(pill.left() + kGap);
-        break;
+        return rect().adjusted(kGap, 0, 0, 0);
     case Edge::Top:
-        pill.setBottom(pill.bottom() - kGap);
-        break;
+        return rect().adjusted(0, 0, 0, -kGap);
     case Edge::Bottom:
-        pill.setTop(pill.top() + kGap);
-        break;
+        return rect().adjusted(0, kGap, 0, 0);
     }
-    return pill;
+    return rect();
 }
 
 // Quantas mudanças de grupo há entre os `count` primeiros painéis (cada uma ganha um separador).
@@ -90,12 +84,11 @@ int ZoneRail::separatorsBefore(int count) const
     return total;
 }
 
-// O slot 0 é o botão de expandir; os painéis vêm depois.
 QRect ZoneRail::slot(int index) const
 {
-    const int offset = kPad + index * kSlot + separatorsBefore(index) * kSep;
-    const QRectF pill = pillRect();
-    const int cross = vertical() ? int(pill.center().x() - kSlot / 2.0) : int(pill.center().y() - kSlot / 2.0);
+    const int offset = kPad + index * kSlot + separatorsBefore(index + 1) * kSep;
+    const QRectF body = bodyRect();
+    const int cross = vertical() ? int(body.center().x() - kSlot / 2.0) : int(body.center().y() - kSlot / 2.0);
     return vertical() ? QRect(cross, offset, kSlot, kSlot) : QRect(offset, cross, kSlot, kSlot);
 }
 
@@ -103,7 +96,7 @@ int ZoneRail::insertionIndexAt(const QPoint &pos) const
 {
     const int along = vertical() ? pos.y() : pos.x();
     for (int i = 0; i < m_ids.size(); ++i) {
-        const QRect box = slot(i + 1);
+        const QRect box = slot(i);
         if (along < (vertical() ? box.center().y() : box.center().x())) {
             return i;
         }
@@ -116,8 +109,8 @@ QList<QRect> ZoneRail::separatorRects() const
     QList<QRect> out;
     for (int i = 1; i < m_ids.size(); ++i) {
         if (m_groups.at(i) != m_groups.at(i - 1)) {
-            const QRect before = slot(i);
-            const QRect after = slot(i + 1);
+            const QRect before = slot(i - 1);
+            const QRect after = slot(i);
             out.append(vertical() ? QRect(before.left(), before.bottom() + 1, before.width(), after.top() - before.bottom() - 1)
                                   : QRect(before.right() + 1, before.top(), after.left() - before.right() - 1, before.height()));
         }
@@ -125,24 +118,16 @@ QList<QRect> ZoneRail::separatorRects() const
     return out;
 }
 
-QRect ZoneRail::expandRect() const
-{
-    return slot(0);
-}
-
 QRect ZoneRail::iconRect(const QString &id) const
 {
     const int index = int(m_ids.indexOf(id));
-    return index < 0 ? QRect() : slot(index + 1);
+    return index < 0 ? QRect() : slot(index);
 }
 
 int ZoneRail::indexAt(const QPoint &pos) const
 {
-    if (slot(0).contains(pos)) {
-        return -1;
-    }
     for (int i = 0; i < m_ids.size(); ++i) {
-        if (slot(i + 1).contains(pos)) {
+        if (slot(i).contains(pos)) {
             return i;
         }
     }
@@ -152,13 +137,23 @@ int ZoneRail::indexAt(const QPoint &pos) const
 void ZoneRail::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
+    // Reta, de ponta a ponta, com um traço só do lado do conteúdo.
+    const QRect body = bodyRect();
+    QColor fill(tk::altBg());
+    if (tk::effects().translucency) {
+        fill.setAlpha(150);
+        p.setCompositionMode(QPainter::CompositionMode_Source); // o fundo já pintado atrás não soma
+    }
+    p.fillRect(body, fill);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    p.setPen(tk::borderless() ? QPen(Qt::NoPen) : QPen(QColor(tk::borderColor()), 1));
+    switch (m_edge) {
+    case Edge::Left: p.drawLine(body.topRight(), body.bottomRight()); break;
+    case Edge::Right: p.drawLine(body.topLeft(), body.bottomLeft()); break;
+    case Edge::Top: p.drawLine(body.bottomLeft(), body.bottomRight()); break;
+    case Edge::Bottom: p.drawLine(body.topLeft(), body.topRight()); break;
+    }
     p.setRenderHint(QPainter::Antialiasing, true);
-    // Uma "pílula" com a moldura dos painéis (borda + raio escolhido), alinhada aos cartões vizinhos.
-    const QRectF pill = pillRect();
-    const double radius = qMin(double(tk::radiusMd()), qMin(pill.width(), pill.height()) / 2.0);
-    p.setPen(QPen(QColor(tk::borderColor()), 1));
-    p.setBrush(QColor(tk::altBg()));
-    p.drawRoundedRect(pill, radius, radius);
 
     const auto drawSlot = [&](const QRect &box, const QString &icon, bool active, bool hover) {
         if (active || hover) {
@@ -171,13 +166,8 @@ void ZoneRail::paintEvent(QPaintEvent *)
             pixmap.paint(&p, QRect(box.center().x() - kIcon / 2, box.center().y() - kIcon / 2, kIcon, kIcon));
         }
     };
-    // Expandir: o chevron aponta para onde a zona cresce.
-    const QString chevron = m_edge == Edge::Left ? QStringLiteral("chevron-right")
-                            : m_edge == Edge::Right ? QStringLiteral("chevron-left")
-                            : m_edge == Edge::Top ? QStringLiteral("chevron-down") : QStringLiteral("chevron-up");
-    drawSlot(slot(0), chevron, false, m_hover == -1);
     for (int i = 0; i < m_ids.size(); ++i) {
-        drawSlot(slot(i + 1), m_registry->icon(m_ids.at(i)), m_open.contains(m_ids.at(i)), m_hover == i);
+        drawSlot(slot(i), m_registry->icon(m_ids.at(i)), m_open.contains(m_ids.at(i)), m_hover == i);
     }
     // O traço fino entre painéis de células diferentes.
     p.setPen(QPen(QColor(tk::borderColor()), 1));
@@ -185,8 +175,8 @@ void ZoneRail::paintEvent(QPaintEvent *)
         if (m_groups.at(i) == m_groups.at(i - 1)) {
             continue;
         }
-        const QRect before = slot(i);
-        const QRect after = slot(i + 1);
+        const QRect before = slot(i - 1);
+        const QRect after = slot(i);
         if (vertical()) {
             const int y = (before.bottom() + after.top()) / 2;
             p.drawLine(before.left() + 6, y, before.right() - 6, y);
@@ -213,7 +203,7 @@ void ZoneRail::startDrag(int index)
     mime->setData(kViewMimeType, id.toUtf8());
     auto *drag = new QDrag(this);
     drag->setMimeData(mime);
-    const QRect box = slot(index + 1);
+    const QRect box = slot(index);
     QPixmap pixmap(box.size() * devicePixelRatioF());
     pixmap.setDevicePixelRatio(devicePixelRatioF());
     pixmap.fill(Qt::transparent);
@@ -256,9 +246,7 @@ void ZoneRail::mouseReleaseEvent(QMouseEvent *event)
         // Só vale como clique se o botão foi apertado no mesmo ícone (um arrasto cancela).
         const bool sameSpot = index == m_pressIndex;
         m_pressIndex = -2;
-        if (sameSpot && index == -1) {
-            emit expandRequested();
-        } else if (sameSpot && index >= 0) {
+        if (sameSpot && index >= 0) {
             emit viewClicked(m_ids.at(index));
         }
     }

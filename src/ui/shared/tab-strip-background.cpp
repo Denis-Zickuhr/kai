@@ -41,6 +41,10 @@ TabStripBackground::Edges TabStripBackground::framedEdges() const
     // Quais lados da faixa encostam na moldura do painel (sem barra de ações ou outra faixa no caminho).
     for (const QWidget *ancestor = m_host; ancestor; ancestor = ancestor->parentWidget()) {
         if (ancestor->objectName() == QLatin1String("panelCard")) {
+            // Sem moldura não há canto a acompanhar.
+            if (ancestor->property("kaiBare").toBool() || tk::flatChrome()) {
+                return {};
+            }
             const int inset = panelFrameInset();
             const QRect r(mapTo(ancestor, QPoint(0, 0)), size());
             Edges edges;

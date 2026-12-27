@@ -1,5 +1,6 @@
 #include "ui/features/command-editor/command-json-editor-dialog.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
 #include "ui/features/ai/ai-assist-dialog.h"
 #include "ui/shared/lucide-icons.h"
 #include "ui/features/command-editor/command-editor-dialog.h"
@@ -141,11 +142,11 @@ void CommandJsonEditorDialog::setupUi(const core::Command *existingCommand, cons
     }
     mainLayout->addWidget(m_jsonField);
 
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    stripDialogButtonIcons(buttonBox);
+    auto *footer = new EditorFooter(this, QStringLiteral("kai_json"));
+    QDialogButtonBox *buttonBox = footer->buttons();
     connect(buttonBox, &QDialogButtonBox::accepted, this, &CommandJsonEditorDialog::handleAcceptRequested);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    mainLayout->addWidget(buttonBox);
+    mainLayout->addWidget(footer);
 }
 
 void CommandJsonEditorDialog::handleFormatJsonRequested()

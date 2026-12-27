@@ -1,7 +1,7 @@
 
 
+#include "core/folder-actions.h"
 #include "ui/features/output/hook-progress-overlay.h"
-#include "ui/shared/card-light.h"
 #include "ui/features/output/actions-overlay.h"
 #include "ui/features/docs/document-panel.h"
 
@@ -65,7 +65,8 @@ MainWindow::MainWindow(QWidget *parent)
 {
     // A translucidez precisa ser definida antes de a janela nativa existir (ver shouldUseTranslucentWindow e
     // QMainWindow[kaiTranslucent] no QSS).
-    m_translucentWindow = shouldUseTranslucentWindow();
+    const bool acrylic = m_configManager.loadSettings().uiAcrylic;
+    m_translucentWindow = shouldUseTranslucentWindow(acrylic);
     if (m_translucentWindow) {
         setAttribute(Qt::WA_TranslucentBackground, true);
         setProperty("kaiRoundedWindow", true); // lido por applyWindowBackdrop
@@ -116,6 +117,7 @@ MainWindow::MainWindow(QWidget *parent)
     QTimer::singleShot(0, this, &MainWindow::autoStartKipPanels);
 
     connect(m_pipeline, &engine::ExecutionPipeline::logMessage, this, &MainWindow::handlePipelineLog);
+    connect(m_pipeline, &engine::ExecutionPipeline::detachedOutputStarted, this, &MainWindow::followDetachedOutput);
     connect(m_pipeline, &engine::ExecutionPipeline::pipelineFinished, this, &MainWindow::handlePipelineFinished);
     connect(m_pipeline, &engine::ExecutionPipeline::backgroundProcessStarted, this, &MainWindow::handleBackgroundProcessStarted);
     connect(m_pipeline, &engine::ExecutionPipeline::kipSessionStarted, this, &MainWindow::handleKipSessionStarted);
@@ -318,7 +320,8 @@ void MainWindow::setupUi()
         m_commandTree->setBackground(bg.commandsBackgroundImage, bg.commandsBackgroundOpacity);
     }
     connect(m_commandTree, &CommandTreeWidget::commandActivated, this, &MainWindow::handleCommandActivated);
-    connect(m_commandTree, &CommandTreeWidget::editRequested, this, &MainWindow::handleEditRequested);
+    // Enfileirada: o editor remonta a árvore ao "Aplicar", então só abre depois que o menu/botão dela terminou.
+    connect(m_commandTree, &CommandTreeWidget::editRequested, this, &MainWindow::handleEditRequested, Qt::QueuedConnection);
     connect(m_commandTree, &CommandTreeWidget::deleteRequested, this, &MainWindow::handleDeleteRequested);
     // Scripts longos demais para a linha de comando vão para <temp>/kai-run: aqui só se limpam os antigos.
     engine::ScriptSpill::cleanupOldAsync();
@@ -371,9 +374,9 @@ void MainWindow::setupUi()
             reloadCommandTree();
         });
     connect(m_commandTree, &CommandTreeWidget::duplicateRequested, this, &MainWindow::handleDuplicateRequested);
-    connect(m_commandTree, &CommandTreeWidget::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested);
-    connect(m_commandTree, &CommandTreeWidget::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested);
-    connect(m_commandTree, &CommandTreeWidget::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested);
+    connect(m_commandTree, &CommandTreeWidget::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested, Qt::QueuedConnection);
+    connect(m_commandTree, &CommandTreeWidget::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested, Qt::QueuedConnection);
+    connect(m_commandTree, &CommandTreeWidget::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested, Qt::QueuedConnection);
     connect(m_commandTree, &CommandTreeWidget::collectionDuplicateRequested, this, &MainWindow::handleCollectionDuplicateRequested);
     connect(m_commandTree, &CommandTreeWidget::collectionDeleteRequested, this, &MainWindow::handleCollectionDeleteRequested);
     connect(m_commandTree, &CommandTreeWidget::newFolderRequested, this, [this](const QString &folderId) {
@@ -398,10 +401,13 @@ void MainWindow::setupUi()
     connect(m_commandTree, &CommandTreeWidget::noteFileActionRequested, this, &MainWindow::handleNoteFileActionRequested);
     connect(m_commandTree, &CommandTreeWidget::playRequested, this, &MainWindow::handleCommandActivated);
     connect(m_commandTree, &CommandTreeWidget::killRequested, this,
-            [this](const QString &commandId) { handleKillCommandRequested(commandId, false); });
+            [this](const QString &commandId) { stopFromTree(commandId, false); });
+    connect(m_commandTree, &CommandTreeWidget::newInstanceRequested, this, &MainWindow::runNewInstance);
+    connect(m_commandTree, &CommandTreeWidget::instanceRemoveRequested, this, &MainWindow::removeInstance);
     connect(m_commandTree, &CommandTreeWidget::forceStopRequested, this,
-            [this](const QString &commandId) { handleKillCommandRequested(commandId, true); });
-    connect(m_commandTree, &CommandTreeWidget::resetRequested, this, &MainWindow::handleResetCommandRequested);
+            [this](const QString &commandId) { stopFromTree(commandId, true); });
+    connect(m_commandTree, &CommandTreeWidget::resetRequested, this,
+            [this](const QString &id) { handleResetCommandRequested(canonicalRunId(id)); });
     connect(m_commandTree, &CommandTreeWidget::structureChanged, this, &MainWindow::handleTreeStructureChanged);
 
     // Os grupos de ações são reparentados em applyActionGroupPlacement().
@@ -459,7 +465,7 @@ void MainWindow::setupUi()
         if (!m_smartFocus) {
             return;
         }
-        if (commandId != m_connectedTerminalCommandId) {
+        if (canonicalRunId(commandId) != m_connectedTerminalCommandId) {
             handleCommandSelectionChanged(commandId, false);
         }
         revealViewQuietly(layout::view_id::kOutput); // já selecionado e com a aba do Documento à frente: volta a Saída
@@ -481,32 +487,39 @@ void MainWindow::setupUi()
     connect(m_commandTree, &CommandTreeWidget::folderActionActivated, this, &MainWindow::handleFolderActionActivated);
     connect(m_commandTree, &CommandTreeWidget::folderActionContextRequested, this, &MainWindow::showFolderActionMenu);
     // Sem o foco inteligente, saída e documento vêm pelo menu do item e pelos botões do grupo Execução.
-    m_commandTree->setFocusPredicates([this](const QString &commandId) { return !m_smartFocus && canShowOutput(commandId); },
+    m_commandTree->setFocusPredicates([this](const QString &commandId) { return !m_smartFocus && canShowOutput(canonicalRunId(commandId)); },
                                       [this](const QString &itemId) { return !m_smartFocus && !documentTargetFor(itemId).isEmpty(); });
-    connect(m_commandTree, &CommandTreeWidget::commandOutputRequested, this, &MainWindow::showCommandOutput);
+    connect(m_commandTree, &CommandTreeWidget::commandOutputRequested, this,
+            [this](const QString &id) { showCommandOutput(canonicalRunId(id)); });
     connect(m_commandTree, &CommandTreeWidget::documentRequested, this, &MainWindow::showDocumentFor);
     m_commandTree->setOutputMarksEnabled(!m_smartFocus);
     m_commandTree->setInlineActionsEnabled(m_inlineActions);
 
     m_actionSidebar = new ActionSidebar(central);
     connect(m_actionSidebar, &ActionSidebar::playSelectedRequested, this, &MainWindow::triggerPlaySelected);
+    connect(m_actionSidebar, &ActionSidebar::newInstanceSelectedRequested, this, &MainWindow::triggerNewInstanceSelected);
     connect(m_actionSidebar, &ActionSidebar::stopSelectedRequested, this, &MainWindow::triggerStopSelected);
     connect(m_actionSidebar, &ActionSidebar::forceStopSelectedRequested, this, &MainWindow::triggerForceStopSelected);
     connect(m_actionSidebar, &ActionSidebar::resetSelectedRequested, this, &MainWindow::triggerResetSelected);
     connect(m_actionSidebar, &ActionSidebar::editBodySelectedRequested, this, &MainWindow::triggerEditBodySelected);
     connect(m_actionSidebar, &ActionSidebar::showOutputSelectedRequested, this, [this]() {
         const QString id = m_commandTree->currentSelectionId();
-        if (canShowOutput(id)) {
-            showCommandOutput(id);
+        if (canShowOutput(canonicalRunId(id))) {
+            showCommandOutput(canonicalRunId(id));
         }
     });
     connect(m_actionSidebar, &ActionSidebar::showDocumentSelectedRequested, this,
-            [this]() { showDocumentFor(m_commandTree->currentSelectionId()); });
+            [this]() { showDocumentFor(commandOfRow(m_commandTree->currentSelectionId())); });
 
     m_terminalDrawer = new TerminalDrawer(central);
     connect(m_terminalDrawer, &TerminalDrawer::detachedPanelCreated, this, [this](OutputPanel *panel, const QString &commandId) {
-        panel->addHeaderWidget(makeCommandActionStrip(commandId));
+        if (core::isProfileShellCommandId(commandId)) {
+            panel->hideLogButtons();
+        } else {
+            panel->addPinnedHeaderWidget(makeCommandActionStrip(commandId));
+        }
         attachOverlays(panel, commandId);
+        attachProcessInput(panel, commandId);
         connect(panel, &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     });
     connect(m_terminalDrawer->embeddedPanel(), &OutputPanel::discardRequested, this,
@@ -528,6 +541,8 @@ void MainWindow::setupUi()
     });
     connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabActivated, this, &MainWindow::activateOutputTab);
     m_terminalDrawer->outputTabs()->setQuickRunVisible(true);
+    connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::newShellRequested, this, &MainWindow::openDefaultShell);
+    connect(m_terminalDrawer->outputTabs(), &OutputTabsBar::tabRenameRequested, this, &MainWindow::promptRenameTerminal);
     const core::SettingsData outputSettings = m_configManager.loadSettings();
     m_outputTabsPosition = outputSettings.outputTabsPosition;
     m_terminalDrawer->setTabsPosition(m_outputTabsPosition);
@@ -642,7 +657,6 @@ void MainWindow::setupUi()
     // Mesma moldura da Saída (regra "panelCard" em app-stylesheet.cpp).
     auto *treeContainer = new QWidget(central);
     treeContainer->setObjectName(QStringLiteral("panelCard"));
-    installCardLight(treeContainer);
     treeContainer->setAttribute(Qt::WA_StyledBackground, true);
     auto *treeContainerLayout = new QVBoxLayout(treeContainer);
     m_treeContainerLayout = treeContainerLayout;
@@ -661,6 +675,7 @@ void MainWindow::setupUi()
     connect(m_welcomeScreen, &WelcomeScreen::newCommandRequested, this, &MainWindow::handleNewCommandRequested);
     connect(m_welcomeScreen, &WelcomeScreen::checkUpdatesRequested, this, [this]() { showUpdateDialog(); });
     connect(m_welcomeScreen, &WelcomeScreen::closeRequested, this, &MainWindow::handleWelcomeScreenClosed);
+    connect(m_welcomeScreen, &WelcomeScreen::helpRequested, this, &MainWindow::handleWelcomeHelpRequested);
 
     m_horizontalSplitter = new QSplitter(Qt::Horizontal, central);
     m_horizontalSplitter->setObjectName(QStringLiteral("actionsSplitter"));

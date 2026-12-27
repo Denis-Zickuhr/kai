@@ -87,6 +87,7 @@ commands:
   type: "command"
   command: "explorer.exe ."
   ignore_exit_code: true</pre>
+<p><code>history_limit</code> — keeps the command's latest N runs (up to 200) apart from the general history.</p>
 <p><code>auto_run</code> / <code>auto_run_delay_sec</code> — fires automatically when Kai starts:</p>
 <pre>- name: "Start background sync"
   type: "command"
@@ -158,3 +159,5 @@ collections:
 <p>Turn on <b>"Detect generic definitions"</b> in the Import Project dialog — Kai recognizes <code>package.json</code>, <code>docker-compose.yml</code>, <code>requirements.txt</code>/<code>pyproject.toml</code>/<code>manage.py</code>, <code>composer.json</code> and a <code>Makefile</code>, suggesting ready-made commands from them.</p>
 <div class='tip'>Full field reference, every parameter type, complete YAML examples and a generator checklist for AI models: <b>Help → Creation manifesto</b> (also <code>assets/manifesto/kai-manifesto.md</code> in the repository).</div>
 <h3>HTTP defaults for the whole project</h3><p><code>http_defaults</code> (top level, or on a <code>folders:</code> entry for one subfolder) holds <code>headers</code> (a list of <code>name</code>/<code>value</code>, optional <code>enabled: false</code>), <code>auth</code> and <code>options</code> that every HTTP command below it <a href='help://commands_http'>inherits</a>. Put secrets in a variable (<code>token: "{{API_TOKEN}}"</code>), never as literal text.</p>
+<h3>Project folders</h3>
+<p>Instead of one file, a project can be a folder (<code>name.kai/</code> or <code>.kai/</code>) with its commands split across files, plus scripts, collection data, notes and images. A <code>.kai.zip</code> is only a way to send it: extract before use.</p>

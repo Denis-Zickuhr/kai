@@ -4,36 +4,23 @@
 
 #include <optional>
 
-#include "core/config-manager.h"
 #include "ui/layout/layout-model.h"
 
 class QComboBox;
-class QLineEdit;
 class QPushButton;
-class QSlider;
 class QSpinBox;
 
 namespace kai::ui {
 
 class GridPreview;
 
-// Aba "Layout": densidade e cantos, restaurar painéis, grade de painéis (colunas, linhas, absorção das células vazias,
-// com miniatura), posição dos grupos de ações, imagem de fundo da lista e linhas de conexão da árvore.
+// Página "Painéis": restaurar o layout e a grade de painéis (colunas, linhas, absorção das células vazias, com miniatura).
 class LayoutTab : public QWidget {
     Q_OBJECT
 
 public:
-    explicit LayoutTab(const core::SettingsData &currentSettings, QWidget *parent = nullptr);
+    explicit LayoutTab(QWidget *parent = nullptr);
 
-    QComboBox *densityField() const { return m_densityField; }
-    QComboBox *cornerStyleField() const { return m_cornerStyleField; }
-    QComboBox *treeConnectorStyleField() const { return m_treeConnectorStyleField; }
-    QComboBox *treeLookField() const { return m_treeLookField; }
-    QLineEdit *commandsBgImageField() const { return m_commandsBgImageField; }
-    QSlider *commandsBgOpacityField() const { return m_commandsBgOpacityField; }
-    QComboBox *itemActionsPlacementField() const { return m_itemActionsPlacementField; }
-    QComboBox *displayActionsPlacementField() const { return m_displayActionsPlacementField; }
-    QComboBox *executionActionsPlacementField() const { return m_executionActionsPlacementField; }
     QPushButton *restoreLayoutButton() const { return m_restoreLayoutButton; }
     QSpinBox *gridColsField() const { return m_gridCols; }
     QSpinBox *gridRowsField() const { return m_gridRows; }
@@ -44,6 +31,9 @@ public:
     void setLayoutModel(const layout::LayoutModel &model);
     // O rascunho da grade (colunas, linhas, modo, tamanhos Fit) difere do layout de agora?
     bool gridDirty() const;
+    // O rascunho da grade como texto (vazio se igual ao layout de agora).
+    QByteArray gridState() const;
+    const layout::LayoutModel &draftModel() const { return m_layoutModel; }
     // Confirma o rascunho: emite gridChangeRequested (e um zoneSpanRequested por célula esticada). Descartar = não chamar.
     void commitGrid();
 
@@ -55,15 +45,6 @@ signals:
     void zoneSpanRequested(int row, int col, int colSpan, int rowSpan);
 
 private:
-    QComboBox *m_densityField = nullptr;
-    QComboBox *m_cornerStyleField = nullptr;
-    QComboBox *m_treeConnectorStyleField = nullptr;
-    QComboBox *m_treeLookField = nullptr;
-    QLineEdit *m_commandsBgImageField = nullptr;
-    QSlider *m_commandsBgOpacityField = nullptr;
-    QComboBox *m_itemActionsPlacementField = nullptr;
-    QComboBox *m_displayActionsPlacementField = nullptr;
-    QComboBox *m_executionActionsPlacementField = nullptr;
     QPushButton *m_restoreLayoutButton = nullptr;
     QSpinBox *m_gridCols = nullptr;
     QSpinBox *m_gridRows = nullptr;

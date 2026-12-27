@@ -1,5 +1,5 @@
 #include <QTest>
-#include <QCheckBox>
+#include <QRadioButton>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -22,11 +22,6 @@ QPushButton *okButton(QDialog &dialog)
 QComboBox *combo(QDialog &dialog, const char *name)
 {
     return dialog.findChild<QComboBox *>(QString::fromLatin1(name));
-}
-
-QCheckBox *toggle(QDialog &dialog, const char *name)
-{
-    return dialog.findChild<QCheckBox *>(QString::fromLatin1(name));
 }
 
 InlineCodeField *code(QDialog &dialog, const char *name)
@@ -200,13 +195,12 @@ private slots:
         p.name = QStringLiteral("x");
         p.required = true;
         ParameterRowDialog dialog(p, {}, {}, {});
-        auto *required = toggle(dialog, "paramRequiredSwitch");
-        auto *optional = toggle(dialog, "paramOptionalSwitch");
+        auto *required = dialog.findChild<QRadioButton *>(QStringLiteral("paramRequiredRadio"));
+        auto *optional = dialog.findChild<QRadioButton *>(QStringLiteral("paramOptionalRadio"));
+        QVERIFY(required && optional);
         QVERIFY(required->isChecked());
-        QVERIFY(required->isEnabled());
 
         optional->setChecked(true);
-        QVERIFY(!required->isEnabled());
         QVERIFY(!required->isChecked());
         const Parameter r = dialog.result();
         QVERIFY(r.optional);

@@ -220,7 +220,7 @@ QString MainWindow::resolveTargetFolderId() const
         }
     }
 
-    const QString activeRootId = m_commandTree->currentRootFolderId();
+    const QString activeRootId = m_commandTree->currentFolderId();
     if (!activeRootId.isEmpty()) {
         return activeRootId;
     }
@@ -342,8 +342,11 @@ void MainWindow::applyBundleContext(QWidget *editor, const QString &folderId)
 
 void MainWindow::handleNewFolderRequested()
 {
+    dismissWhatsNew();
     // Sugere a pasta pai pela seleção/aba atual; o usuário pode trocar antes de salvar.
-    const QString suggestedParentId = resolveTargetFolderId();
+    // Na grade de cards, uma pasta nova é um card novo (raiz), não filha do card marcado.
+    const QString suggestedParentId = m_explicitCreateFolderId.isEmpty() && m_commandTree->isCardsHome()
+        ? QString() : resolveTargetFolderId();
     FolderEditorDialog dialog(m_commandsData.folders, this, nullptr, suggestedParentId,
                               m_configManager.loadSettings().terminalProfiles, m_commandsData.commands);
     if (dialog.exec() != QDialog::Accepted) {
@@ -360,6 +363,7 @@ void MainWindow::handleNewFolderRequested()
 
 void MainWindow::handleNewCommandRequested()
 {
+    dismissWhatsNew();
     createCommandFlow(false);
 }
 
@@ -543,6 +547,16 @@ void MainWindow::handleEditRequested(const QString &itemId, bool isFolder)
         FolderEditorDialog dialog(m_commandsData.folders, this, &existing, QString(),
                                   m_configManager.loadSettings().terminalProfiles, m_commandsData.commands);
         applyBundleContext(&dialog, existing.id);
+        dialog.setApplyHandler([this, itemId](const core::Folder &folder) {
+            for (core::Folder &current : m_commandsData.folders) {
+                if (current.id == itemId) {
+                    current = folder;
+                    persistCommands();
+                    return true;
+                }
+            }
+            return false;
+        });
         const int rc = dialog.exec();
 
         // Botão "Excluir Pasta" do diálogo: mesmo fluxo de flags do menu contextual.
@@ -611,6 +625,21 @@ void MainWindow::handleEditRequested(const QString &itemId, bool isFolder)
             dialog.setAvailableCollections(m_collections);
             dialog.setAvailableDynamicVarNames(availableDynamicVarNames());
             applyBundleContext(&dialog, working.folderId);
+            dialog.setApplyHandler([this, &dialog, id = existing.id](const core::Command &changed) {
+                if (hasDuplicateCommandName(changed.folderId, changed.name, id)) {
+                    QMessageBox::warning(&dialog, utils::tr(QStringLiteral("command.error.duplicate_name.title")),
+                        utils::tr(QStringLiteral("command.error.duplicate_name.body")));
+                    return false;
+                }
+                for (core::Command &current : m_commandsData.commands) {
+                    if (current.id == id) {
+                        current = changed;
+                        persistCommands();
+                        return true;
+                    }
+                }
+                return false;
+            });
             if (dialog.exec() != QDialog::Accepted) {
                 return; // cancelou
             }
@@ -1017,6 +1046,21 @@ void MainWindow::handleCollectionEditRequested(const QString &collectionId)
     }
     const QString existingId = m_collections.at(index).id;
     CollectionEditorDialog dialog(m_collections.at(index), m_commandsData.folders, this);
+    dialog.setApplyHandler([this, &dialog, existingId](const core::Collection &changed) {
+        if (hasDuplicateCollectionName(changed.folderId, changed.name, existingId)) {
+            QMessageBox::warning(&dialog, utils::tr(QStringLiteral("collection.error.duplicate_name.title")),
+                utils::tr(QStringLiteral("collection.error.duplicate_name.body")));
+            return false;
+        }
+        for (core::Collection &current : m_collections) {
+            if (current.id == existingId) {
+                current = changed;
+                persistCollections();
+                return true;
+            }
+        }
+        return false;
+    });
     core::Collection built;
     while (true) {
         if (dialog.exec() != QDialog::Accepted) {
@@ -1089,6 +1133,16 @@ void MainWindow::handleQuickEditBodyRequested(const QString &commandId)
     }
 
     QuickHttpEditDialog dialog(command.name, *command.httpConfig, this);
+    dialog.setApplyHandler([this, commandId](const core::HttpConfig &config) {
+        for (core::Command &current : m_commandsData.commands) {
+            if (current.id == commandId) {
+                current.httpConfig = config;
+                persistCommands();
+                return true;
+            }
+        }
+        return false;
+    });
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -1107,6 +1161,16 @@ void MainWindow::handleQuickEditFolderRequested(const QString &folderId)
             continue;
         }
         QuickFolderHttpEditDialog dialog(folder.name, folder.httpDefaults, this);
+        dialog.setApplyHandler([this, folderId](const core::HttpDefaults &defaults) {
+            for (core::Folder &current : m_commandsData.folders) {
+                if (current.id == folderId) {
+                    current.httpDefaults = defaults;
+                    persistCommands();
+                    return true;
+                }
+            }
+            return false;
+        });
         if (dialog.exec() != QDialog::Accepted) {
             return;
         }

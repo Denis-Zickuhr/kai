@@ -203,15 +203,24 @@ void OutputPanel::setProcessPid(qint64 pid)
 {
     m_processPid = pid;
     const bool has = pid > 0;
-    m_statusBadge->setToolTip(has
-        ? utils::tr(QStringLiteral("output.copy_pid")).arg(pid)
-        : QString());
     m_statusBadge->setCursor(has ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    refreshStatusTooltip();
+}
+
+void OutputPanel::refreshStatusTooltip()
+{
+    m_statusBadge->setToolTip(m_processPid > 0
+        ? m_statusText + QStringLiteral(" · ") + utils::tr(QStringLiteral("output.copy_pid")).arg(m_processPid)
+        : m_statusText);
 }
 
 void OutputPanel::setStatus(OutputStatus status)
 {
     m_status = status;
+    if (m_liveInput) {
+        setInputEnabled(status == OutputStatus::Running);
+        setInteractiveAcceptingInput(status == OutputStatus::Running);
+    }
     updateBodyStackPage();
     if (status == OutputStatus::Running) {
         m_formattedView->flush(); // o que sobrou da execução anterior ainda conta para a trava dela
@@ -242,14 +251,19 @@ void OutputPanel::setStatus(OutputStatus status)
         return;
     }
     m_appliedStatusKey = appliedKey;
-    m_statusDot->setStyleSheet(QStringLiteral(
-        "background-color: %1; border-radius: %2px;").arg(dotColor.name()).arg(tk::radiusSm()));
-    m_statusLabel->setText(ucFirst(label));
+    const QString icon = status == OutputStatus::Running ? QStringLiteral("activity")
+        : status == OutputStatus::Success ? QStringLiteral("circle-check")
+        : status == OutputStatus::Error   ? QStringLiteral("circle-x")
+        : status == OutputStatus::Skipped ? QStringLiteral("skip-forward")
+                                          : QStringLiteral("circle");
+    m_statusIcon->setPixmap(LucideIcons::icon(icon, dotColor, 16).pixmap(16, 16));
+    m_statusIcon->setProperty("kaiIcon", icon);
+    m_statusText = ucFirst(label);
+    refreshStatusTooltip();
     m_statusBadge->setProperty("kaiState", state);
     m_statusBadge->style()->unpolish(m_statusBadge);
     m_statusBadge->style()->polish(m_statusBadge);
 
-    m_statusLabel->adjustSize();
     m_statusBadge->adjustSize();
     if (auto *badgeLayout = m_statusBadge->layout()) {
         badgeLayout->invalidate();
@@ -264,6 +278,7 @@ void OutputPanel::setStatus(OutputStatus status)
         m_header->layout()->activate();
     }
 
+    placeToolsDock();
     if (m_header) {
         m_header->updateGeometry();
         m_header->update();
@@ -288,6 +303,11 @@ void OutputPanel::setStatus(OutputStatus status)
 
 void OutputPanel::setInputEnabled(bool enabled)
 {
+    // Chamado a cada pedaço de saída: sem mudança não há o que refazer. Reaplicar as opções sobre o documento inteiro
+    // levava ~26 ms por pedaço e travava a janela com apps que redesenham a tela sem parar.
+    if (m_inputField->isEnabled() == enabled && m_inputFooter->isHidden() == !(m_bodyVisible && enabled)) {
+        return;
+    }
     m_inputField->setEnabled(enabled);
     m_inputFooter->setVisible(m_bodyVisible && enabled);
     updateBodyStackPage();
@@ -323,6 +343,9 @@ bool OutputPanel::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_outputContainer && event->type() == QEvent::Resize) {
         repositionOutputSearchOverlay();
+    }
+    if (watched == m_bodyStack && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) {
+        placeToolsDock();
     }
     // Roda do mouse na área livre do cabeçalho rola abas + ações na horizontal (barra escondida).
     if (m_headerScroll && watched == m_headerScroll->viewport() && event->type() == QEvent::Wheel) {

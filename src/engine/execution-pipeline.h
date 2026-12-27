@@ -163,6 +163,9 @@ public:
 
 signals:
     void logMessage(const QString &commandId, const QString &text, bool isError);
+    // Um hook de cleanup destacado está escrevendo em `outputFile` (ver DetachedOutputFollower). Só com alguém ligado
+    // aqui a saída é guardada; quem liga é dono de acompanhar e apagar o arquivo.
+    void detachedOutputStarted(const QString &hookId, const QString &outputFile, qint64 pid);
     // Um responsor "como ação" casou: a UI oferece `response`; nada é enviado sozinho.
     void responderOffered(const QString &commandId, const QString &name, const QString &response);
     // Resultado HTTP estruturado (status, headers, tempo, corpo, request) para as abas; logMessage segue para o terminal.

@@ -21,8 +21,8 @@ const Table &commandTable()
         F("working_dir", S::Machine),            // diretório de trabalho próprio (gravado por helper)
         F("http_config", S::Portable),           // atenção: cabeçalhos podem carregar tokens (lacuna conhecida)
         F("is_background", S::Portable), F("hidden", S::Portable), F("hide_on_run", S::Portable),
-        F("capture_env", S::Portable), F("declared_env_vars", S::Portable), F("open_last_link", S::Portable),
-        F("interactive_terminal", S::Portable), F("formatted_output", S::Portable), F("terminal_actions", S::Portable), F("compact_output", S::Portable),
+        F("capture_env", S::Portable), F("declared_env_vars", S::Portable), F("open_last_link", S::Portable), F("instance_name", S::Portable),
+        F("interactive_terminal", S::Portable), F("formatted_output", S::Portable), F("terminal_actions", S::Portable), F("history_limit", S::Portable), F("compact_output", S::Portable),
         F("ignore_exit_code", S::Portable),
         F("kip", S::Portable), F("kip_window", S::Portable), F("kip_auto_close", S::Portable),
         F("kip_auto_close_delay_sec", S::Portable),

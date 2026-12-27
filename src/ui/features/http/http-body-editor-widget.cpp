@@ -40,6 +40,7 @@ HttpBodyEditorWidget::HttpBodyEditorWidget(QWidget *parent)
 
     // "BODY" + tipo + formatar, na mesma linha.
     auto *row = new QHBoxLayout();
+    m_typeRow = row;
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(utils::tokens::space(1));
     m_label = new QLabel(utils::tr(QStringLiteral("command.group.body")).toUpper(), this);
@@ -223,6 +224,14 @@ void HttpBodyEditorWidget::formatJson()
 void HttpBodyEditorWidget::setLabelVisible(bool visible)
 {
     m_label->setVisible(visible);
+}
+
+void HttpBodyEditorWidget::setFillHeight()
+{
+    // O espaçador sai de antes do tipo e vai para depois dele.
+    delete m_typeRow->takeAt(1);
+    m_typeRow->insertStretch(m_typeRow->indexOf(m_formatButton));
+    m_text->setFillHeight(true);
 }
 
 void HttpBodyEditorWidget::setBodyType(core::HttpBodyType type)

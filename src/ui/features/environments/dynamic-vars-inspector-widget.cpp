@@ -295,6 +295,7 @@ void DynamicVarsInspectorWidget::editRowViaForm(const RowInfo &row)
     auto *valueField = new QLineEdit(row.value, &dialog);
     form->addRow(utils::tr(QStringLiteral("dynamic_vars.field.value")), valueField);
     auto *secretField = new QCheckBox(utils::tr(QStringLiteral("dynamic_vars.field.secret")), &dialog);
+    secretField->setProperty("kaiRole", QStringLiteral("switch"));
     secretField->setChecked(row.secret);
     valueField->setEchoMode(row.secret ? QLineEdit::Password : QLineEdit::Normal);
     connect(secretField, &QCheckBox::toggled, valueField, [valueField](bool on) {
@@ -308,6 +309,7 @@ void DynamicVarsInspectorWidget::editRowViaForm(const RowInfo &row)
     form->addRow(utils::tr(QStringLiteral("dynamic_vars.column.scope")), scopeLabel);
 
     auto *persistField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.persist")), &dialog);
+    persistField->setProperty("kaiRole", QStringLiteral("switch"));
     persistField->setChecked(row.persisted);
     form->addRow(QString(), persistField);
 

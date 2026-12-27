@@ -16,6 +16,8 @@
 <p>The <b>chevron</b> next to the <i>Commands</i> tab (and the <i>Commands</i> row of the <b>View</b> menu, which opens as a submenu) lists your <b>extra trees</b>: other command trees, each with <b>fixed filters</b>, shown as panels you can move, float and close like any other. The main tree stays as it is.</p>
 <p><b>New tree…</b> asks for a name, an icon and what to show, in any combination: the ticked <b>folders</b> (a ticked folder becomes the root of the tree), the <b>types</b> (commands, HTTP, pipelines, collections, notes), <b>only running</b>, <b>show hidden</b> and a fixed <b>filter</b> text (the same fuzzy match as the search). Folders and parent commands that hold a matching item stay as context.</p>
 <p>An extra tree is a view of the same data: running state, marks, the context menu and the inline actions work as in the main tree, and selecting an item there selects it in the main tree (so the Output and the Document follow). <b>Dragging reorders for real</b>: the order is the same as in the main tree; what is filtered out keeps its place and the visible items trade the positions they already had. <i>Edit tree</i> changes the filters of an open tree on the spot, and the dialog has <b>Delete tree</b>. The definitions live in <code>tree-views.json</code> (personal, never exported) and where each panel sits is saved in <code>layout.json</code>.</p>
+<h3>Folders as cards (experimental)</h3>
+<p><b>Settings → Layout → Browse folders as cards</b> (off by default) swaps tabs and tree rows for a file-explorer grid. One click selects, a double click or <code>Enter</code> opens or runs, <code>Backspace</code> goes up.</p>
 <h3>Moving panels</h3>
 <ul>
 <li><b>View → Rearrange panels</b> is on by default: every cell shows its tab strip (turn it off to hide it on cells with a single panel).</li>
@@ -26,11 +28,11 @@
 <h3>Maximize, collapse, float</h3>
 <ul>
 <li><b>Maximize</b>: double click the tab, the menu or <b>Ctrl+Shift+M</b>. The old <i>focus mode</i> is the Output maximized.</li>
-<li><b>Collapse to the side</b> (cells on the edge of the grid only): the cell becomes a thin strip of icons on that edge; click one and the panel opens beside the content, pushing it aside; drag the divider to resize it and the strip's icons already switch panels, so the opened cell shows no tabs; click the icon again to close it. The strip comes back open after a restart.</li>
+<li><b>Collapse to the side</b> (cells on the edge of the grid only): the cell becomes a thin strip of icons on that edge; click one and the panel opens beside the content, pushing it aside; drag the divider to resize it and the strip's icons already switch panels, so the opened cell shows no tabs; click the icon again to close it. Right-click an icon to expand the cell back. The strip comes back open after a restart.</li>
 <li><b>Float</b>: the panel gets its own window with an <i>always on top</i> pin and a <i>dock back</i> button. Floating windows <b>hide with Kai and only return with it</b> — they never appear by themselves.</li>
 </ul>
 <h3>Perspectives</h3>
-<p><b>View → Perspectives</b>: <i>Runner</i> (default), <i>Classic</i> (list on top, Output below), <i>Compact</i> (only commands), <i>HTTP</i> (commands + a wide Output on the right), <i>Reading</i> (the Document on top of the Output, next to the list), <i>Triple</i> (list | Output | Document), <i>Quad</i> (four panels in a 2 × 2 grid) and your own — <i>Save current layout…</i>. Kai never switches perspective by itself.</p>
+<p><b>View → Perspectives</b>: <i>Runner</i> (default), <i>Classic</i> (list on top, Output below), <i>Compact</i> (only commands), <i>Terminal</i> (only the Output), <i>HTTP</i> (commands + a wide Output on the right), <i>Reading</i> (the Document on top of the Output, next to the list), <i>Triple</i> (list | Output | Document), <i>Quad</i> (four panels in a 2 × 2 grid) and your own — <i>Save current layout…</i>. Kai never switches perspective by itself.</p>
 <h3>Runs side by side and pinned KIP</h3>
 <p>Drag a tab <b>out of the Output bar</b> onto a cell (or right click it → <i>Open in a panel</i>): that run gets its own live panel, so two logs are visible at once. Right click a <a href='help://kip'>KIP</a> command → <i>Pin as panel</i> to make it a permanent mini-app of the window; until you run it, it shows a <b>Run</b> button — nothing runs on its own.</p>
 <h3>Keyboard</h3>

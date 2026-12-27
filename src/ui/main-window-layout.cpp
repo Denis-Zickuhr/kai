@@ -394,6 +394,7 @@ void MainWindow::setupLayout()
     if (auto *contentLayout = qobject_cast<QVBoxLayout *>(m_content->layout())) {
         contentLayout->addWidget(m_dock, 1);
     }
+    m_dock->setFooter(m_statusLine); // as faixas laterais passam ao lado dela, até o chão
     m_layoutController = new LayoutController(m_dock, m_layoutStore, {}, this, this);
     connect(m_dock, &DockHost::maximizedChanged, this, &MainWindow::syncCommandsCollapsed);
     connect(m_dock, &DockHost::restoreRequested, this, &MainWindow::restoreDefaultLayout);
@@ -401,6 +402,7 @@ void MainWindow::setupLayout()
         applyDrawerPosition();
         syncDocumentPlacement();
         updateTreeBorderResizeHandles();
+        updateStatusLineVisibility();
     });
     connect(m_topBar->viewMenu(), &QMenu::aboutToShow, this,
             [this]() { m_layoutController->populateViewMenu(m_topBar->viewMenu()); });
@@ -599,7 +601,9 @@ void MainWindow::registerPanelViews()
     aiChat.factory = [this]() -> QWidget * {
         m_aiChat = new AiChatWindow(m_agentHost, nullptr, true);
         m_aiChat->setEmbedded(true);
-        return wrapInPanelCard(m_aiChat, QSize(kAiChatMinWidth, 300));
+        QWidget *card = wrapInPanelCard(m_aiChat, QSize(kAiChatMinWidth, 300));
+        layout::setPanelCardFlush(card);
+        return card;
     };
     m_viewRegistry->registerView(aiChat);
 
@@ -651,7 +655,11 @@ QWidget *MainWindow::createMirrorPanel(const QString &commandId, bool kip)
     const bool ownsOutput = it != m_commandsById.constEnd() && panelOwnsOutput(*it);
     panel->setFormattedOutput(it != m_commandsById.constEnd() && it->formattedOutput && !kipCommand);
     panel->setAcceptsInput(ownsOutput && !kipCommand);
-    panel->output()->addHeaderWidget(makeCommandActionStrip(commandId));
+    if (core::isProfileShellCommandId(commandId)) {
+        panel->output()->hideLogButtons();
+    } else {
+        panel->output()->addPinnedHeaderWidget(makeCommandActionStrip(commandId));
+    }
     attachOverlays(panel->output(), commandId);
     connect(panel->output(), &OutputPanel::discardRequested, this, [this, commandId]() { discardStoredOutput(commandId); });
     OutputPanel *embedded = m_terminalDrawer->embeddedPanel();
@@ -666,24 +674,7 @@ QWidget *MainWindow::createMirrorPanel(const QString &commandId, bool kip)
             }
             m_terminalDrawer->setKipPinned(commandId, true);
         } else {
-            // Sem a Saída por perto, o campo de resposta do painel fala com o processo do comando.
-            OutputPanel *output = panel->output();
-            connect(output, &OutputPanel::commandEntered, this, [this, commandId](const QString &text) {
-                if (engine::ProcessRunner *runner = runnerForCommandId(commandId); runner && runner->isRunning()) {
-                    consumeReplyActions(commandId);
-                    runner->writeToStdin(text);
-                }
-            });
-            connect(output, &OutputPanel::interruptRequested, this, [this, commandId]() {
-                if (engine::ProcessRunner *runner = runnerForCommandId(commandId); runner && runner->isRunning()) {
-                    runner->writeRaw(QStringLiteral("\x03"));
-                }
-            });
-            connect(output, &OutputPanel::eofRequested, this, [this, commandId]() {
-                if (engine::ProcessRunner *runner = runnerForCommandId(commandId); runner && runner->isRunning()) {
-                    runner->writeRaw(QStringLiteral("\x04"));
-                }
-            });
+            attachProcessInput(panel->output(), commandId);
         }
         // Sem outro painel do mesmo comando, a Saída embutida volta a poder mostrar a view. O contexto é a Saída (não a
         // janela): ao fechar o app o painel morre durante a destruição da janela.
@@ -722,6 +713,7 @@ ActionSidebar *MainWindow::makeCommandActionStrip(const QString &commandId)
     strip->setFocusActions(false, false, false);
     strip->applyAccentColor(QColor(utils::tokens::accent()));
     connect(strip, &ActionSidebar::playSelectedRequested, this, [this, commandId]() { handleCommandActivated(commandId); });
+    connect(strip, &ActionSidebar::newInstanceSelectedRequested, this, [this, commandId]() { runNewInstance(commandId); });
     connect(strip, &ActionSidebar::stopSelectedRequested, this, [this, commandId]() { handleKillCommandRequested(commandId); });
     connect(strip, &ActionSidebar::forceStopSelectedRequested, this,
             [this, commandId]() { handleKillCommandRequested(commandId, /*force=*/true); });
@@ -742,6 +734,7 @@ void MainWindow::refreshCommandActionStrips()
         const bool known = found != m_commandsById.constEnd();
         strip->setRowContext(known, known, isCommandRunning(id), m_failedCommandIds.contains(id),
                              known && found->type == core::CommandType::Http);
+        strip->setCanAddInstance(known && supportsInstances(id));
     }
 }
 
@@ -813,6 +806,53 @@ void MainWindow::forEachMirror(const QString &commandId, const std::function<voi
             action(it.value().data());
         }
     }
+}
+
+void MainWindow::attachProcessInput(OutputPanel *panel, const QString &commandId)
+{
+    const auto it = m_commandsById.constFind(commandId);
+    if (it == m_commandsById.constEnd() || it->type != core::CommandType::Command || core::showsKipView(*it)) {
+        return;
+    }
+    const auto running = [this, commandId]() -> engine::ProcessRunner * {
+        engine::ProcessRunner *runner = runnerForCommandId(commandId);
+        return runner && runner->isRunning() ? runner : nullptr;
+    };
+    connect(panel, &OutputPanel::commandEntered, this, [this, commandId, running](const QString &text) {
+        if (engine::ProcessRunner *runner = running()) {
+            consumeReplyActions(commandId);
+            runner->writeToStdin(text);
+        }
+    });
+    connect(panel, &OutputPanel::interruptRequested, this, [running]() {
+        if (engine::ProcessRunner *runner = running()) {
+            runner->writeRaw(QStringLiteral("\x03"));
+        }
+    });
+    connect(panel, &OutputPanel::eofRequested, this, [running]() {
+        if (engine::ProcessRunner *runner = running()) {
+            runner->writeRaw(QStringLiteral("\x04"));
+        }
+    });
+    panel->setLiveInput(true);
+    const bool alive = running() != nullptr;
+    panel->setInputEnabled(alive);
+    if (!it->interactiveTerminal) {
+        return;
+    }
+    connect(panel, &OutputPanel::rawTerminalInput, this, [running](const QByteArray &data) {
+        if (engine::ProcessRunner *runner = running()) {
+            runner->writeRawBytes(data);
+        }
+    });
+    connect(panel, &OutputPanel::terminalSizeChanged, this, [running](int rows, int cols) {
+        if (engine::ProcessRunner *runner = running()) {
+            runner->resizePty(rows, cols);
+        }
+    });
+    panel->setInteractiveMode(true);
+    panel->resetInteractiveAndReplay(m_commandLogs.value(commandId));
+    panel->setInteractiveAcceptingInput(alive);
 }
 
 void MainWindow::setMirrorStatus(const QString &commandId, ExecutionStatus status)
@@ -941,7 +981,7 @@ void MainWindow::syncDocumentPlacement()
     if (!m_commandTree) {
         return;
     }
-    const QString id = m_commandTree->currentSelectionId();
+    const QString id = commandOfRow(m_commandTree->currentSelectionId());
     if (id.isEmpty()) {
         return;
     }

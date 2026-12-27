@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/command-editor/execution-conditions-editor-widget.h"
 #include "ui/features/environments/env-extractors-editor-widget.h"
@@ -16,7 +18,7 @@ namespace kai::ui {
 // Extractors (só HTTP); setExecutionMode() controla a visibilidade.
 void CommandEditorDialog::buildExtractorsTab()
 {
-    auto *extractorsLayout = addNavPage(utils::tr(QStringLiteral("command.group.response")), QStringLiteral("braces"));
+    auto *extractorsLayout = addNavPage(utils::tr(QStringLiteral("command.group.response")), utils::tr(QStringLiteral("editor.group.request")));
     m_navRowExtractors = m_sideNav->count() - 1;
     m_extractorsCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.extractors")), this);
     m_extractorsCard->setEmptyStateText(utils::tr(QStringLiteral("command_editor.extractors.empty_state")));

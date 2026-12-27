@@ -2,6 +2,7 @@
 
 #include "ui/shared/dialog-utils.h"
 #include "ui/shared/lucide-icons.h"
+#include "ui/shared/whats-new.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 #include "utils/action-shortcuts.h"
@@ -21,10 +22,8 @@
 #include <QPixmap>
 #include <QDir>
 #include <QFile>
+#include "kai-build-version.h"
 
-#ifndef KAI_VERSION_STRING
-#define KAI_VERSION_STRING "dev"
-#endif
 
 namespace kai::ui {
 
@@ -64,7 +63,8 @@ QWidget *buildFeatureChip(QWidget *parent, const QString &iconName, const QStrin
     chip->setAttribute(Qt::WA_StyledBackground, true);
     chip->setStyleSheet(QStringLiteral(
         "QWidget#welcomeFeatureChip { border: 1px solid %1; border-radius: %2px; background-color: %3; }")
-        .arg(color.name(), QString::number(utils::tokens::radiusLg()), utils::tokens::surface()));
+        .arg(color.name(), QString::number(utils::tokens::radiusMdForHeight(utils::tokens::controlHeight())),
+             utils::tokens::surface()));
     auto *layout = new QHBoxLayout(chip);
     layout->setContentsMargins(utils::tokens::space(2), utils::tokens::space(1),
                                 utils::tokens::space(3), utils::tokens::space(1));
@@ -102,7 +102,7 @@ QWidget *buildStepCard(QWidget *parent, int number,
     card->setAttribute(Qt::WA_StyledBackground, true);
     card->setStyleSheet(QStringLiteral(
         "QWidget#welcomeStepCard { border: 1px solid %1; border-radius: %2px; background-color: %3; }")
-        .arg(utils::tokens::accent()).arg(utils::tokens::radiusMd()).arg(utils::tokens::surface()));
+        .arg(utils::tokens::borderColor()).arg(utils::tokens::radiusMd()).arg(utils::tokens::surface()));
 
     auto *layout = new QHBoxLayout(card);
     layout->setContentsMargins(utils::tokens::space(3), utils::tokens::space(3),
@@ -152,6 +152,14 @@ WelcomeScreen::WelcomeScreen(QWidget *parent)
     m_root = new QWidget(this);
     hostLayout->addWidget(m_root);
     buildContent(m_root);
+}
+
+void WelcomeScreen::setUpdateMode(bool update)
+{
+    if (m_updateMode != update) {
+        m_updateMode = update;
+        applyTheme();
+    }
 }
 
 void WelcomeScreen::applyTheme()
@@ -241,7 +249,8 @@ void WelcomeScreen::buildContent(QWidget *root)
 
     auto *titleRow = new QHBoxLayout();
     titleRow->setSpacing(utils::tokens::space(2));
-    auto *title = new QLabel(utils::tr(QStringLiteral("welcome.title")), headerTextCol);
+    auto *title = new QLabel(m_updateMode ? utils::tr(QStringLiteral("welcome.updated.title"))
+                                          : utils::tr(QStringLiteral("welcome.title")), headerTextCol);
     title->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt; font-weight: 700;")
         .arg(utils::tokens::fg()).arg(utils::tokens::fontSizeTitlePt() + 6));
     titleRow->addWidget(title, 0, Qt::AlignVCenter);
@@ -253,7 +262,7 @@ void WelcomeScreen::buildContent(QWidget *root)
         "background-color: rgba(%1,%2,%3,%4); color: %5; border-radius: %6px;"
         " padding: 2px %7px; font-weight: 600; font-size: %8pt;")
         .arg(accentTint.red()).arg(accentTint.green()).arg(accentTint.blue()).arg(accentTint.alpha())
-        .arg(utils::tokens::accent()).arg(utils::tokens::radiusLg()).arg(utils::tokens::space(2))
+        .arg(utils::tokens::accent()).arg(utils::tokens::radiusSm()).arg(utils::tokens::space(2))
         .arg(utils::tokens::fontSizeSmallPt()));
     titleRow->addWidget(versionPill, 0, Qt::AlignVCenter);
     // Link (QLabel), não botão: os botões da tela são os passos.
@@ -268,86 +277,180 @@ void WelcomeScreen::buildContent(QWidget *root)
     titleRow->addStretch(1);
     headerTextLayout->addLayout(titleRow);
 
-    auto *subtitle = new QLabel(utils::tr(QStringLiteral("welcome.subtitle")), headerTextCol);
+    auto *subtitle = new QLabel(m_updateMode ? utils::tr(QStringLiteral("welcome.updated.subtitle"))
+                                             : utils::tr(QStringLiteral("welcome.subtitle")), headerTextCol);
     subtitle->setWordWrap(true);
     subtitle->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt;")
         .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizePt()));
     headerTextLayout->addWidget(subtitle);
 
-    auto *chipsRow = new QHBoxLayout();
-    chipsRow->setSpacing(utils::tokens::space(2));
-    chipsRow->addWidget(buildFeatureChip(headerTextCol, QStringLiteral("zap"),
-        utils::tr(QStringLiteral("welcome.chip.shortcut"))));
-    chipsRow->addWidget(buildFeatureChip(headerTextCol, QStringLiteral("key"),
-        utils::tr(QStringLiteral("welcome.chip.envvars"))));
-    chipsRow->addWidget(buildFeatureChip(headerTextCol, QStringLiteral("leaf"),
-        utils::tr(QStringLiteral("welcome.chip.lightweight"))));
-    chipsRow->addStretch(1);
-    headerTextLayout->addLayout(chipsRow);
+    if (!m_updateMode) {
+        auto *chipsRow = new QHBoxLayout();
+        chipsRow->setSpacing(utils::tokens::space(2));
+        chipsRow->addWidget(buildFeatureChip(headerTextCol, QStringLiteral("zap"),
+            utils::tr(QStringLiteral("welcome.chip.shortcut"))));
+        chipsRow->addWidget(buildFeatureChip(headerTextCol, QStringLiteral("key"),
+            utils::tr(QStringLiteral("welcome.chip.envvars"))));
+        chipsRow->addWidget(buildFeatureChip(headerTextCol, QStringLiteral("leaf"),
+            utils::tr(QStringLiteral("welcome.chip.lightweight"))));
+        chipsRow->addStretch(1);
+        headerTextLayout->addLayout(chipsRow);
+    }
 
     headerRow->addWidget(headerTextCol, 1);
     layout->addLayout(headerRow);
 
-    auto *columnsRow = new QHBoxLayout();
-    columnsRow->setSpacing(utils::tokens::space(6));
-    layout->addLayout(columnsRow);
+    if (m_updateMode) {
+        layout->addWidget(buildWhatsNew(centerCol));
+    } else {
+        auto *columnsRow = new QHBoxLayout();
+        columnsRow->setSpacing(utils::tokens::space(6));
+        layout->addLayout(columnsRow);
 
-    auto *stepsCol = makeTransparentContainer(centerCol);
-    auto *stepsColLayout = new QVBoxLayout(stepsCol);
-    stepsColLayout->setContentsMargins(0, 0, 0, 0);
-    stepsColLayout->setSpacing(utils::tokens::space(3));
-    columnsRow->addWidget(stepsCol, 3);
+        auto *stepsCol = makeTransparentContainer(centerCol);
+        auto *stepsColLayout = new QVBoxLayout(stepsCol);
+        stepsColLayout->setContentsMargins(0, 0, 0, 0);
+        stepsColLayout->setSpacing(utils::tokens::space(3));
+        columnsRow->addWidget(stepsCol, 3);
 
-    auto *getStartedTitle = new QLabel(utils::tr(QStringLiteral("welcome.getstarted.title")), stepsCol);
-    getStartedTitle->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt; font-weight: 600; letter-spacing: 0.5px;")
-        .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizeSmallPt()));
-    stepsColLayout->addWidget(getStartedTitle);
+        auto *getStartedTitle = new QLabel(utils::tr(QStringLiteral("welcome.getstarted.title")), stepsCol);
+        getStartedTitle->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt; font-weight: 600; letter-spacing: 0.5px;")
+            .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizeSmallPt()));
+        stepsColLayout->addWidget(getStartedTitle);
 
-    // Um card por passo, mono-cor (accent).
-    QPushButton *newFolderButton = nullptr;
-    stepsColLayout->addWidget(buildStepCard(stepsCol, 1,
-        utils::tr(QStringLiteral("welcome.getstarted.step1.title")),
-        utils::tr(QStringLiteral("welcome.getstarted.step1.body")),
-        utils::tr(QStringLiteral("welcome.getstarted.step1.button")), &newFolderButton));
-    connect(newFolderButton, &QPushButton::clicked, this, &WelcomeScreen::newFolderRequested);
+        // Um card por passo, mono-cor (accent).
+        QPushButton *newFolderButton = nullptr;
+        stepsColLayout->addWidget(buildStepCard(stepsCol, 1,
+            utils::tr(QStringLiteral("welcome.getstarted.step1.title")),
+            utils::tr(QStringLiteral("welcome.getstarted.step1.body")),
+            utils::tr(QStringLiteral("welcome.getstarted.step1.button")), &newFolderButton));
+        connect(newFolderButton, &QPushButton::clicked, this, &WelcomeScreen::newFolderRequested);
 
-    QPushButton *newCommandButton = nullptr;
-    stepsColLayout->addWidget(buildStepCard(stepsCol, 2,
-        utils::tr(QStringLiteral("welcome.getstarted.step2.title")),
-        utils::tr(QStringLiteral("welcome.getstarted.step2.body")),
-        utils::tr(QStringLiteral("welcome.getstarted.step2.button")), &newCommandButton));
-    connect(newCommandButton, &QPushButton::clicked, this, &WelcomeScreen::newCommandRequested);
+        QPushButton *newCommandButton = nullptr;
+        stepsColLayout->addWidget(buildStepCard(stepsCol, 2,
+            utils::tr(QStringLiteral("welcome.getstarted.step2.title")),
+            utils::tr(QStringLiteral("welcome.getstarted.step2.body")),
+            utils::tr(QStringLiteral("welcome.getstarted.step2.button")), &newCommandButton));
+        connect(newCommandButton, &QPushButton::clicked, this, &WelcomeScreen::newCommandRequested);
 
-    stepsColLayout->addWidget(buildStepCard(stepsCol, 3,
-        utils::tr(QStringLiteral("welcome.getstarted.step3.title")),
-        utils::tr(QStringLiteral("welcome.getstarted.step3.body")),
-        QString(), nullptr));
+        stepsColLayout->addWidget(buildStepCard(stepsCol, 3,
+            utils::tr(QStringLiteral("welcome.getstarted.step3.title")),
+            utils::tr(QStringLiteral("welcome.getstarted.step3.body")),
+            QString(), nullptr));
 
-    stepsColLayout->addWidget(buildStepCard(stepsCol, 4,
-        utils::tr(QStringLiteral("welcome.getstarted.step4.title")),
-        utils::tr(QStringLiteral("welcome.getstarted.step4.body")),
-        QString(), nullptr));
+        stepsColLayout->addWidget(buildStepCard(stepsCol, 4,
+            utils::tr(QStringLiteral("welcome.getstarted.step4.title")),
+            utils::tr(QStringLiteral("welcome.getstarted.step4.body")),
+            QString(), nullptr));
 
-    stepsColLayout->addStretch(1);
+        stepsColLayout->addStretch(1);
 
-    // Atalhos úteis: lê a sequência real configurada (ou o default) de utils::actionShortcutSpecs, em vez de texto fixo.
-    auto *shortcutsCol = makeTransparentContainer(centerCol);
-    auto *shortcutsColLayout = new QVBoxLayout(shortcutsCol);
-    shortcutsColLayout->setContentsMargins(0, 0, 0, 0);
-    shortcutsColLayout->setSpacing(utils::tokens::space(2));
-    columnsRow->addWidget(shortcutsCol, 2);
+        // Atalhos úteis: lê a sequência real configurada (ou o default) de utils::actionShortcutSpecs, em vez de texto fixo.
+        auto *shortcutsCol = makeTransparentContainer(centerCol);
+        auto *shortcutsColLayout = new QVBoxLayout(shortcutsCol);
+        shortcutsColLayout->setContentsMargins(0, 0, 0, 0);
+        shortcutsColLayout->setSpacing(utils::tokens::space(2));
+        columnsRow->addWidget(shortcutsCol, 2);
 
-    auto *shortcutsTitle = new QLabel(utils::tr(QStringLiteral("welcome.shortcuts.title")), shortcutsCol);
-    shortcutsTitle->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt; font-weight: 600; letter-spacing: 0.5px;")
-        .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizeSmallPt()));
-    shortcutsColLayout->addWidget(shortcutsTitle);
+        auto *shortcutsTitle = new QLabel(utils::tr(QStringLiteral("welcome.shortcuts.title")), shortcutsCol);
+        shortcutsTitle->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt; font-weight: 600; letter-spacing: 0.5px;")
+            .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizeSmallPt()));
+        shortcutsColLayout->addWidget(shortcutsTitle);
 
-    shortcutsColLayout->addWidget(buildShortcutsCard());
-    shortcutsColLayout->addSpacing(utils::tokens::space(2));
-    shortcutsColLayout->addWidget(buildProTipCard());
-    shortcutsColLayout->addStretch(1);
+        shortcutsColLayout->addWidget(buildShortcutsCard());
+        shortcutsColLayout->addSpacing(utils::tokens::space(2));
+        shortcutsColLayout->addWidget(buildProTipCard());
+        shortcutsColLayout->addStretch(1);
+        layout->addWidget(buildWhatsNew(centerCol));
+    }
 
     layout->addStretch(1);
+}
+
+QWidget *WelcomeScreen::buildWhatsNew(QWidget *parent)
+{
+    auto *section = makeTransparentContainer(parent);
+    section->setObjectName(QStringLiteral("welcomeWhatsNew"));
+    auto *layout = new QVBoxLayout(section);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(utils::tokens::space(3));
+
+    for (const ReleaseNotes &release : releaseNotes()) {
+        auto *heading = new QLabel(QStringLiteral("%1 · %2")
+            .arg(utils::tr(QStringLiteral("welcome.whatsnew.title")), release.version), section);
+        heading->setStyleSheet(QStringLiteral(
+            "background: transparent; color: %1; font-size: %2pt; font-weight: 600; letter-spacing: 0.5px;")
+            .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizeSmallPt()));
+        layout->addWidget(heading);
+
+        auto *grid = new QGridLayout();
+        grid->setSpacing(utils::tokens::space(3));
+        // Duas colunas: três não cabem na largura mínima da janela.
+        for (int i = 0; i < release.highlights.size(); ++i) {
+            grid->addWidget(buildHighlightCard(section, release.highlights.at(i)), i / 2, i % 2);
+        }
+        grid->setColumnStretch(0, 1);
+        grid->setColumnStretch(1, 1);
+        layout->addLayout(grid);
+    }
+    return section;
+}
+
+QWidget *WelcomeScreen::buildHighlightCard(QWidget *parent, const ReleaseHighlight &highlight)
+{
+    auto *card = layout_helpers::makeSurfaceCard(parent);
+    auto *layout = new QHBoxLayout(card);
+    layout->setContentsMargins(utils::tokens::space(3), utils::tokens::space(3),
+                               utils::tokens::space(3), utils::tokens::space(3));
+    layout->setSpacing(utils::tokens::space(3));
+
+    auto *icon = new QLabel(card);
+    icon->setStyleSheet(QStringLiteral("background: transparent;"));
+    icon->setPixmap(LucideIcons::icon(highlight.icon, QColor(utils::tokens::accent()), 20).pixmap(20, 20));
+    layout->addWidget(icon, 0, Qt::AlignTop);
+
+    auto *textCol = makeTransparentContainer(card);
+    auto *textLayout = new QVBoxLayout(textCol);
+    textLayout->setContentsMargins(0, 0, 0, 0);
+    textLayout->setSpacing(utils::tokens::space(1));
+
+    auto *title = new QLabel(utils::tr(highlight.titleKey), textCol);
+    title->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt; font-weight: 600;")
+        .arg(utils::tokens::fg()).arg(utils::tokens::fontSizePt()));
+    auto *titleRow = new QHBoxLayout();
+    titleRow->setSpacing(utils::tokens::space(2));
+    titleRow->addWidget(title);
+    if (highlight.beta) {
+        auto *tag = new QLabel(utils::tr(QStringLiteral("welcome.whatsnew.beta")), textCol);
+        tag->setObjectName(QStringLiteral("welcomeBetaTag"));
+        tag->setStyleSheet(QStringLiteral(
+            "background: transparent; color: %1; border: 1px solid %1; border-radius: %2px;"
+            " padding: 0px %3px; font-size: %4pt; font-weight: 700;")
+            .arg(utils::tokens::warningFg()).arg(utils::tokens::radiusSm())
+            .arg(utils::tokens::space(1)).arg(utils::tokens::fontSizeSmallPt() - 1));
+        titleRow->addWidget(tag);
+    }
+    titleRow->addStretch(1);
+    textLayout->addLayout(titleRow);
+
+    auto *body = new QLabel(utils::tr(highlight.bodyKey), textCol);
+    body->setWordWrap(true);
+    body->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt;")
+        .arg(utils::tokens::mutedFg()).arg(utils::tokens::fontSizeSmallPt()));
+    textLayout->addWidget(body);
+
+    auto *link = new QLabel(QStringLiteral("<a href=\"%1\" style=\"color: %2; text-decoration: none;\">%3 →</a>")
+        .arg(highlight.helpTopic, utils::tokens::accent(),
+             utils::tr(QStringLiteral("welcome.whatsnew.help")).toHtmlEscaped()), textCol);
+    link->setObjectName(QStringLiteral("welcomeHelpLink"));
+    link->setStyleSheet(QStringLiteral("background: transparent; font-size: %1pt;")
+        .arg(utils::tokens::fontSizeSmallPt()));
+    link->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(link, &QLabel::linkActivated, this, &WelcomeScreen::helpRequested);
+    textLayout->addWidget(link);
+
+    layout->addWidget(textCol, 1);
+    return card;
 }
 
 QWidget *WelcomeScreen::buildShortcutsCard()

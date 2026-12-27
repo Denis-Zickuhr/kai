@@ -1,6 +1,9 @@
 
 
+#include "utils/design-tokens.h"
+#include "core/folder-actions.h"
 #include "core/http-resolve.h"
+#include "ui/features/output/terminal-drawer.h"
 #include "ui/main-window.h"
 #include "utils/translation-manager.h"
 
@@ -24,6 +27,8 @@
 
 #include "ui/features/docs/document-panel.h"
 #include "ui/shared/welcome-screen.h"
+#include "ui/shared/help-dialog.h"
+#include "core/boot-state.h"
 
 namespace kai::ui {
 
@@ -46,8 +51,11 @@ bool MainWindow::isCommandRunning(const QString &commandId) const
     return runnerFor(commandId) != nullptr;
 }
 
-void MainWindow::handleCommandSelectionChanged(const QString &itemId, bool isFolder)
+void MainWindow::handleCommandSelectionChanged(const QString &selectedId, bool isFolder)
 {
+    const QString itemId = canonicalRunId(selectedId);
+    // Comando com várias execuções: clicar nele não troca a Saída (cada execução tem a própria linha).
+    const bool parentOfInstances = itemId == selectedId && !isFolder && hasInstances(itemId);
     // A guia em foco acompanha a saída mostrada, qualquer que seja o ramo abaixo.
     const auto syncTabs = qScopeGuard([this]() { refreshOutputTabs(); });
     // Uma seleção nova cancela o "documento acompanha o comando" que ainda estiver sendo conferido em segundo plano.
@@ -78,13 +86,13 @@ void MainWindow::handleCommandSelectionChanged(const QString &itemId, bool isFol
 
     const bool hasSelection = !itemId.isEmpty();
     const bool isCommand = hasSelection && !isFolder;
-    const bool isRunning = isCommand && isCommandRunning(itemId);
+    const bool isRunning = isCommand && treeRowRunning(selectedId);
     const bool hasFailed = isCommand && m_failedCommandIds.contains(itemId);
     bool isHttp = false;
     bool isHidden = false;
     if (isCommand) {
         for (const core::Command &c : m_commandsData.commands) {
-            if (c.id == itemId) { isHttp = (c.type == core::CommandType::Http); isHidden = c.hidden; break; }
+            if (c.id == commandOfRow(selectedId)) { isHttp = (c.type == core::CommandType::Http); isHidden = c.hidden; break; }
         }
     } else if (hasSelection && m_commandTree->currentSelectionIsNote()) {
         for (const core::Note &note : m_notes) {
@@ -130,6 +138,10 @@ void MainWindow::handleCommandSelectionChanged(const QString &itemId, bool isFol
         }
         return;
     }
+    if (parentOfInstances) {
+        followDocumentToCommand(itemId);
+        return;
+    }
     // App KIP com painel próprio: selecionar mostra o painel; a Saída não se conecta a ele.
     if (livesInPanel(itemId)) {
         followDocumentToCommand(itemId);
@@ -138,7 +150,8 @@ void MainWindow::handleCommandSelectionChanged(const QString &itemId, bool isFol
     }
     // Um comando é da Saída: ela passa à frente do Documento (que, por trás, acompanha a pasta do comando).
     revealViewQuietly(layout::view_id::kOutput);
-    followDocumentToCommand(itemId);
+    const auto instance = m_instances.constFind(itemId);
+    followDocumentToCommand(instance != m_instances.constEnd() ? instance->baseId : itemId);
 
     const bool hasLog = m_commandLogs.contains(itemId) && !m_commandLogs.value(itemId).isEmpty();
     const bool isTracked = m_processManager->isTracked(itemId);
@@ -204,8 +217,32 @@ void MainWindow::updateRunningCommandStatus()
     for (const QString &id : allPipelineRunningCommandIds()) {
         runningIds.insert(id);
     }
-    m_commandTree->setRunningCommandIds(runningIds);
-    m_commandTree->setFailedCommandIds(m_failedCommandIds);
+    syncRunStarts(runningIds);
+    // Na árvore, o comando conta como rodando se qualquer execução dele está, e a primeira filha espelha a dele.
+    QSet<QString> treeRunning = runningIds;
+    QSet<QString> treeFailed = m_failedCommandIds;
+    for (const CommandInstance &instance : std::as_const(m_instances)) {
+        const QString alias = core::instanceCommandId(instance.baseId, 0);
+        if (runningIds.contains(instance.baseId)) {
+            treeRunning.insert(alias);
+        }
+        if (m_failedCommandIds.contains(instance.baseId)) {
+            treeFailed.insert(alias);
+        }
+    }
+    const QStringList closed(m_closedInstances.cbegin(), m_closedInstances.cend());
+    for (const CommandInstance &instance : std::as_const(m_instances)) {
+        if (runningIds.contains(core::instanceCommandId(instance.baseId, instance.number))) {
+            treeRunning.insert(instance.baseId);
+        }
+    }
+    m_commandTree->setRunningCommandIds(treeRunning);
+    m_commandTree->setFailedCommandIds(treeFailed);
+    for (const QString &id : closed) {
+        if (!runningIds.contains(id)) {
+            QTimer::singleShot(0, this, [this, id]() { removeInstance(id); });
+        }
+    }
     if (m_statusLine) {
         int visibleCount = 0;
         for (const QString &id : std::as_const(runningIds)) {
@@ -235,12 +272,12 @@ void MainWindow::updateRunningCommandStatus()
         const bool isFolder = m_commandTree->currentSelectionIsFolder();
         const bool hasSelection = !selId.isEmpty();
         const bool isCommand = hasSelection && !isFolder;
-        const bool isRunning = isCommand && runningIds.contains(selId);
-        const bool hasFailed = isCommand && m_failedCommandIds.contains(selId);
+        const bool isRunning = isCommand && treeRowRunning(selId);
+        const bool hasFailed = isCommand && m_failedCommandIds.contains(canonicalRunId(selId));
         bool isHttp = false;
         if (isCommand) {
             for (const core::Command &c : m_commandsData.commands) {
-                if (c.id == selId) { isHttp = (c.type == core::CommandType::Http); break; }
+                if (c.id == commandOfRow(selId)) { isHttp = (c.type == core::CommandType::Http); break; }
             }
         } else if (hasSelection) {
             isHttp = core::folderHasHttpCommand(selId, m_commandsData.folders, m_commandsData.commands);
@@ -282,7 +319,8 @@ void MainWindow::reloadCommandTree()
     // Um comando apagado que ainda roda continua conhecido: a guia dele segue com nome e pode ser focada.
     QVector<core::Command> stillRunning;
     for (const QString &id : std::as_const(m_outputTabOrder)) {
-        if (const auto found = m_commandsById.constFind(id); found != m_commandsById.constEnd() && isCommandRunning(id)) {
+        if (const auto found = m_commandsById.constFind(id); found != m_commandsById.constEnd()
+            && (isCommandRunning(id) || core::isProfileShellCommandId(id))) {
             stillRunning.append(*found);
         }
     }
@@ -298,6 +336,7 @@ void MainWindow::reloadCommandTree()
     }
     m_commandTree->setGlobalActions(m_globalActions);
     m_commandTree->setData(m_commandsData.folders, m_commandsData.commands, m_collections, m_notes);
+    rebuildInstanceCommands();
     refreshDocSources();
     if (m_environmentsPanel) {
         m_environmentsPanel->setFolders(m_commandsData.folders);
@@ -332,14 +371,40 @@ void MainWindow::updateWelcomeScreenVisibility()
     // Instalação limpa = nenhum comando e nenhuma pasta (uma pasta vazia num app em uso não conta).
     const bool isFreshInstall = m_commandsData.commands.isEmpty() && m_commandsData.folders.isEmpty();
     // Fechar a tela não a reabre com o app vazio; só handleShowWelcomeRequested() zera m_welcomeScreenDismissed.
-    const bool showWelcome = isFreshInstall && !m_welcomeScreenDismissed;
+    const bool showWelcome = (isFreshInstall && !m_welcomeScreenDismissed) || m_whatsNew;
     // A Saída começa recolhida na tela de boas-vindas; a expansão volta pelo primeiro comando executado.
-    if (showWelcome && m_terminalDrawer) {
+    // Nas novidades não: recolher mexeria no layout de quem já usa o app.
+    if (showWelcome && !m_whatsNew && m_terminalDrawer) {
         m_terminalDrawer->setExpanded(false);
     }
     setWelcomeMode(showWelcome);
     if (m_statusLine) {
-        m_statusLine->setVisible(!showWelcome);
+        updateStatusLineVisibility();
+    }
+}
+
+void MainWindow::updateStatusLineVisibility()
+{
+    if (m_statusLine) {
+        m_statusLine->setVisible(!m_welcomeMode && !utils::tokens::flatChrome() && !(m_dock && m_dock->isOutputOnly()));
+    }
+    // Só a Saída: ela ocupa a janela até as bordas, sem moldura.
+    if (m_content && m_content->layout()) {
+        const bool bare = !m_welcomeMode && m_dock && m_dock->isOutputOnly();
+        const bool flat = utils::tokens::flatChrome();
+        // Compacto: só um respiro em volta; a perspectiva Terminal vai até as bordas.
+        const int rim = utils::tokens::space(3);
+        const QMargins margins = bare ? QMargins() : flat ? QMargins(rim, rim, rim, rim) : QMargins(16, 8, 16, 16);
+        // Com o quadro na tela a margem é dele, não do conteúdo: assim as faixas de ícones encostam nas bordas.
+        const bool boardShown = m_dock && !m_welcomeMode;
+        m_content->layout()->setContentsMargins(boardShown ? QMargins() : margins);
+        if (m_dock) {
+            m_dock->setBoardMargins(margins);
+        }
+        m_content->layout()->setSpacing(flat ? 0 : 12);
+        if (m_terminalDrawer) {
+            m_terminalDrawer->setBare(bare);
+        }
     }
 }
 
@@ -359,6 +424,7 @@ void MainWindow::setWelcomeMode(bool welcome)
 void MainWindow::handleWelcomeScreenClosed()
 {
     m_welcomeScreenDismissed = true;
+    m_whatsNew = false;
     updateWelcomeScreenVisibility();
 }
 
@@ -366,7 +432,60 @@ void MainWindow::handleShowWelcomeRequested()
 {
     // Reabre mesmo com comandos cadastrados, ao contrário de updateWelcomeScreenVisibility().
     m_welcomeScreenDismissed = false;
+    if (m_welcomeScreen) {
+        m_welcomeScreen->setUpdateMode(false);
+    }
     setWelcomeMode(true);
+}
+
+void MainWindow::announceVersion(const QString &version)
+{
+    const QString path = core::bootStatePath(m_configManager.configDirPath());
+    const core::BootState state = core::loadBootState(path);
+    if (state.lastBootVersion == version) {
+        return;
+    }
+    const bool hasData = !m_commandsData.commands.isEmpty() || !m_commandsData.folders.isEmpty();
+    if (!core::hasVersionBump(state, version, hasData)) {
+        core::saveBootState(path, {version});
+        return;
+    }
+    // Só registra quando a tela aparecer: com "Iniciar visível" desligado o usuário pode nem abrir a janela neste boot.
+    m_unseenVersion = version;
+    m_whatsNew = true;
+    if (m_welcomeScreen) {
+        m_welcomeScreen->setUpdateMode(true);
+    }
+    updateWelcomeScreenVisibility();
+    if (isVisible()) {
+        markVersionSeen();
+    }
+}
+
+void MainWindow::markVersionSeen()
+{
+    if (m_unseenVersion.isEmpty()) {
+        return;
+    }
+    if (!core::saveBootState(core::bootStatePath(m_configManager.configDirPath()), {m_unseenVersion})) {
+        utils::Logger::warning(kLogTag, QStringLiteral("Não foi possível gravar o boot-state.json."));
+    }
+    m_unseenVersion.clear();
+}
+
+void MainWindow::dismissWhatsNew()
+{
+    if (m_whatsNew) {
+        handleWelcomeScreenClosed();
+    }
+}
+
+void MainWindow::handleWelcomeHelpRequested(const QString &topicId)
+{
+    HelpDialog dialog(this);
+    connect(&dialog, &HelpDialog::checkUpdatesRequested, this, [this, &dialog]() { showUpdateDialog(&dialog); });
+    dialog.showTopic(topicId);
+    dialog.exec();
 }
 
 void MainWindow::centerOnActiveScreen()
@@ -392,8 +511,14 @@ void MainWindow::centerOnActiveScreen()
     move(target);
 }
 
-void MainWindow::handleCommandActivated(const QString &commandId)
+void MainWindow::handleCommandActivated(const QString &requestedId)
 {
+    const QString commandId = canonicalRunId(requestedId);
+    // Rodar o comando que já tem várias execuções (botão, paleta) cria mais uma; a primeira se roda pela linha dela.
+    if (commandId == requestedId && hasInstances(commandId) && !m_quietRun && !m_scheduledRun) {
+        runNewInstance(commandId);
+        return;
+    }
     const auto it = m_commandsById.constFind(commandId);
     if (it == m_commandsById.constEnd()) {
         utils::Logger::warning(kLogTag, QStringLiteral("Comando '%1' não encontrado.").arg(commandId));
@@ -404,6 +529,12 @@ void MainWindow::handleCommandActivated(const QString &commandId)
     // parâmetros é um loop modal, e ao confirmar o índice é reconstruído (comandos
     // virtuais das ações apagados e recriados) — uma referência ficaria pendurada.
     const core::Command command = it.value();
+    dismissWhatsNew(); // rodar algo com a tela aberta esconderia a saída
+
+    if (m_instances.contains(commandId) && isCommandRunning(commandId)) {
+        reconnectTerminalToCommand(commandId);
+        return;
+    }
 
     // Em execução em background: reconecta em vez de disparar outra por cima. Precisa checar o status Running além de
     // isTracked(), que continua true depois do fim do processo (o ProcessManager guarda o último até outra execução).

@@ -1,6 +1,9 @@
 #include "ui/features/history/run-history-dialog.h"
 #include "ui/shared/token-style.h"
 
+#include <algorithm>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QApplication>
 #include <QClipboard>
 #include <QDate>
@@ -57,6 +60,71 @@ QString durationText(qint64 ms)
     }
     return QStringLiteral("%1 min %2 s").arg(ms / 60000).arg((ms / 1000) % 60);
 }
+
+// Barras das durações (da mais antiga à mais nova), com a execução escolhida em destaque.
+class RunTrendChart : public QWidget {
+public:
+    explicit RunTrendChart(QWidget *parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("runTrendChart"));
+        setStyleSheet(QStringLiteral("background: transparent;"));
+        setFixedHeight(tk::space(6) * 2);
+    }
+
+    void setRuns(const QVector<core::RunStat> &runs, const QDateTime &selected)
+    {
+        m_runs = runs;
+        m_selected = selected;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        qint64 longest = 1;
+        for (const core::RunStat &run : std::as_const(m_runs)) {
+            longest = qMax(longest, run.durationMs);
+        }
+        for (int i = 0; i < m_runs.size(); ++i) {
+            const QRectF bar = barRect(i, longest);
+            painter.setBrush(QColor(m_runs.at(i).startedAt == m_selected ? tk::accent() : tk::borderColor()));
+            const qreal radius = qMin<qreal>(tk::radiusSm(), qMin(bar.width(), bar.height()) / 2);
+            painter.drawRoundedRect(bar, radius, radius);
+        }
+    }
+
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::ToolTip) {
+            const auto *help = static_cast<QHelpEvent *>(event);
+            const int i = help->pos().x() / slotWidth();
+            if (i >= 0 && i < m_runs.size()) {
+                QToolTip::showText(help->globalPos(), QStringLiteral("%1  ·  %2")
+                    .arg(m_runs.at(i).startedAt.toString(QStringLiteral("dd/MM HH:mm")), durationText(m_runs.at(i).durationMs)), this);
+            } else {
+                QToolTip::hideText();
+            }
+            return true;
+        }
+        return QWidget::event(event);
+    }
+
+private:
+    // Largura fixa por barra enquanto couber: poucas execuções não viram blocos enormes.
+    int slotWidth() const { return qBound(2, width() / qMax(1, int(m_runs.size())), tk::space(4)); }
+    QRectF barRect(int i, qint64 longest) const
+    {
+        const qreal tall = qMax<qreal>(2, height() * qreal(m_runs.at(i).durationMs) / longest);
+        return QRectF(i * slotWidth(), height() - tall, qMax(1, slotWidth() - 2), tall);
+    }
+
+    QVector<core::RunStat> m_runs;
+    QDateTime m_selected;
+};
 
 // O que a saída guardada mostra: sem as sequências de cor/cursor (ANSI), que viram lixo num campo de texto.
 QString plainOutput(const QString &raw)
@@ -287,6 +355,12 @@ void RunHistoryDialog::setupUi()
     m_meta->setObjectName(QStringLiteral("runMeta"));
     m_meta->setWordWrap(true);
     dl->addWidget(m_meta);
+    m_trend = new QLabel(detail);
+    m_trend->setObjectName(QStringLiteral("runTrend"));
+    m_trend->setWordWrap(true);
+    dl->addWidget(m_trend);
+    m_chart = new RunTrendChart(detail);
+    dl->addWidget(m_chart);
 
     auto *actions = new QHBoxLayout();
     actions->setSpacing(tk::space(2));
@@ -352,7 +426,7 @@ void RunHistoryDialog::applyStyle()
         + QStringLiteral("QWidget#runDetail { background: transparent; }")
         + QStringLiteral("QLabel#runTitle { background: transparent; color: %1; font-size: %2pt; font-weight: 700; }")
               .arg(tk::fg()).arg(tk::fontSizeTitlePt())
-        + QStringLiteral("QLabel#runMeta, QLabel#runCount { background: transparent; color: %1; font-size: %2pt; }")
+        + QStringLiteral("QLabel#runMeta, QLabel#runCount, QLabel#runTrend { background: transparent; color: %1; font-size: %2pt; }")
               .arg(tk::mutedFg()).arg(tk::fontSizeSmallPt())
         + QStringLiteral("QLabel#runListEmpty, QLabel#runDetailEmpty { background: transparent; color: %1; padding: %2px; }")
               .arg(tk::mutedFg()).arg(tk::space(4))
@@ -533,11 +607,49 @@ void RunHistoryDialog::showDetail(int recordIndex)
     m_meta->setText(QStringLiteral("%1  ·  %2  ·  %3")
                         .arg(r.commandType.toUpper(), r.startedAt.toString(QStringLiteral("dd/MM/yyyy HH:mm:ss")),
                              durationText(r.durationMs)));
+    showTrend(r);
     m_output->setPlainText(plainOutput(r.output));
     m_output->moveCursor(QTextCursor::Start);
     m_rerun->setEnabled(!r.commandId.isEmpty());
     m_copy->setEnabled(!r.output.isEmpty());
     m_detailPages->setCurrentIndex(1);
+}
+
+// Só as que terminaram bem entram: uma falha em 3 s não diz quanto o comando leva.
+void RunHistoryDialog::showTrend(const core::RunRecord &record)
+{
+    constexpr int kBars = 40;
+    QVector<core::RunStat> succeeded;
+    const QVector<core::RunStat> stats = m_history ? m_history->stats(record.commandId) : QVector<core::RunStat>();
+    for (const core::RunStat &stat : stats) {
+        if (stat.success) {
+            succeeded.append(stat);
+        }
+    }
+    const bool enough = succeeded.size() >= 2;
+    m_trend->setVisible(enough);
+    m_chart->setVisible(enough);
+    if (!enough) {
+        return;
+    }
+    QVector<qint64> durations;
+    for (const core::RunStat &stat : std::as_const(succeeded)) {
+        durations.append(stat.durationMs);
+    }
+    std::sort(durations.begin(), durations.end());
+    const qsizetype middle = durations.size() / 2;
+    const qint64 median = durations.size() % 2 ? durations.at(middle) : (durations.at(middle - 1) + durations.at(middle)) / 2;
+    QString text = utils::tr(QStringLiteral("runs.trend")).arg(durationText(median)).arg(succeeded.size());
+    if (record.success && median > 0) {
+        const int percent = qRound(100.0 * (record.durationMs - median) / median);
+        text += QStringLiteral("  ·  ")
+            + utils::tr(QStringLiteral("runs.trend.delta"))
+                  .arg((percent > 0 ? QStringLiteral("+") : QString()) + QString::number(percent) + QLatin1Char('%'));
+    }
+    m_trend->setText(text);
+    QVector<core::RunStat> latest = succeeded.mid(0, kBars);
+    std::reverse(latest.begin(), latest.end());
+    static_cast<RunTrendChart *>(m_chart)->setRuns(latest, record.startedAt);
 }
 
 int RunHistoryDialog::visibleRunCount() const

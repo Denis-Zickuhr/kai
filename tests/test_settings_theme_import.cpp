@@ -1,3 +1,6 @@
+#include "ui/features/settings/theme-creator-dialog.h"
+#include "ui/features/settings/theme-picker.h"
+#include "utils/theme-manager.h"
 #include <QTest>
 #include <QTemporaryDir>
 #include <QDir>
@@ -48,17 +51,70 @@ private slots:
 
         QVERIFY(QFile::exists(QDir(themesDir.path()).filePath(QStringLiteral("my-custom-theme.json"))));
 
-        auto *combo = dialog.findChild<QComboBox *>();
-        // O primeiro QComboBox pode ser o de idioma: procura o item importado em qualquer combo da janela.
-        bool foundSelected = false;
-        for (QComboBox *box : dialog.findChildren<QComboBox *>()) {
-            if (box->currentText() == QStringLiteral("my-custom-theme")) {
-                foundSelected = true;
-                break;
-            }
+        auto *picker = dialog.findChild<kai::ui::ThemePicker *>();
+        QVERIFY(picker);
+        QCOMPARE(picker->currentTheme(), QStringLiteral("my-custom-theme"));
+    }
+
+    // Criar tema: grava o arquivo com as cores escolhidas; nome já usado ou inválido é recusado.
+    void theCreatorWritesANewThemeAndRefusesTakenNames()
+    {
+        QTemporaryDir dir;
+        QFile base(dir.filePath(QStringLiteral("base.json")));
+        QVERIFY(base.open(QIODevice::WriteOnly));
+        base.write("{\"name\":\"base\",\"schema_version\":8,\"variables\":{\"bg\":\"#101010\",\"fg\":\"#eeeeee\","
+                   "\"surface\":\"#222222\"},\"components\":{}}");
+        base.close();
+
+        for (const QString &taken : {QStringLiteral("base"), QStringLiteral("../x"), QString()}) {
+            kai::ui::ThemeCreatorDialog refused(dir.path(), QStringLiteral("base"));
+            refused.setThemeName(taken);
+            refused.accept();
+            QVERIFY(refused.createdTheme().isEmpty());
         }
-        Q_UNUSED(combo);
-        QVERIFY(foundSelected);
+
+        kai::ui::ThemeCreatorDialog dialog(dir.path(), QStringLiteral("base"));
+        dialog.setThemeName(QStringLiteral("Meu tema"));
+        auto colors = dialog.colors();
+        colors.ansi[1] = QColor(QStringLiteral("#ff0011"));
+        dialog.setColors(colors);
+        dialog.accept();
+        QCOMPARE(dialog.createdTheme(), QStringLiteral("Meu tema"));
+        const auto path = dir.filePath(QStringLiteral("Meu tema.json"));
+        auto variables = kai::utils::ThemeManager::readVariables(path);
+        QCOMPARE(variables.value(QStringLiteral("ansi_red")), QStringLiteral("#ff0011"));
+        QCOMPARE(variables.value(QStringLiteral("surface")), QStringLiteral("#222222")); // só o terminal mudou
+
+        kai::ui::ThemeCreatorDialog recolored(dir.path(), QStringLiteral("base"));
+        recolored.setThemeName(QStringLiteral("claro"));
+        colors = recolored.colors();
+        colors.background = QColor(QStringLiteral("#ffffff"));
+        colors.foreground = QColor(QStringLiteral("#000000"));
+        recolored.setColors(colors);
+        recolored.accept();
+        variables = kai::utils::ThemeManager::readVariables(dir.filePath(QStringLiteral("claro.json")));
+        QVERIFY(QColor(variables.value(QStringLiteral("surface"))).lightness() > 200); // o app acompanha
+    }
+
+    // Saída preta num tema de app claro/escuro: mudar o texto não pode derivar o app inteiro do preto da saída.
+    void theOutputColorDoesNotDriveTheRestOfTheApp()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile base(dir.filePath(QStringLiteral("base.json")));
+        QVERIFY(base.open(QIODevice::WriteOnly));
+        base.write("{\"name\":\"base\",\"variables\":{\"bg\":\"#808080\",\"fg\":\"#ffffff\",\"terminal_bg\":\"#000000\"}}");
+        base.close();
+
+        kai::ui::ThemeCreatorDialog dialog(dir.path(), QStringLiteral("base"));
+        dialog.setThemeName(QStringLiteral("novo"));
+        auto colors = dialog.colors();
+        colors.foreground = QColor(QStringLiteral("#eeeeee"));
+        dialog.setColors(colors);
+        dialog.accept();
+        const auto variables = kai::utils::ThemeManager::readVariables(dir.filePath(QStringLiteral("novo.json")));
+        QCOMPARE(variables.value(QStringLiteral("bg")), QStringLiteral("#808080"));
+        QCOMPARE(variables.value(QStringLiteral("terminal_bg")), QStringLiteral("#000000"));
     }
 
     void importFailsSilentlyWhenSourceDoesNotExist()
@@ -149,6 +205,7 @@ private slots:
         QVector<kai::core::Collection> collections;
         SettingsDialog dialog(settings, {}, themesDir.path(), commandsData, collections, [] {}, [] {});
 
+        dialog.ensurePage(QStringLiteral("processes"));
         // Vários QSpinBox no diálogo: localiza pelo range (64..65536 KB) para não depender de um objectName interno.
         QSpinBox *maxLogField = nullptr;
         for (QSpinBox *sb : dialog.findChildren<QSpinBox *>()) {

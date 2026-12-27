@@ -18,7 +18,9 @@
 <li>Em comandos HTTP também <b>Resposta</b> (uma árvore JSON navegável), <b>Headers</b> e <b>Requisição</b> (exatamente o que foi enviado) — veja <a href='help://commands_http'>Comandos HTTP</a>.</li>
 <li>Comandos <a href='help://kip'>KIP</a> trocam as abas pela tela própria deles.</li>
 </ul>
-<p>O cabeçalho mostra o comando e o estado: <i>parado</i>, <i>rodando</i>, <i>concluído</i> ou <i>erro</i>.</p>
+<p>As ações (limpar, copiar, exportar, salvar como nota, exibição, janela própria) e o estado (um ícone na cor do estado; passe o mouse para ver o nome) começam recolhidos num botão no canto superior direito, com a cor do estado; clique para abrir e de novo para recolher. Com uma aba só não há barra de abas: o botão flutua sobre a saída, com a busca e os hooks abaixo.</p>
+<p>O <b>+</b> da barra abre um terminal com o perfil de execução padrão; a <b>lupa</b> executa outra coisa (primeiro os perfis, depois os comandos). Cada terminal é uma sessão própria (<i>Default</i>, <i>Default (1)</i>…): fechar a guia encerra a sessão, e <code>exit</code> fecha a guia. Com <code>sh</code>/<code>dash</code>, que não editam a linha com as setas, o Kai usa o <code>bash</code> quando existe. Duplo clique na guia de um terminal para renomear. <b>Fixe</b> um terminal (botão direito na guia) e ele reabre com o Kai, na pasta em que estava (acompanhada no <code>bash</code>, inclusive em WSL e containers); fechar desafixa.</p>
+
 <h3>Responder um comando em execução</h3>
 <p>O campo embaixo envia texto para a entrada do comando — para prompts de <code>read</code>, confirmações, um REPL. Clique nele ou aperte <b>Ctrl+'</b> para focar (e de novo para voltar à árvore). As <a href='help://responders'>auto-respostas</a> podem fazer isso por você.</p>
 <h3>Busca e opções de exibição</h3>
@@ -29,7 +31,7 @@
 </ul>
 <h3>Outras formas de ver a saída</h3>
 <table>
-<tr><td><b>Terminal interativo</b></td><td>uma grade de terminal de verdade para <code>vim</code>, <code>htop</code>, <code>less</code>, um Claude Code aninhado. Ligue nas configurações avançadas do comando.</td></tr>
+<tr><td><b>Terminal interativo</b></td><td>uma grade de terminal de verdade para <code>vim</code>, <code>htop</code>, <code>less</code>, um Claude Code aninhado (<code>Ctrl+V</code> cola imagem nele). Ligue nas configurações avançadas do comando.</td></tr>
 <tr><td><b>Saída formatada</b></td><td>cada linha que é um registro de log JSON (nível, mensagem, timestamp) vira um cartão recolhível com selo de nível; as outras linhas ficam como texto. A busca pode filtrar por <i>nível</i>, e o Kai pode <a href='help://notifications'>notificar</a> na primeira linha ERROR.</td></tr>
 </table>
 <h3>Destacar numa janela</h3>

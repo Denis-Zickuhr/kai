@@ -231,14 +231,24 @@ void ActionGroupContainer::refreshStyle()
             "  background-color: %1;"
             "  border: none;"
             "}"
-        ).arg(border).arg(utils::tokens::radiusMd()));
+        ).arg(border).arg(utils::tokens::radiusMd())
+            + (utils::tokens::flatChrome()
+                   ? QStringLiteral("QWidget#actionGroupContainer, QWidget#actionGroupContainer[kaiTabbed=\"true\"]"
+                                    " { border: none; border-radius: 0px; }")
+                   : QString())
+            + (utils::tokens::borderless()
+                   ? QStringLiteral("QWidget#actionGroupContainer, QWidget#actionGroupContainer[kaiTabbed=\"true\"]"
+                                    " { border: none; }")
+                   : QString()));
         m_pill->setGraphicsEffect(nullptr);
         return;
     }
 
     // Barra horizontal plana: sem fundo, sem sombra, só a linha separadora.
     QString edgeLine;
-    if (m_separatorEdge == Qt::BottomEdge) {
+    if (utils::tokens::borderless()) {
+        // nada
+    } else if (m_separatorEdge == Qt::BottomEdge) {
         edgeLine = QStringLiteral("border-bottom: 1px solid %1;").arg(border);
     } else if (m_separatorEdge == Qt::TopEdge) {
         edgeLine = QStringLiteral("border-top: 1px solid %1;").arg(border);

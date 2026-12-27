@@ -119,6 +119,7 @@ void MainWindow::showFolderActionMenu(const QString &commandId, const QString &f
 void MainWindow::startFolderAction(const core::Command &command, const QMap<QString, QString> &paramValues)
 {
     const QString actionId = command.id;
+    const bool isInstance = core::parseInstanceCommandId(actionId).has_value();
     const bool isKip = core::showsKipView(command);
     if (m_actionRuns.find(actionId) != m_actionRuns.end()) {
         reconnectTerminalToCommand(actionId);
@@ -149,6 +150,7 @@ void MainWindow::startFolderAction(const core::Command &command, const QMap<QStr
     pipeline->setGracefulStopTimeoutMs(settings.gracefulStopTimeoutSec * 1000);
 
     connect(pipeline, &engine::ExecutionPipeline::logMessage, this, &MainWindow::handlePipelineLog);
+    connect(pipeline, &engine::ExecutionPipeline::detachedOutputStarted, this, &MainWindow::followDetachedOutput);
     connect(pipeline, &engine::ExecutionPipeline::pipelineFinished, this,
             [this, actionId](const engine::PipelineResult &result) { handleActionFinished(actionId, result); });
     connect(pipeline, &engine::ExecutionPipeline::stageStarted, this,
@@ -176,8 +178,10 @@ void MainWindow::startFolderAction(const core::Command &command, const QMap<QStr
     }
 
     m_actionRuns[actionId] = run;
-    m_actionsRan.insert(actionId);
-    m_commandTree->setActionsWithOutput(m_actionsRan);
+    if (!isInstance) {
+        m_actionsRan.insert(actionId);
+        m_commandTree->setActionsWithOutput(m_actionsRan);
+    }
     m_pipelineRunningIds.insert(actionId);
     m_failedCommandIds.remove(actionId);
     m_commandLogs[actionId].clear();
@@ -189,7 +193,9 @@ void MainWindow::startFolderAction(const core::Command &command, const QMap<QStr
         m_connectedTerminalCommandId = actionId;
         prepareDrawerForRun(command);
     }
-    m_commandTree->setFocusedAction(actionId);
+    if (!isInstance) {
+        m_commandTree->setFocusedAction(actionId);
+    }
     updateRunningCommandStatus();
 
     utils::Logger::info(kLogTag,
@@ -256,16 +262,32 @@ void MainWindow::handleActionFinished(const QString &actionId, const engine::Pip
         m_terminalDrawer->setInteractiveAcceptingInput(false);
     }
 
+    // Um terminal de perfil não é um comando que o histórico saiba repetir.
+    if (core::isProfileShellCommandId(actionId)) {
+        updateRunningCommandStatus();
+        // `exit` fecha a guia. Uma que morre logo ao abrir com erro fica, para o motivo ser lido.
+        // Parar (ou "parar tudo") não pode desfazer o pin.
+        const bool keepPinned = result.stoppedByRequest && m_pinnedTerminals.contains(actionId);
+        if (!keepPinned && (!failed || started.msecsTo(QDateTime::currentDateTime()) >= 2000)) {
+            QTimer::singleShot(0, this, [this, actionId]() {
+                if (!isCommandRunning(actionId)) {
+                    closeOutputTab(actionId);
+                }
+            });
+        }
+        return;
+    }
     const auto ids = core::parseFolderActionCommandId(actionId);
+    const auto instance = core::parseInstanceCommandId(actionId);
     core::RunRecord rec;
-    rec.commandId = ids ? ids->commandId : actionId;
+    rec.commandId = ids ? ids->commandId : instance ? instance->commandId : actionId;
     rec.commandName = command.name;
     rec.commandType = core::commandTypeToString(command.type);
     rec.startedAt = started;
     rec.durationMs = started.msecsTo(QDateTime::currentDateTime());
     rec.success = result.success;
     rec.output = m_commandLogs.value(actionId);
-    m_runHistory.append(rec);
+    recordRun(rec);
 
     if (failed) {
         const QString folderName = ids ? [this, &ids]() {
@@ -320,12 +342,14 @@ void MainWindow::handleBackgroundProcessOutput(const QString &commandId, const Q
     forEachMirror(commandId, [&text, isError](RunMirrorPanel *panel) { panel->appendLog(text, isError); });
 
     if (m_connectedTerminalCommandId == commandId) {
-        m_terminalDrawer->appendRawText(text, isError);
-        // Como em handlePipelineLog: só alimenta o vterm se o comando for interativo.
+        // Como em handlePipelineLog: o interativo vai só para o vterm.
         const auto it = m_commandsById.constFind(commandId);
         if (it != m_commandsById.constEnd() && it->type == core::CommandType::Command
             && it->interactiveTerminal) {
-            m_terminalDrawer->feedInteractive(text);
+            m_terminalDrawer->showTerminal(commandId, m_commandLogGeneration.value(commandId),
+                                         m_commandLogs.value(commandId));
+        } else {
+            m_terminalDrawer->appendRawText(text, isError);
         }
     }
 }
@@ -455,39 +479,8 @@ void MainWindow::handleKillCommandRequested(const QString &commandId, bool force
     }
 }
 
-void MainWindow::handleResetCommandRequested(const QString &commandId)
+void MainWindow::waitAndRerun(const QString &commandId, const core::Command &fresh)
 {
-    // Reset é "tentar de novo com os mesmos dados": encerra o processo em background, se houver, e reexecuta sem
-    // reabrir o formulário de parâmetros.
-    const auto it = m_commandsById.constFind(commandId);
-    if (it == m_commandsById.constEnd()) {
-        utils::Logger::warning(kLogTag, QStringLiteral("Comando '%1' não encontrado para reset.").arg(commandId));
-        return;
-    }
-
-    if (m_processManager->isTracked(commandId)
-        && m_processManager->statusOf(commandId) == engine::ProcessStatus::Running) {
-        m_processManager->stop(commandId);
-    }
-
-    m_failedCommandIds.remove(commandId);
-    updateRunningCommandStatus();
-
-    // Sem cleanup aqui: o término do processo antigo (poll abaixo) já o dispara pela fonte única.
-
-    // Relê o comando de m_commandsData (a fonte da verdade): m_commandsById pode estar defasado e perder os parâmetros.
-    core::Command fresh = it.value();
-    for (const core::Command &c : m_commandsData.commands) {
-        if (c.id == commandId) { fresh = c; break; }
-    }
-    // Sem valores salvos, reabre o formulário: executar com o mapa vazio deixaria {{param}} literal no comando.
-    if (!fresh.params.isEmpty() && fresh.lastParamValues.isEmpty()) {
-        utils::Logger::info(kLogTag,
-            QStringLiteral("Reset de '%1': sem parâmetros salvos, reabrindo o formulário.").arg(fresh.name));
-        handleCommandActivated(commandId);
-        return;
-    }
-
     // Espera o processo antigo morrer antes de reexecutar: duas instâncias coexistindo dão "address already in use".
     const bool stillAlive = (m_processManager->isTracked(commandId)
             && m_processManager->statusOf(commandId) == engine::ProcessStatus::Running)
@@ -509,6 +502,50 @@ void MainWindow::handleResetCommandRequested(const QString &commandId)
         return;
     }
     runCommandWithParams(fresh, fresh.lastParamValues);
+}
+
+void MainWindow::handleResetCommandRequested(const QString &commandId)
+{
+    // Reset é "tentar de novo com os mesmos dados": encerra o processo em background, se houver, e reexecuta sem
+    // reabrir o formulário de parâmetros.
+    const auto it = m_commandsById.constFind(commandId);
+    if (it == m_commandsById.constEnd()) {
+        utils::Logger::warning(kLogTag, QStringLiteral("Comando '%1' não encontrado para reset.").arg(commandId));
+        return;
+    }
+
+    if (m_processManager->isTracked(commandId)
+        && m_processManager->statusOf(commandId) == engine::ProcessStatus::Running) {
+        m_processManager->stop(commandId);
+    }
+
+    m_failedCommandIds.remove(commandId);
+    updateRunningCommandStatus();
+
+    // Sem cleanup aqui: o término do processo antigo (poll abaixo) já o dispara pela fonte única.
+
+    // Uma instância repete os valores dela, não os últimos do comando.
+    if (const auto instance = m_instances.constFind(commandId); instance != m_instances.constEnd()) {
+        core::Command again = it.value();
+        again.lastParamValues = instance->params;
+        waitAndRerun(commandId, again);
+        return;
+    }
+
+    // Relê o comando de m_commandsData (a fonte da verdade): m_commandsById pode estar defasado e perder os parâmetros.
+    core::Command fresh = it.value();
+    for (const core::Command &c : m_commandsData.commands) {
+        if (c.id == commandId) { fresh = c; break; }
+    }
+    // Sem valores salvos, reabre o formulário: executar com o mapa vazio deixaria {{param}} literal no comando.
+    if (!fresh.params.isEmpty() && fresh.lastParamValues.isEmpty()) {
+        utils::Logger::info(kLogTag,
+            QStringLiteral("Reset de '%1': sem parâmetros salvos, reabrindo o formulário.").arg(fresh.name));
+        handleCommandActivated(commandId);
+        return;
+    }
+
+    waitAndRerun(commandId, fresh);
 }
 
 } // namespace kai::ui

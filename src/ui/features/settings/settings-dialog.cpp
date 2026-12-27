@@ -1,8 +1,7 @@
+#include "ui/features/settings/theme-picker.h"
 #include "ui/features/settings/tabs/screenshot-tab.h"
 #include "ui/features/settings/settings-dialog.h"
 #include "core/update-model.h"
-#include "ui/features/settings/tabs/general-tab.h"
-#include "ui/features/settings/tabs/appearance-tab.h"
 #include "ui/features/settings/tabs/layout-tab.h"
 #include "ui/features/settings/tabs/shortcuts-tab.h"
 #include "ui/features/settings/tabs/terminals-tab.h"
@@ -14,29 +13,28 @@
 #include "ui/features/settings/tabs/ai-tab.h"
 #include "core/ai-conversation.h"
 #include "ui/features/settings/tabs/notifications-tab.h"
+#include "ui/features/settings/form-pages.h"
+#include "ui/features/settings/settings-search-keys.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/help-dialog.h"
+#include "ui/shared/paged-dialog/function-page.h"
 #include "ui/shared/shortcut-capture-field.h"
 #include "ui/shared/shortcuts-manager-widget.h"
 #include "ui/shared/storage-manager-widget.h"
 #include "ui/features/output/terminal-profiles-editor-widget.h"
 #include "utils/translation-manager.h"
-#include "utils/scoped-timer.h"
 
-#include <QListWidget>
-#include <QStackedWidget>
-#include <QHBoxLayout>
-#include "ui/shared/lucide-icons.h"
-#include "utils/design-tokens.h"
 #include <QVBoxLayout>
-#include <QSize>
 #include <QComboBox>
+#include <QLabel>
+#include <QPushButton>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QSlider>
 #include <QSpinBox>
 #include <QCheckBox>
-#include <QScrollArea>
-#include <QDialogButtonBox>
-#include <QColor>
 #include <QFileDialog>
 #include <QFile>
 #include <QFileInfo>
@@ -56,174 +54,448 @@ SettingsDialog::SettingsDialog(const core::SettingsData &currentSettings,
                                 QVector<core::Note> *notes,
                                 std::function<void()> persistNotes,
                                 QWidget *parent)
-    : QDialog(parent)
+    : PagedDialog(core::ConfigManager().configDirPath() + QStringLiteral("/settings-ui.json"), parent)
+    , m_commandsData(commandsData)
+    , m_collections(collections)
+    , m_persistCommands(std::move(persistCommands))
+    , m_persistCollections(std::move(persistCollections))
+    , m_notes(notes)
+    , m_persistNotes(std::move(persistNotes))
+    , m_applied(currentSettings)
     , m_themesDirPath(themesDirPath)
 {
-    const utils::ScopedTimer timer("SettingsDialog", QStringLiteral("montagem das abas"));
     setWindowTitle(utils::tr(QStringLiteral("settings.title")));
-    setSizeGripEnabled(true);
-
-    resize(920, 540);
-    setMinimumSize(480, 400);
-    m_originalSettings = currentSettings;
-    setupUi(currentSettings, availableThemeNames, commandsData, collections,
-            std::move(persistCommands), std::move(persistCollections), notes, std::move(persistNotes));
+    core::ConfigManager config;
+    m_originalAi = config.loadAiSettings();
+    m_originalStoreProviders = core::StoreLocalState(config.configDirPath()).loadProviders();
+    registerPages(availableThemeNames);
+    connect(this, &PagedDialog::helpRequested, this, &SettingsDialog::showHelp);
+    finishSetup();
     centerOnParent(this);
 }
 
-void SettingsDialog::setupUi(const core::SettingsData &currentSettings, const QStringList &availableThemeNames,
-                              core::CommandsData &commandsData, QVector<core::Collection> &collections,
-                              std::function<void()> persistCommands, std::function<void()> persistCollections,
-                              QVector<core::Note> *notes, std::function<void()> persistNotes)
+void SettingsDialog::addSettingsPage(const QString &id, const QString &group, const QString &titleKey,
+                                     const QString &helpTopic, std::function<QWidget *(QWidget *)> create, Writer write,
+                                     std::function<PageResult(QWidget *)> validate,
+                                     std::function<QByteArray(QWidget *)> extraState, bool scrolls)
 {
-    auto *outerLayout = new QVBoxLayout(this);
-    outerLayout->setContentsMargins(0, 0, 0, 0);
-    outerLayout->setSpacing(0);
-
-    auto *body = new QWidget(this);
-    auto *bodyLayout = new QHBoxLayout(body);
-    bodyLayout->setContentsMargins(0, 0, 0, 0);
-    bodyLayout->setSpacing(0);
-
-    m_navList = new QListWidget(body);
-    m_navList->setObjectName(QStringLiteral("settingsNav"));
-    m_navList->setFrameShape(QFrame::NoFrame);
-    m_navList->setFixedWidth(220);
-    m_navList->setIconSize(QSize(16, 16));
-    m_navList->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    m_navList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    bodyLayout->addWidget(m_navList, 0);
-
-    m_pages = new QStackedWidget(body);
-    bodyLayout->addWidget(m_pages, 1);
-
-    m_generalTab = new GeneralTab(currentSettings);
-    connect(m_generalTab, &GeneralTab::checkUpdatesRequested, this, [this]() {
-        emit checkUpdatesRequested(m_generalTab->includeBetasField()->isChecked());
-    });
-    m_appearanceTab = new AppearanceTab(currentSettings, availableThemeNames, currentSettings.activeTheme);
-    connect(m_appearanceTab, &AppearanceTab::importThemeClicked, this, &SettingsDialog::handleImportThemeClicked);
-    m_layoutTab = new LayoutTab(currentSettings);
-    connect(m_layoutTab, &LayoutTab::restoreLayoutRequested, this, &SettingsDialog::restoreLayoutRequested);
-    connect(m_layoutTab, &LayoutTab::gridChangeRequested, this, &SettingsDialog::gridChangeRequested);
-    connect(m_layoutTab, &LayoutTab::zoneSpanRequested, this, &SettingsDialog::zoneSpanRequested);
-    m_shortcutsTab = new ShortcutsTab(currentSettings);
-    m_terminalsTab = new TerminalsTab(currentSettings);
-    m_notificationsTab = new NotificationsTab(currentSettings);
-    m_kipTab = new KipTab(currentSettings.kip);
-    m_identificationTab = new IdentificationTab(currentSettings.identification);
-    m_originalStoreProviders = core::StoreLocalState(core::ConfigManager().configDirPath()).loadProviders();
-    m_storeTab = new StoreTab(m_originalStoreProviders);
-    m_actionsTab = new ActionsTab(currentSettings.globalActions, commandsData.commands, commandsData.folders);
-    m_screenshotTab = new ScreenshotTab(currentSettings.screenshot);
-    {
-        core::ConfigManager config;
-        m_originalAi = config.loadAiSettings();
-        const core::AiConversationStore store(config.aiConversationsDirPath());
-        m_aiTab = new AiTab(m_originalAi, int(store.list().size()));
-        // Apagar o histórico é uma ação imediata (como limpar as respostas lembradas do KIP).
-        connect(m_aiTab, &AiTab::clearConversationsRequested, this, [this]() {
-            core::AiConversationStore s(core::ConfigManager().aiConversationsDirPath());
-            s.clearAll();
-            m_aiTab->showClearedCount(0);
-        });
-    }
-    // Esquecer as respostas lembradas é imediato (como na aba Armazenamento): mexe nos comandos vivos e persiste, sem esperar o OK.
-    connect(m_kipTab, &KipTab::clearRememberedRequested, this, [this, &commandsData, persistCommands]() {
-        int cleared = 0;
-        for (core::Command &command : commandsData.commands) {
-            if (!command.kipLastValues.isEmpty()) {
-                command.kipLastValues = QJsonObject();
-                ++cleared;
+    FunctionPage::Spec spec;
+    spec.id = id;
+    spec.groupId = group;
+    spec.titleKey = titleKey;
+    spec.helpTopic = helpTopic;
+    spec.searchKeys = settingsSearchKeys(id);
+    spec.scrolls = scrolls;
+    spec.create = std::move(create);
+    if (write || extraState) {
+        spec.state = [this, write, extraState](QWidget *w) {
+            QByteArray state;
+            if (write) {
+                core::SettingsData probe = m_applied;
+                write(w, probe);
+                state = QJsonDocument(core::ConfigManager::settingsToJson(probe)).toJson(QJsonDocument::Compact);
             }
-        }
-        if (cleared > 0 && persistCommands) {
-            persistCommands();
-        }
-        m_kipTab->showClearedCount(cleared);
-    });
-
-    const QColor navIconColor(utils::tokens::mutedFg());
-    struct PageDef { QString title; QString icon; QWidget *page; };
-
-    QWidget *storageHost = nullptr;
-    const QVector<PageDef> defs = {
-        {utils::tr(QStringLiteral("settings.group.general")), QStringLiteral("settings"),
-         wrapPage(m_generalTab)},
-        {utils::tr(QStringLiteral("settings.group.appearance")), QStringLiteral("palette"),
-         wrapPage(m_appearanceTab)},
-        {utils::tr(QStringLiteral("settings.group.identification")), QStringLiteral("tags"),
-         wrapPage(m_identificationTab)},
-        {utils::tr(QStringLiteral("settings.group.layout")), QStringLiteral("layout-grid"),
-         wrapPage(m_layoutTab)},
-        {utils::tr(QStringLiteral("settings.group.shortcuts")), QStringLiteral("keyboard"),
-         m_shortcutsTab}, // sem wrapPage: a própria tabela já rola internamente
-        {utils::tr(QStringLiteral("settings.group.terminals")), QStringLiteral("terminal"),
-         wrapPage(m_terminalsTab)},
-        {utils::tr(QStringLiteral("settings.group.actions")), QStringLiteral("zap"),
-         wrapPage(m_actionsTab)},
-        {utils::tr(QStringLiteral("settings.group.storage")), QStringLiteral("database"),
-         (storageHost = buildStoragePage(commandsData, collections, std::move(persistCommands),
-                                         std::move(persistCollections), notes, std::move(persistNotes)))},
-        {utils::tr(QStringLiteral("settings.group.notifications")), QStringLiteral("bell"),
-         wrapPage(m_notificationsTab)},
-        {utils::tr(QStringLiteral("settings.group.kip")), QStringLiteral("wand-sparkles"),
-         wrapPage(m_kipTab)},
-        {utils::tr(QStringLiteral("settings.group.ai")), QStringLiteral("sparkles"),
-         wrapPage(m_aiTab)},
-        {utils::tr(QStringLiteral("settings.group.store")), QStringLiteral("package"),
-         wrapPage(m_storeTab)},
-        {utils::tr(QStringLiteral("settings.group.screenshot")), QStringLiteral("scan"),
-         wrapPage(m_screenshotTab)},
-    };
-
-    for (const PageDef &d : defs) {
-        auto *item = new QListWidgetItem(LucideIcons::icon(d.icon, navIconColor, 16), d.title, m_navList);
-        item->setSizeHint(QSize(0, 36));
-        m_pages->addWidget(d.page);
+            if (extraState) {
+                state += extraState(w);
+            }
+            return state;
+        };
+        spec.apply = [this, write, validate](QWidget *w) {
+            const PageResult result = validate ? validate(w) : PageResult{};
+            if (result.ok && write) {
+                write(w, m_draft.after);
+            }
+            return result;
+        };
     }
-    connect(m_navList, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
-    connect(m_navList, &QListWidget::currentRowChanged, this, [this, storageHost](int row) {
-        if (m_buildStoragePage && m_pages->widget(row) == storageHost) {
-            const utils::ScopedTimer timer("SettingsDialog", QStringLiteral("aba Armazenamento (1ª visita)"));
-            auto build = std::move(m_buildStoragePage);
-            m_buildStoragePage = nullptr;
-            build();
-        }
-    });
-    m_navList->setCurrentRow(0);
-
-    outerLayout->addWidget(body, 1);
-
-    auto *buttonContainer = new QWidget(this);
-    auto *buttonLayout = new QVBoxLayout(buttonContainer);
-    buttonLayout->setContentsMargins(16, 8, 16, 12);
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, buttonContainer);
-    stripDialogButtonIcons(buttonBox);
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    buttonLayout->addWidget(buttonBox);
-    outerLayout->addWidget(buttonContainer);
+    if (write) {
+        m_writeOrder << id;
+        m_writers.insert(id, std::move(write));
+    }
+    addPage(std::make_unique<FunctionPage>(std::move(spec)));
 }
 
-QWidget *SettingsDialog::wrapPage(QWidget *inner) const
+void SettingsDialog::registerPages(const QStringList &availableThemeNames)
 {
-    auto *scroll = new QScrollArea();
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    scroll->setWidget(inner);
-    return scroll;
+    using Builder = FormPage *(*)(const core::SettingsData &, QWidget *);
+    const auto group = [this](const char *id, const char *titleKey, const char *parent = "") {
+        addGroup(QLatin1String(id), QLatin1String(titleKey), QLatin1String(parent));
+    };
+    const Writer writeForm = [](QWidget *w, core::SettingsData &s) { static_cast<FormPage *>(w)->write(s); };
+    const auto form = [this, writeForm](const char *id, const char *groupId, const char *titleKey, const char *help,
+                                        Builder build) {
+        addSettingsPage(QLatin1String(id), QLatin1String(groupId), QLatin1String(titleKey), QLatin1String(help),
+                        [this, build](QWidget *parent) { return build(m_applied, parent); }, writeForm);
+    };
+
+    group("application", "settings.nav.application");
+    form("system", "application", "settings.page.system", "settings", &form_pages::system);
+    form("window", "application", "settings.page.window", "settings", &form_pages::window);
+    form("documents", "application", "settings.page.documents", "settings", &form_pages::documents);
+    addSettingsPage(QStringLiteral("updates"), QStringLiteral("application"), QStringLiteral("settings.page.updates"),
+        QStringLiteral("updates"),
+        [this](QWidget *parent) {
+            FormPage *page = form_pages::updates(m_applied, parent);
+            page->findChild<QLabel *>(QStringLiteral("updatesStatusLabel"))->setText(m_updateStatus);
+            connect(page->findChild<QPushButton *>(QStringLiteral("updatesCheckNowButton")), &QPushButton::clicked, this,
+                    [this, page]() {
+                        emit checkUpdatesRequested(
+                            page->findChild<QCheckBox *>(QStringLiteral("updatesIncludeBetasField"))->isChecked());
+                    });
+            return page;
+        },
+        writeForm);
+    addSettingsPage(QStringLiteral("notifications"), QStringLiteral("application"),
+        QStringLiteral("settings.group.notifications"), QStringLiteral("notifications"),
+        [this](QWidget *parent) { return new NotificationsTab(m_applied, parent); },
+        [](QWidget *w, core::SettingsData &s) {
+            auto *tab = static_cast<NotificationsTab *>(w);
+            s.notificationsEnabled = tab->notificationsEnabledField()->isChecked();
+            s.notifyOnCommandFailure = tab->notifyCommandFailureField()->isChecked();
+            s.notifyOnBackgroundProcessCrash = tab->notifyBackgroundCrashField()->isChecked();
+            s.notifyOnBackgroundProcessSuccess = tab->notifyBackgroundSuccessField()->isChecked();
+            s.notifyOnConfigRecovered = tab->notifyConfigRecoveredField()->isChecked();
+            s.notifyOnFirstErrorInFormattedOutput = tab->notifyFirstErrorInFormattedOutputField()->isChecked();
+            s.notifyEvenWhenFocused = tab->notifyEvenWhenFocusedField()->isChecked();
+        });
+
+    group("appearance", "settings.nav.appearance");
+    addSettingsPage(QStringLiteral("theme"), QStringLiteral("appearance"), QStringLiteral("settings.page.theme"),
+        QStringLiteral("themes"),
+        [this, availableThemeNames](QWidget *parent) {
+            FormPage *page = form_pages::theme(m_applied, availableThemeNames, m_themesDirPath, parent);
+            connect(page->findChild<QPushButton *>(QStringLiteral("themeImport")), &QPushButton::clicked, this,
+                    &SettingsDialog::handleImportThemeClicked);
+            return page;
+        },
+        writeForm);
+    addSettingsPage(QStringLiteral("panels"), QStringLiteral("appearance"), QStringLiteral("settings.page.panels"),
+        QStringLiteral("layout"),
+        [this](QWidget *parent) {
+            auto *tab = new LayoutTab(parent);
+            if (m_hasLayoutModel) {
+                tab->setLayoutModel(m_layoutModel);
+            }
+            connect(tab, &LayoutTab::restoreLayoutRequested, this, &SettingsDialog::restoreLayoutRequested);
+            connect(tab, &LayoutTab::gridChangeRequested, this, &SettingsDialog::gridChangeRequested);
+            connect(tab, &LayoutTab::zoneSpanRequested, this, &SettingsDialog::zoneSpanRequested);
+            return tab;
+        },
+        {}, {}, [](QWidget *w) { return static_cast<LayoutTab *>(w)->gridState(); });
+    form("actionbars", "appearance", "settings.page.actionbars", "layout", &form_pages::actionBars);
+
+    group("tree", "settings.nav.tree");
+    form("treebehavior", "tree", "settings.page.treebehavior", "organizing", &form_pages::treeBehavior);
+    form("treelook", "tree", "settings.page.treelook", "layout", &form_pages::treeLook);
+    addSettingsPage(QStringLiteral("identification"), QStringLiteral("tree"),
+        QStringLiteral("settings.group.identification"), QStringLiteral("settings"),
+        [this](QWidget *parent) { return new IdentificationTab(m_applied.identification, parent); },
+        [](QWidget *w, core::SettingsData &s) { s.identification = static_cast<IdentificationTab *>(w)->settings(); });
+
+    group("output", "settings.nav.output");
+    form("outputview", "output", "settings.page.outputview", "output", &form_pages::outputView);
+    form("outputtabs", "output", "settings.page.outputtabs", "output", &form_pages::outputTabs);
+
+    group("keys", "settings.group.shortcuts");
+    const auto shortcuts = [this](const char *id, const char *titleKey, int section, bool scrolls) {
+        addSettingsPage(QLatin1String(id), QStringLiteral("keys"), QLatin1String(titleKey), QStringLiteral("shortcuts"),
+            [this, section](QWidget *parent) { return new ShortcutsTab(m_applied, parent, section); },
+            [](QWidget *w, core::SettingsData &s) { static_cast<ShortcutsTab *>(w)->writeTo(s); },
+            [this](QWidget *w) { return checkDuplicateHotkeys(w); }, {}, scrolls);
+    };
+    shortcuts("globalshortcuts", "settings.page.globalshortcuts", ShortcutsTab::Global, true);
+    shortcuts("shortcuts", "settings.page.appshortcuts", ShortcutsTab::App, false);
+
+    group("execution", "settings.nav.execution");
+    form("processes", "execution", "settings.page.processes", "runs", &form_pages::processes);
+    form("languages", "execution", "settings.group.languages", "languages", &form_pages::languages);
+    addSettingsPage(QStringLiteral("terminals"), QStringLiteral("execution"),
+        QStringLiteral("settings.group.terminals"), QStringLiteral("terminal_targets"),
+        [this](QWidget *parent) { return new TerminalsTab(m_applied, parent); },
+        [](QWidget *w, core::SettingsData &s) {
+            s.terminalProfiles = static_cast<TerminalsTab *>(w)->terminalProfilesEditor()->targets();
+        });
+    addSettingsPage(QStringLiteral("actions"), QStringLiteral("execution"), QStringLiteral("settings.page.actions"),
+        QStringLiteral("organizing"),
+        [this](QWidget *parent) {
+            return new ActionsTab(m_applied.globalActions, m_commandsData.commands, m_commandsData.folders, parent);
+        },
+        [](QWidget *w, core::SettingsData &s) { s.globalActions = static_cast<ActionsTab *>(w)->globalActions(); });
+    addSettingsPage(QStringLiteral("kip"), QStringLiteral("execution"), QStringLiteral("settings.group.kip"),
+        QStringLiteral("kip"),
+        [this](QWidget *parent) {
+            auto *tab = new KipTab(m_applied.kip, parent);
+            // Esquecer as respostas lembradas é imediato (como no Armazenamento): não espera o OK.
+            connect(tab, &KipTab::clearRememberedRequested, this, [this, tab]() {
+                int cleared = 0;
+                for (core::Command &command : m_commandsData.commands) {
+                    if (!command.kipLastValues.isEmpty()) {
+                        command.kipLastValues = QJsonObject();
+                        ++cleared;
+                    }
+                }
+                if (cleared > 0 && m_persistCommands) {
+                    m_persistCommands();
+                }
+                tab->showClearedCount(cleared);
+            });
+            return tab;
+        },
+        [](QWidget *w, core::SettingsData &s) { s.kip = static_cast<KipTab *>(w)->settings(); });
+
+    group("screenshot", "settings.group.screenshot");
+    const auto screenshot = [this](const char *id, const char *titleKey, int section) {
+        addSettingsPage(QLatin1String(id), QStringLiteral("screenshot"), QLatin1String(titleKey),
+            QStringLiteral("screenshot"),
+            [this, section](QWidget *parent) {
+                auto *tab = new ScreenshotTab(m_applied.screenshot, parent, section);
+                for (auto it = m_hotkeyStatus.constBegin(); it != m_hotkeyStatus.constEnd(); ++it) {
+                    tab->setHotkeyStatus(it.key(), it.value());
+                }
+                connect(tab, &ScreenshotTab::openShortcutsRequested, this,
+                        [this]() { openPage(QStringLiteral("globalshortcuts")); });
+                if (tab->enabledField()) {
+                    connect(tab->enabledField(), &QCheckBox::toggled, this, &SettingsDialog::syncCaptureEnabled);
+                }
+                return tab;
+            },
+            [](QWidget *w, core::SettingsData &s) { static_cast<ScreenshotTab *>(w)->writeTo(s.screenshot); },
+            [this](QWidget *w) { return checkDuplicateHotkeys(w); });
+    };
+    screenshot("capture", "settings.page.capture", ScreenshotTab::Capture);
+    screenshot("captureshortcuts", "settings.page.globalshortcuts_capture", ScreenshotTab::Shortcuts);
+    screenshot("capturesave", "settings.page.capturesave", ScreenshotTab::Saving);
+    screenshot("captureeditor", "settings.page.captureeditor", ScreenshotTab::Editor);
+
+    group("integrations", "settings.nav.integrations");
+    group("ai", "settings.group.ai", "integrations");
+    const auto ai = [this](const char *id, const char *titleKey, int section) {
+        const auto make = [this, section](QWidget *parent) {
+            const core::AiConversationStore store(core::ConfigManager().aiConversationsDirPath());
+            auto *tab = new AiTab(m_originalAi, int(store.list().size()), parent, section);
+            // Apagar o histórico é uma ação imediata (como limpar as respostas lembradas do KIP).
+            connect(tab, &AiTab::clearConversationsRequested, this, [tab]() {
+                core::AiConversationStore s(core::ConfigManager().aiConversationsDirPath());
+                s.clearAll();
+                tab->showClearedCount(0);
+            });
+            return tab;
+        };
+        addSettingsPage(QLatin1String(id), QStringLiteral("ai"), QLatin1String(titleKey), QStringLiteral("ai"), make, {},
+            [this](QWidget *w) {
+                if (!m_draft.ai) {
+                    m_draft.ai = m_originalAi;
+                }
+                static_cast<AiTab *>(w)->writeTo(*m_draft.ai);
+                return PageResult{};
+            },
+            [](QWidget *w) {
+                return QJsonDocument(static_cast<AiTab *>(w)->settings().toJson(true)).toJson(QJsonDocument::Compact);
+            });
+    };
+    ai("aiproviders", "settings.page.aiproviders", AiTab::Providers);
+    ai("aiassistant", "settings.page.aiassistant", AiTab::Assistant);
+    ai("aimcp", "settings.page.aimcp", AiTab::Mcp);
+    addSettingsPage(QStringLiteral("store"), QStringLiteral("integrations"), QStringLiteral("settings.group.store"),
+        QStringLiteral("store"),
+        [this](QWidget *parent) { return new StoreTab(m_originalStoreProviders, parent); },
+        {},
+        [this](QWidget *w) {
+            m_draft.providers = static_cast<StoreTab *>(w)->providers();
+            return PageResult{};
+        },
+        [](QWidget *w) {
+            QJsonArray providers;
+            for (const core::StoreProviderConfig &p : static_cast<StoreTab *>(w)->providers()) {
+                providers.append(p.toJson());
+            }
+            return QJsonDocument(providers).toJson(QJsonDocument::Compact);
+        });
+
+    group("data", "settings.nav.data");
+    addSettingsPage(QStringLiteral("storage"), QStringLiteral("data"), QStringLiteral("settings.group.storage"),
+        QStringLiteral("settings"),
+        [this](QWidget *parent) {
+            return new StorageManagerWidget(m_commandsData, m_collections, m_persistCommands, m_persistCollections,
+                                            m_notes, m_persistNotes, parent);
+        },
+        {}, {}, {}, false);
+}
+
+void SettingsDialog::syncCaptureEnabled()
+{
+    bool enabled = m_applied.screenshot.enabled;
+    if (auto *tab = createdTab<ScreenshotTab>(QStringLiteral("capture"))) {
+        enabled = tab->enabledField()->isChecked();
+    }
+    for (const char *id : {"captureshortcuts", "capturesave", "captureeditor"}) {
+        if (auto *tab = createdTab<ScreenshotTab>(QLatin1String(id))) {
+            tab->setCaptureEnabled(enabled);
+        }
+    }
+}
+
+void SettingsDialog::pageCreated(ISettingsPage *)
+{
+    syncCaptureEnabled();
+}
+
+// A mesma combinação em duas ações globais (inclusive mostrar/ocultar e paleta) não registraria nenhuma.
+PageResult SettingsDialog::checkDuplicateHotkeys(QWidget *page) const
+{
+    const core::SettingsData now = buildSettings();
+    if (!now.screenshot.enabled) {
+        return {};
+    }
+    QStringList sequences = now.screenshot.hotkeys.values();
+    sequences << now.globalHotkey << now.paletteHotkey << now.aiChatHotkey;
+    QStringList used;
+    for (const QString &sequence : std::as_const(sequences)) {
+        if (sequence.isEmpty()) {
+            continue;
+        }
+        if (!used.contains(sequence)) {
+            used << sequence;
+            continue;
+        }
+        QWidget *field = nullptr;
+        if (auto *screenshot = qobject_cast<ScreenshotTab *>(page)) {
+            field = screenshot->fieldWithSequence(sequence);
+        } else if (auto *shortcuts = qobject_cast<ShortcutsTab *>(page)) {
+            for (ShortcutCaptureField *f :
+                 {shortcuts->hotkeyField(), shortcuts->paletteHotkeyField(), shortcuts->aiChatHotkeyField()}) {
+                if (f->keySequenceString() == sequence) {
+                    field = f;
+                }
+            }
+        }
+        return {false, utils::tr(QStringLiteral("settings.screenshot.hotkey.status.duplicate")) + QStringLiteral(": ")
+                           + sequence, field};
+    }
+    return {};
+}
+
+core::SettingsData SettingsDialog::buildSettings() const
+{
+    core::SettingsData settings = m_applied;
+    for (const QString &id : m_writeOrder) {
+        if (QWidget *w = page(id)->widget()) {
+            m_writers.value(id)(w, settings);
+        }
+    }
+    return settings;
+}
+
+void SettingsDialog::beginApply()
+{
+    m_draft = Changes{};
+    m_draft.before = m_source ? m_source() : m_applied;
+    m_draft.after = m_draft.before;
+}
+
+bool SettingsDialog::commit(const QList<ISettingsPage *> &modified)
+{
+    Q_UNUSED(modified)
+    if (m_applyHandler && !m_applyHandler(m_draft)) {
+        return false;
+    }
+    const Changes done = m_draft;
+    m_applied = done.after;
+    if (done.ai) {
+        m_originalAi = *done.ai;
+    }
+    if (done.providers) {
+        m_originalStoreProviders = *done.providers;
+    }
+    // A grade de painéis não vai para o settings.json: vale pelos sinais, só depois de tudo validado e gravado.
+    if (auto *layout = createdTab<LayoutTab>(QStringLiteral("panels")); layout && layout->gridDirty()) {
+        m_layoutModel = layout->draftModel();
+        m_hasLayoutModel = true;
+        layout->commitGrid();
+    }
+    // Tema, cantos, densidade e idioma mudam o que as páginas desenharam: são refeitas.
+    if (done.after.activeTheme != done.before.activeTheme || done.after.uiCornerStyle != done.before.uiCornerStyle
+        || done.after.uiBorderless != done.before.uiBorderless
+        || done.after.uiDensity != done.before.uiDensity || done.after.language != done.before.language) {
+        rebuildPages();
+    }
+    return true;
+}
+
+core::AiSettings SettingsDialog::buildAiSettings() const
+{
+    core::AiSettings settings = m_originalAi;
+    for (const char *id : {"aiproviders", "aiassistant", "aimcp"}) {
+        if (const auto *tab = createdTab<AiTab>(QLatin1String(id))) {
+            tab->writeTo(settings);
+        }
+    }
+    return settings;
+}
+
+bool SettingsDialog::aiSettingsChanged() const
+{
+    return buildAiSettings().toJson(true) != m_originalAi.toJson(true);
+}
+
+QVector<core::StoreProviderConfig> SettingsDialog::buildStoreProviders() const
+{
+    const auto *tab = createdTab<StoreTab>(QStringLiteral("store"));
+    return tab ? tab->providers() : m_originalStoreProviders;
+}
+
+bool SettingsDialog::storeProvidersChanged() const
+{
+    const auto *p = page(QStringLiteral("store"));
+    return p && p->isModified();
+}
+
+void SettingsDialog::setLayoutModel(const layout::LayoutModel &model)
+{
+    m_layoutModel = model;
+    m_hasLayoutModel = true;
+    if (auto *tab = createdTab<LayoutTab>(QStringLiteral("panels"))) {
+        tab->setLayoutModel(model);
+    }
+}
+
+LayoutTab *SettingsDialog::layoutTab()
+{
+    return static_cast<LayoutTab *>(ensurePage(QStringLiteral("panels")));
+}
+
+void SettingsDialog::setUpdateStatus(const QString &text)
+{
+    m_updateStatus = text;
+    if (const auto *p = page(QStringLiteral("updates")); p && p->widget()) {
+        p->widget()->findChild<QLabel *>(QStringLiteral("updatesStatusLabel"))->setText(text);
+    }
+}
+
+void SettingsDialog::setScreenshotHotkeyStatus(const QString &id, const QString &text)
+{
+    m_hotkeyStatus.insert(id, text);
+    if (auto *tab = createdTab<ScreenshotTab>(QStringLiteral("captureshortcuts"))) {
+        tab->setHotkeyStatus(id, text);
+    }
+}
+
+void SettingsDialog::showHelp(const QString &topicId)
+{
+    HelpDialog help(this);
+    help.showTopic(topicId);
+    connect(&help, &HelpDialog::checkUpdatesRequested, this,
+            [this]() { emit checkUpdatesRequested(buildSettings().updates.includeBetas.value_or(false)); });
+    help.exec();
 }
 
 void SettingsDialog::refreshThemeList()
 {
-    QComboBox *themeField = m_appearanceTab ? m_appearanceTab->themeField() : nullptr;
-    if (!themeField) {
+    const ISettingsPage *themePage = page(QStringLiteral("theme"));
+    if (!themePage || !themePage->widget()) {
         return;
     }
-    const QString previousSelection = themeField->currentText();
-    themeField->clear();
+    auto *themeField = themePage->widget()->findChild<ThemePicker *>(QStringLiteral("themeField"));
 
     QStringList names;
     const QDir dir(m_themesDirPath);
@@ -233,12 +505,7 @@ void SettingsDialog::refreshThemeList()
     if (names.isEmpty()) {
         names << QStringLiteral("dracula");
     }
-    themeField->addItems(names);
-
-    const int idx = themeField->findText(previousSelection);
-    if (idx >= 0) {
-        themeField->setCurrentIndex(idx);
-    }
+    themeField->setThemes(names);
 }
 
 QString SettingsDialog::importThemeFromPath(const QString &sourcePath, bool overwriteExisting)
@@ -251,15 +518,12 @@ QString SettingsDialog::importThemeFromPath(const QString &sourcePath, bool over
     const QString baseName = QFileInfo(sourcePath).fileName();
     const QString destPath = QDir(m_themesDirPath).filePath(baseName);
 
-    QComboBox *themeField = m_appearanceTab ? m_appearanceTab->themeField() : nullptr;
+    auto *themeField = ensurePage(QStringLiteral("theme"))->findChild<ThemePicker *>(QStringLiteral("themeField"));
 
     if (QDir::cleanPath(sourcePath) == QDir::cleanPath(destPath)) {
         refreshThemeList();
         const QString themeName = QFileInfo(destPath).baseName();
-        const int idx = themeField ? themeField->findText(themeName) : -1;
-        if (idx >= 0) {
-            themeField->setCurrentIndex(idx);
-        }
+        themeField->setCurrentTheme(themeName);
         return themeName;
     }
 
@@ -276,10 +540,7 @@ QString SettingsDialog::importThemeFromPath(const QString &sourcePath, bool over
 
     refreshThemeList();
     const QString themeName = QFileInfo(destPath).baseName();
-    const int idx = themeField ? themeField->findText(themeName) : -1;
-    if (idx >= 0) {
-        themeField->setCurrentIndex(idx);
-    }
+    themeField->setCurrentTheme(themeName);
     return themeName;
 }
 
@@ -309,199 +570,6 @@ void SettingsDialog::handleImportThemeClicked()
             utils::tr(QStringLiteral("settings.theme.import.failed.title")),
             utils::tr(QStringLiteral("settings.theme.import.failed.body")));
     }
-}
-
-QWidget *SettingsDialog::buildStoragePage(core::CommandsData &commandsData, QVector<core::Collection> &collections,
-                                          std::function<void()> persistCommands,
-                                          std::function<void()> persistCollections,
-                                          QVector<core::Note> *notes,
-                                          std::function<void()> persistNotes)
-{
-    // Sem wrapPage: a lista do StorageManagerWidget já rola sozinha (como a aba Atalhos). Ela cria 3 widgets por item,
-    // então só é montada na primeira vez que a página é aberta.
-    auto *host = new QWidget();
-    auto *hostLayout = new QVBoxLayout(host);
-    hostLayout->setContentsMargins(0, 0, 0, 0);
-    m_buildStoragePage = [this, host, hostLayout, &commandsData, &collections, notes,
-                          persistCommands = std::move(persistCommands),
-                          persistCollections = std::move(persistCollections),
-                          persistNotes = std::move(persistNotes)]() {
-        m_storageManager = new StorageManagerWidget(commandsData, collections, persistCommands, persistCollections,
-                                                    notes, persistNotes, host);
-        hostLayout->addWidget(m_storageManager);
-    };
-    return host;
-}
-
-core::AiSettings SettingsDialog::buildAiSettings() const
-{
-    return m_aiTab->settings();
-}
-
-bool SettingsDialog::aiSettingsChanged() const
-{
-    return m_aiTab->settings().toJson(true) != m_originalAi.toJson(true);
-}
-
-QVector<core::StoreProviderConfig> SettingsDialog::buildStoreProviders() const
-{
-    return m_storeTab->providers();
-}
-
-bool SettingsDialog::storeProvidersChanged() const
-{
-    const QVector<core::StoreProviderConfig> now = m_storeTab->providers();
-    if (now.size() != m_originalStoreProviders.size()) {
-        return true;
-    }
-    for (int i = 0; i < now.size(); ++i) {
-        if (now[i].toJson() != m_originalStoreProviders[i].toJson()) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void SettingsDialog::setScreenshotHotkeyStatus(const QString &id, const QString &text)
-{
-    m_screenshotTab->setHotkeyStatus(id, text);
-}
-
-void SettingsDialog::accept()
-{
-    // A mesma combinação em duas ações (inclusive mostrar/ocultar e paleta) não registraria nenhuma: avisa antes.
-    if (m_screenshotTab->settings().enabled) {
-        QStringList used;
-        QStringList sequences = m_screenshotTab->hotkeys().values();
-        sequences << m_shortcutsTab->hotkeyField()->keySequenceString()
-                  << m_shortcutsTab->paletteHotkeyField()->keySequenceString()
-                  << m_shortcutsTab->aiChatHotkeyField()->keySequenceString();
-        for (const QString &sequence : std::as_const(sequences)) {
-            if (sequence.isEmpty()) continue;
-            if (used.contains(sequence)) {
-                QMessageBox::warning(this, utils::tr(QStringLiteral("settings.group.screenshot")),
-                    utils::tr(QStringLiteral("settings.screenshot.hotkey.status.duplicate")) + QStringLiteral(": ")
-                        + sequence);
-                return;
-            }
-            used << sequence;
-        }
-    }
-    m_layoutTab->commitGrid();
-    QDialog::accept();
-}
-
-void SettingsDialog::setLayoutModel(const layout::LayoutModel &model)
-{
-    m_layoutTab->setLayoutModel(model);
-}
-
-void SettingsDialog::setUpdateStatus(const QString &text)
-{
-    m_generalTab->setUpdateStatus(text);
-}
-
-core::SettingsData SettingsDialog::buildSettings() const
-{
-    core::SettingsData settings;
-    settings.globalHotkey = m_shortcutsTab->hotkeyField()->keySequenceString();
-    settings.paletteHotkey = m_shortcutsTab->paletteHotkeyField()->keySequenceString();
-    settings.aiChatHotkey = m_shortcutsTab->aiChatHotkeyField()->keySequenceString();
-    settings.screenshot = m_screenshotTab->settings();
-    settings.activeTheme = m_appearanceTab->themeField()->currentText().trimmed();
-    settings.uiDensity = m_layoutTab->densityField()->currentData().toString();
-    settings.uiCornerStyle = m_layoutTab->cornerStyleField()->currentData().toInt();
-    settings.treeConnectorStyle = m_layoutTab->treeConnectorStyleField()->currentData().toInt();
-    settings.treeLook = m_layoutTab->treeLookField()->currentData().toString();
-    if (m_layoutTab->commandsBgImageField()) {
-        settings.commandsBackgroundImage = m_layoutTab->commandsBgImageField()->text().trimmed();
-    }
-    if (m_layoutTab->commandsBgOpacityField()) {
-        settings.commandsBackgroundOpacity = m_layoutTab->commandsBgOpacityField()->value();
-    }
-    settings.itemActionsPlacement = m_layoutTab->itemActionsPlacementField()->currentData().toString();
-    settings.displayActionsPlacement = m_layoutTab->displayActionsPlacementField()->currentData().toString();
-    settings.executionActionsPlacement = m_layoutTab->executionActionsPlacementField()->currentData().toString();
-    // A posição da Saída agora vive no layout.json (painéis arrastáveis); o campo antigo só serve de migração.
-    settings.outputPosition = m_originalSettings.outputPosition;
-    settings.outputSplitterSizes = m_originalSettings.outputSplitterSizes;
-    // Os campos/mapa legados de atalhos ficam como estavam (só existem para migrar instalações antigas;
-    // ver ConfigManager::loadSettings); shortcuts é a fonte de verdade.
-    settings.shortcuts = m_shortcutsTab->shortcutsManager()->shortcuts();
-    settings.actionShortcuts = m_originalSettings.actionShortcuts;
-    settings.nextTabShortcut = m_originalSettings.nextTabShortcut;
-    settings.previousTabShortcut = m_originalSettings.previousTabShortcut;
-    settings.editItemShortcut = m_originalSettings.editItemShortcut;
-    settings.deleteItemShortcut = m_originalSettings.deleteItemShortcut;
-    settings.newFolderShortcut = m_originalSettings.newFolderShortcut;
-    settings.newCommandShortcut = m_originalSettings.newCommandShortcut;
-    settings.quitAppShortcut = m_originalSettings.quitAppShortcut;
-    settings.toggleSearchShortcut = m_originalSettings.toggleSearchShortcut;
-    settings.contextMenuShortcut = m_originalSettings.contextMenuShortcut;
-    settings.focusOutputShortcut = m_originalSettings.focusOutputShortcut;
-    settings.toggleEditModeShortcut = m_originalSettings.toggleEditModeShortcut;
-    settings.autoHideOnFocusLoss = m_appearanceTab->autoHideField()->isChecked();
-    settings.startVisible = m_appearanceTab->startVisibleField()->isChecked();
-    settings.windowMode = m_appearanceTab->windowModeField()->currentData().toString();
-    settings.windowWidth = m_appearanceTab->windowWidthField()->value();
-    settings.windowHeight = m_appearanceTab->windowHeightField()->value();
-    // Seção removida da UI: preserva os valores existentes.
-    settings.commandCreationMode = m_originalSettings.commandCreationMode;
-    settings.commandEditMode = m_originalSettings.commandEditMode;
-    settings.language = m_generalTab->languageField()->currentData().toString();
-    settings.autostart = m_generalTab->autostartField()->isChecked();
-    settings.smartFocus = m_generalTab->smartFocusField()->isChecked();
-    settings.inlineActions = m_generalTab->inlineActionsField()->isChecked();
-    settings.treeTabsPosition = m_generalTab->treeTabsPositionField()->currentData().toString();
-    settings.treeSideTabsAutoWidth = m_generalTab->treeSideTabsAutoWidthField()->isChecked();
-    settings.treeSideTabsWidth = m_originalSettings.treeSideTabsWidth;
-    settings.outputTabsPosition = m_generalTab->outputTabsPositionField()->currentData().toString();
-    settings.outputHideFinished = m_generalTab->outputHideFinishedField()->isChecked();
-    settings.autoLoadRemoteImages = m_generalTab->remoteImagesField()->isChecked();
-    settings.gracefulStopTimeoutSec = m_generalTab->gracefulStopTimeoutField()->value();
-    // Campos não editados neste diálogo são preservados do estado original.
-    settings.globalEnvVars = m_originalSettings.globalEnvVars;
-    settings.environments = m_originalSettings.environments;
-    settings.activeEnvironmentId = m_originalSettings.activeEnvironmentId;
-    settings.terminalCollapsed = m_originalSettings.terminalCollapsed;
-    settings.commandsCollapsed = m_originalSettings.commandsCollapsed;
-    settings.outputTabsWidth = m_originalSettings.outputTabsWidth;
-    // "Mostrar ocultos" é um toggle da barra de Exibição, não deste diálogo.
-    settings.showHiddenCommands = m_originalSettings.showHiddenCommands;
-    // buildSettings() parte de um SettingsData default; as opções de exibição da Saída são editadas no menu do painel
-    // e precisam ser copiadas, senão qualquer salvamento as zeraria. Só outputMaxLogSizeKb é editado aqui.
-    settings.outputLineNumbers = m_originalSettings.outputLineNumbers;
-    settings.outputWrap = m_originalSettings.outputWrap;
-    settings.outputTimestamps = m_originalSettings.outputTimestamps;
-    settings.outputAutoScroll = m_originalSettings.outputAutoScroll;
-    settings.outputCompact = m_originalSettings.outputCompact;
-    settings.outputFontSize = m_originalSettings.outputFontSize;
-    settings.outputMaxLogSizeKb = m_generalTab->outputMaxLogSizeField()->value();
-
-    // Perfis de terminal lidos do editor dedicado.
-    settings.terminalProfiles = m_terminalsTab->terminalProfilesEditor()->targets();
-
-    settings.notificationsEnabled = m_notificationsTab->notificationsEnabledField()->isChecked();
-    settings.notifyOnCommandFailure = m_notificationsTab->notifyCommandFailureField()->isChecked();
-    settings.notifyOnBackgroundProcessCrash = m_notificationsTab->notifyBackgroundCrashField()->isChecked();
-    settings.notifyOnBackgroundProcessSuccess = m_notificationsTab->notifyBackgroundSuccessField()->isChecked();
-    settings.notifyOnConfigRecovered = m_notificationsTab->notifyConfigRecoveredField()->isChecked();
-    settings.notifyOnFirstErrorInFormattedOutput = m_notificationsTab->notifyFirstErrorInFormattedOutputField()->isChecked();
-    settings.notifyEvenWhenFocused = m_notificationsTab->notifyEvenWhenFocusedField()->isChecked();
-    settings.kip = m_kipTab->settings();
-    settings.identification = m_identificationTab->settings();
-    settings.interpreters = m_generalTab->interpreters();
-    // Só grava o canal quando o usuário diverge do padrão da versão (ou já tinha escolhido): quem nunca mexeu continua
-    // seguindo a versão que roda.
-    settings.updates.autoCheck = m_generalTab->autoCheckField()->isChecked();
-    const bool includeBetas = m_generalTab->includeBetasField()->isChecked();
-    if (m_originalSettings.updates.includeBetas
-        || includeBetas != core::defaultIncludeBetas(QStringLiteral(KAI_VERSION_STRING))) {
-        settings.updates.includeBetas = includeBetas;
-    }
-    settings.globalActions = m_actionsTab->globalActions();
-
-    return settings;
 }
 
 } // namespace kai::ui

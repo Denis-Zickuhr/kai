@@ -5,6 +5,7 @@
 #include "core/models.h"
 
 class QComboBox;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QStackedWidget;
@@ -33,6 +34,8 @@ public:
     void setBodyType(core::HttpBodyType type);
     // Esconde o rótulo "BODY" (quando o contêiner já diz que é o corpo).
     void setLabelVisible(bool visible);
+    // O editor de texto ocupa a altura toda, com o tipo à esquerda e formatar à direita (edição rápida).
+    void setFillHeight();
 
 signals:
     void changed();
@@ -42,6 +45,7 @@ private:
     void formatJson();
 
     QLabel *m_label = nullptr;
+    QHBoxLayout *m_typeRow = nullptr;
     QComboBox *m_type = nullptr;
     QToolButton *m_formatButton = nullptr;
     QStackedWidget *m_stack = nullptr;

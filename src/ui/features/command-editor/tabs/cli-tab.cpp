@@ -19,7 +19,7 @@ using layout_helpers::wrapWithLabel;
 // aba Configuração para valer também em comandos HTTP.
 void CommandEditorDialog::buildCliTab()
 {
-    auto *pageLayout = addNavPage(utils::tr(QStringLiteral("editor.tab.cli")), QStringLiteral("square-terminal"));
+    auto *pageLayout = addNavPage(utils::tr(QStringLiteral("editor.tab.cli")), utils::tr(QStringLiteral("editor.group.integration")));
 
     auto *body = new QWidget(this);
     body->setObjectName(QStringLiteral("sectionBody"));

@@ -40,6 +40,11 @@ SettingsData ConfigManager::loadSettings()
     if (root.contains("ui_corner_style")) {
         data.uiCornerStyle = root.value("ui_corner_style").toInt(data.uiCornerStyle);
     }
+    // Quem já tinha configuração e nunca escolheu segue com bordas: uma atualização não muda a cara do app.
+    if (!root.isEmpty()) {
+        data.uiBorderless = root.value("ui_borderless").toBool(false);
+        data.uiAcrylic = root.value("ui_acrylic").toBool(false);
+    }
     if (root.contains("tree_connector_style")) {
         data.treeConnectorStyle = root.value("tree_connector_style").toInt(data.treeConnectorStyle);
     }
@@ -47,6 +52,7 @@ SettingsData ConfigManager::loadSettings()
         const QString look = root.value("tree_look").toString();
         data.treeLook = look == QLatin1String("explorer") ? look : QStringLiteral("classic");
     }
+    data.treeFolderCards = root.value("tree_folder_cards").toBool(data.treeFolderCards);
     data.commandsBackgroundImage = root.value("commands_background_image").toString(data.commandsBackgroundImage);
     data.commandsBackgroundOpacity = root.value("commands_background_opacity").toInt(data.commandsBackgroundOpacity);
     if (root.contains("auto_hide_on_focus_loss")) {
@@ -395,6 +401,9 @@ SettingsData ConfigManager::loadSettings()
         ident.note = id.value("note").toBool(ident.note);
         ident.folderProject = id.value("folder_project").toBool(ident.folderProject);
         ident.folderHttpCollection = id.value("folder_http_collection").toBool(ident.folderHttpCollection);
+        ident.folder = id.value("folder").toBool(ident.folder);
+        ident.collection = id.value("collection").toBool(ident.collection);
+        ident.pipeline = id.value("pipeline").toBool(ident.pipeline);
         data.identification = ident;
     }
     if (root.value("interpreters").isObject()) {
@@ -407,7 +416,7 @@ SettingsData ConfigManager::loadSettings()
     return data;
 }
 
-bool ConfigManager::saveSettings(const SettingsData &data)
+QJsonObject ConfigManager::settingsToJson(const SettingsData &data)
 {
     QJsonObject envObj;
     for (auto it = data.globalEnvVars.constBegin(); it != data.globalEnvVars.constEnd(); ++it) {
@@ -418,8 +427,11 @@ bool ConfigManager::saveSettings(const SettingsData &data)
     root["active_theme"] = data.activeTheme;
     root["ui_density"] = data.uiDensity;
     root["ui_corner_style"] = data.uiCornerStyle;
+    root["ui_borderless"] = data.uiBorderless;
+    root["ui_acrylic"] = data.uiAcrylic;
     root["tree_connector_style"] = data.treeConnectorStyle;
     root["tree_look"] = data.treeLook;
+    root["tree_folder_cards"] = data.treeFolderCards;
     root["commands_background_image"] = data.commandsBackgroundImage;
     root["commands_background_opacity"] = data.commandsBackgroundOpacity;
     root["auto_hide_on_focus_loss"] = data.autoHideOnFocusLoss;
@@ -572,6 +584,9 @@ bool ConfigManager::saveSettings(const SettingsData &data)
         id["note"] = data.identification.note;
         id["folder_project"] = data.identification.folderProject;
         id["folder_http_collection"] = data.identification.folderHttpCollection;
+        id["folder"] = data.identification.folder;
+        id["collection"] = data.identification.collection;
+        id["pipeline"] = data.identification.pipeline;
         root["identification"] = id;
     }
     {
@@ -592,7 +607,12 @@ bool ConfigManager::saveSettings(const SettingsData &data)
 
     root["screenshot"] = data.screenshot.clamped().toJson();
 
-    return writeJsonAtomic(settingsFilePath(), QJsonDocument(root));
+    return root;
+}
+
+bool ConfigManager::saveSettings(const SettingsData &data)
+{
+    return writeJsonAtomic(settingsFilePath(), QJsonDocument(settingsToJson(data)));
 }
 
 } // namespace kai::core

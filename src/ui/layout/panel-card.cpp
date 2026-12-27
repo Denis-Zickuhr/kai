@@ -1,5 +1,4 @@
 #include "ui/layout/panel-card.h"
-#include "ui/shared/card-light.h"
 
 #include "ui/shared/panel-metrics.h"
 
@@ -56,7 +55,21 @@ private:
     QSize m_floor;
 };
 
+// Conteúdo com linhas que vão de ponta a ponta (chat) encosta na borda: com o recuo comum elas paravam soltas, a
+// poucos pixels da moldura.
+int cardInset(const QWidget *card)
+{
+    const int inset = panelFrameInset();
+    return card->property("kaiFlushContent").toBool() ? qMin(inset, 1) : inset;
+}
+
 } // namespace
+
+void setPanelCardFlush(QWidget *card)
+{
+    card->setProperty("kaiFlushContent", true);
+    refreshPanelCardInsets(card);
+}
 
 QWidget *wrapInPanelCard(QWidget *content, const QSize &minContent)
 {
@@ -64,9 +77,8 @@ QWidget *wrapInPanelCard(QWidget *content, const QSize &minContent)
     card->setObjectName(QStringLiteral("panelCard"));
     card->setAttribute(Qt::WA_StyledBackground, true);
     card->setProperty("kaiCardHost", true);
-    installCardLight(card);
     auto *layout = new QVBoxLayout(card);
-    const int inset = panelFrameInset();
+    const int inset = cardInset(card);
     layout->setContentsMargins(inset, inset, inset, inset);
     layout->setSpacing(0);
     if (content && minContent.isValid() && !minContent.isEmpty()) {
@@ -96,7 +108,7 @@ void refreshPanelCardInsets(QWidget *root)
     if (!root || !root->property("kaiCardHost").toBool() || !root->layout()) {
         return;
     }
-    const int inset = panelFrameInset();
+    const int inset = cardInset(root);
     root->layout()->setContentsMargins(inset, inset, inset, inset);
 }
 

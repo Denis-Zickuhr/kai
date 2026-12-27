@@ -5,11 +5,12 @@
 
 namespace kai::ui {
 
-bool shouldUseTranslucentWindow()
+bool shouldUseTranslucentWindow(bool acrylic)
 {
 #if defined(Q_OS_WIN)
-    return false;
+    return acrylic; // opaca por padrão no Windows; só o acrílico pede a janela translúcida
 #else
+    Q_UNUSED(acrylic);
     if (qEnvironmentVariableIsSet("KAI_NO_TRANSLUCENT_WINDOW")
         || qEnvironmentVariableIsSet("WSL_DISTRO_NAME")
         || qEnvironmentVariableIsSet("WSL_INTEROP")) {

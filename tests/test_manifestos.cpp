@@ -154,7 +154,8 @@ QString lintTypes(const QJsonValue &value, const QString &path = QString())
             }
         }
         if (numbers.contains(key) && !it.value().isDouble()) return here + QStringLiteral(" must be a bare number");
-        if (flags.contains(key) && !it.value().isBool()) return here + QStringLiteral(" must be a bare true/false");
+        // hooks.hidden é uma lista de nomes, não a flag `hidden` de um comando.
+        if (flags.contains(key) && !it.value().isBool() && !it.value().isArray()) return here + QStringLiteral(" must be a bare true/false");
         if (it.value().isString() && (it.value().toString() == QLatin1String("|") || it.value().toString() == QLatin1String(">"))) {
             return here + QStringLiteral(" was read as a lone block-scalar indicator");
         }

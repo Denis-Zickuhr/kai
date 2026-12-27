@@ -22,6 +22,10 @@ struct OutputTabInfo {
     QString title;    // nome mostrado na guia
     QString tooltip;  // texto do balão
     OutputTabStatus status = OutputTabStatus::Idle;
+    bool pinned = false;
+    bool terminal = false; // terminal de perfil: ícone no lugar do ponto, na mesma cor de estado
+    bool instance = false; // uma de várias execuções do mesmo comando: ícone próprio no lugar do ponto
+    QDateTime startedAt;   // início da execução (o cronômetro); inválido = desde que a guia a viu rodando
 };
 
 // Barra de guias das saídas, logo acima da saída: uma guia por comando executado na sessão, com ponto de status, nome,
@@ -63,10 +67,12 @@ public:
     // Uma nova execução começou: o cronômetro da guia volta a zero.
     void noteRunStarted(const QString &id);
 
-    // O "+" no começo da barra (busca/execução rápida de comandos). Escondido até o dono ligar.
+    // Os botões do começo da barra (novo terminal e busca/execução rápida). Escondidos até o dono ligar.
     void setQuickRunVisible(bool visible);
     bool quickRunVisible() const { return m_quickRunVisible; }
     QRect quickRunRect() const;
+    // O "+" (novo terminal) vem antes da lupa (execução rápida); os dois seguem setQuickRunVisible.
+    QRect newShellRect() const;
 
     // A barra só aparece se isto for true (a saída colapsada a esconde).
     void setStripAllowed(bool allowed);
@@ -92,6 +98,8 @@ signals:
     void tabCloseRequested(const QString &id);
     void tabContextRequested(const QString &id, const QPoint &globalPos);
     void quickRunRequested();
+    void newShellRequested();
+    void tabRenameRequested(const QString &id); // duplo clique numa guia de terminal
     // O usuário arrastou uma guia para outra posição (índice final na barra).
     void tabMoved(const QString &id, int newIndex);
     // O usuário puxou a guia PARA FORA da barra: começa um arrasto de painel (a execução vira um painel `run:<id>` ao ser
@@ -103,6 +111,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void leaveEvent(QEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
@@ -161,6 +170,8 @@ private:
     bool m_quickRunVisible = false;
     bool m_hoverQuickRun = false;
     bool m_pressedQuickRun = false;
+    bool m_pressedNewShell = false;
+    bool m_hoverNewShell = false;
     // Arrastar guias para reordenar: começa ao mover o mouse com uma guia pressionada.
     QPoint m_pressPos;
     int m_dragGrab = 0;       // distância do mouse à borda esquerda da guia no momento do clique

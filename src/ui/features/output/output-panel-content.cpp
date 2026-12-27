@@ -10,6 +10,7 @@
 
 #include "ui/features/kip/kip-view.h"
 
+#include <QLayout>
 #include <QLineEdit>
 
 #include <QScrollBar>
@@ -51,9 +52,9 @@ void OutputPanel::applyOptionsToOutput()
         .arg(style).arg(tk::space(2)).arg(viewRadius);
     m_outputView->setStyleSheet(QStringLiteral("QPlainTextEdit { %1 }").arg(paddedStyle));
     m_formattedView->setStyleSheet(QStringLiteral("QListView { background-color: %1; border: none; %2 }")
-        .arg(tk::codeBg(), viewRadius));
+        .arg(tk::terminalBg(), viewRadius));
     // Resposta JSON: colada na moldura, sem borda própria.
-    m_jsonView->setFlushBody(tk::codeBg(), m_bodyBottomRadius);
+    m_jsonView->setFlushBody(tk::terminalBg(), m_bodyBottomRadius);
 
     // Corpo da Requisição: card com borda/raio, como a url bar e a tabela de
     // headers; não reaplicar o estilo de terminal sem borda do m_outputView.
@@ -80,17 +81,20 @@ void OutputPanel::updateInputFieldStyle()
     // moldura "panelCard" (inset 2px) o canto de baixo usa o raio CONCÊNTRICO
     // (radiusMd - inset); o de cima é reto.
     const bool accepting = m_inputField->isEnabled();
-    const int innerRadius = panelInnerRadius();
+    // Sem bordas, os cantos do painel são recortados por cima (panel-corners): aqui dentro fica reto.
+    const int innerRadius = tk::borderless() || m_bare ? 0 : panelInnerRadius();
+    const int lineWidth = tk::borderless() ? 0 : 1;
     // Contêiner: fundo do terminal; com foco no campo (propriedade "focused",
     // ver eventFilter) a linha do topo vira a cor de destaque.
     const QString footerRule = QStringLiteral(
-        " background-color: %1; border: none; border-top: 1px solid %2;"
+        " background-color: %1; border: none; border-top: %4px solid %2;"
         " border-top-left-radius: 0px; border-top-right-radius: 0px;"
         " border-bottom-left-radius: %3px; border-bottom-right-radius: %3px; }");
     m_inputFooter->setStyleSheet(
-        QStringLiteral("QWidget#outputFooter {") + footerRule.arg(tk::terminalBg(), tk::borderColor()).arg(innerRadius)
+        QStringLiteral("QWidget#outputFooter {") + footerRule.arg(tk::terminalBg(), tk::borderColor()).arg(innerRadius).arg(lineWidth)
         + QStringLiteral("QWidget#outputFooter[focused=\"true\"] {")
-        + footerRule.arg(tk::terminalBg(), tk::accent()).arg(innerRadius));
+        + footerRule.arg(tk::terminalBg(), tk::accent()).arg(innerRadius).arg(lineWidth));
+    applyBodyBreathing();
     // Campo: transparente e sem borda própria (o contêiner desenha tudo).
     m_inputField->setStyleSheet(QStringLiteral(
         "QLineEdit#outputInput, QLineEdit#outputInput:focus { background: transparent; color: %1;"
@@ -111,10 +115,28 @@ void OutputPanel::updateInputFieldStyle()
     }
 }
 
+void OutputPanel::applyBodyBreathing()
+{
+    if (!m_terminalPage) {
+        return;
+    }
+    // Sem bordas o terminal vai até o canto arredondado: um respiro para o texto não ser cortado. Só na página dele: no
+    // container das páginas ele podia sobrar para a saída comum, como um segundo canto dentro do painel.
+    const bool breathe = (tk::borderless() || m_bare) && !tk::flatChrome();
+    m_terminalPage->layout()->setContentsMargins(breathe ? tk::space(2) : 0, 0, 0, breathe ? tk::space(1) : 0);
+    m_terminalPage->setStyleSheet(QStringLiteral("QWidget#outputTerminalPage { background: %1; }").arg(tk::terminalBg()));
+}
+
+void OutputPanel::setBare(bool bare)
+{
+    m_bare = bare;
+    applyOptionsToOutput();
+}
+
 void OutputPanel::refreshLineNumberArea()
 {
     m_outputView->setLineNumbersVisible(m_options.lineNumbers);
-    m_outputView->setGutterColors(QColor(tk::codeBg()), QColor(tk::mutedFg()));
+    m_outputView->setGutterColors(QColor(tk::terminalBg()), QColor(tk::mutedFg()));
 }
 
 void OutputPanel::setViewOptions(const ViewOptions &options)
@@ -136,8 +158,11 @@ void OutputPanel::applyThemeVariables(const QMap<QString, QString> &variables)
     applyHeaderStyle();
     applyEmptyStateStyle();
     applyOutputSearchOverlayStyle();
-    if (m_ptyTerminal) {
-        m_ptyTerminal->applyThemeColors();
+    if (m_scratchTerminal) {
+        m_scratchTerminal->applyThemeColors();
+    }
+    for (const KeptTerminal &kept : std::as_const(m_terminals)) {
+        kept.widget->applyThemeColors();
     }
     // A view KIP monta o estilo na construção: refaz com os tokens do tema novo, religando a mesma sessão.
     if (m_kipView) {

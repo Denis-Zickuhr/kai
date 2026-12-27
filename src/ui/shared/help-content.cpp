@@ -8,6 +8,7 @@
 #include "utils/design-tokens.h"
 #include "utils/logger.h"
 #include "utils/translation-manager.h"
+#include "kai-build-version.h"
 
 // Os corpos dos tópicos vivem em assets/help/<idioma>/<id>.html (textos longos com HTML); aqui ficam a lista de
 // tópicos e o carregador. Título e palavras-chave vêm do pacote de tradução (help.topic.<id>.title/.keywords),
@@ -135,9 +136,6 @@ void HelpDialog::buildTopics()
     }
 
     // Tópico Versão: conteúdo dinâmico (KAI_VERSION_STRING, do CMake), fora de topicIds() e do test_help_i18n.
-#ifndef KAI_VERSION_STRING
-#define KAI_VERSION_STRING "dev"
-#endif
     const QString version = QString::fromLatin1(KAI_VERSION_STRING);
     const QString qtVersion = QString::fromLatin1(qVersion());
     const QString versionBody = QStringLiteral(

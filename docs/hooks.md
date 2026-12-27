@@ -21,7 +21,7 @@ While a command with hooks runs, a hook button sits over the Output; it opens a 
 button that opens its output. The box starts collapsed. It opens by itself when a hook is interactive or seems to be
 waiting for input, or is marked **Show execution**; those also get a **Skip hook** button, which stops the hook and
 carries on. Once open, it stays open until you collapse it. **Hidden** hooks don't show at all. Cleanup hooks run
-detached, so they have no time.
+detached, so they have no time. Their output goes to the hook's own output tab.
 
 A hook that prints [terminal actions](terminal-actions.md) shows them in the **Actions** box, marked with the hook's name.
 

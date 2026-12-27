@@ -167,10 +167,13 @@ ConfigManager::ImportResult ConfigManager::importFromJson(const QString &jsonTex
         }
         result.settings.uiDensity = s.value("ui_density").toString(result.settings.uiDensity);
         result.settings.uiCornerStyle = s.value("ui_corner_style").toInt(result.settings.uiCornerStyle);
+        result.settings.uiBorderless = s.value("ui_borderless").toBool(result.settings.uiBorderless);
+        result.settings.uiAcrylic = s.value("ui_acrylic").toBool(result.settings.uiAcrylic);
         result.settings.treeConnectorStyle = s.value("tree_connector_style").toInt(result.settings.treeConnectorStyle);
         if (s.value("tree_look").toString() == QLatin1String("explorer")) {
             result.settings.treeLook = QStringLiteral("explorer");
         }
+        result.settings.treeFolderCards = s.value("tree_folder_cards").toBool(result.settings.treeFolderCards);
         result.settings.commandsBackgroundImage = s.value("commands_background_image").toString(result.settings.commandsBackgroundImage);
         result.settings.commandsBackgroundOpacity = s.value("commands_background_opacity").toInt(result.settings.commandsBackgroundOpacity);
         result.settings.itemActionsPlacement = s.value("item_actions_placement").toString(result.settings.itemActionsPlacement);

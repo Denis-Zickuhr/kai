@@ -379,6 +379,10 @@ struct Command {
     // Ao fim com sucesso, abre no navegador a ÚLTIMA URL http/https impressa (ex: ngrok, vite).
     bool openLastLink = false;
 
+    // Nome da execução na Saída e na árvore, com {{parâmetros}} (ex: "server {{mode}}"). Vazio: o nome do comando,
+    // e "Nome (N)" nas instâncias extras.
+    QString instanceName;
+
     // A Saída vira um emulador de terminal DE VERDADE (libvterm) em vez do parser de cores simples:
     // necessário para comandos que desenham com cursor/alternate screen (vim, htop, less). Só type ==
     // Command (HTTP não tem PTY). Ver ui::PtyTerminalWidget.
@@ -392,6 +396,8 @@ struct Command {
     // Interpreta `[KAI:run|link|copy Rótulo|valor]` na saída como botões de ação (ver core::TerminalActionScanner).
     // Desligado por padrão: a saída de terceiros nunca vira botão sem o autor do comando pedir.
     bool terminalActions = false;
+    // Histórico próprio: quantas execuções deste comando guardar, fora do limite geral. 0 = usa o geral.
+    int historyLimit = 0;
 
     // KIP (specs/11-kip-protocol.md): roda como SESSÃO KIP (JSON Lines por stdout/stdin, renderizada com
     // componentes nativos). O Kai nunca reescreve a string do comando (quem escreve `--kip` é o autor).

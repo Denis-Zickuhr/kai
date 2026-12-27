@@ -64,7 +64,7 @@ void OutputStdoutContent::applyTheme()
 {
     this->setStyleSheet(QString(
         "OutputStdoutContent { background-color: %1; color: %2; border-radius: %3px; }"
-    ).arg(tk::codeBg()).arg(tk::codeFg()).arg(tk::radiusMd()));
+    ).arg(tk::terminalBg()).arg(tk::codeFg()).arg(tk::radiusMd()));
 }
 
 } // namespace kai::ui

@@ -26,6 +26,8 @@ public:
     void setEditorTitle(const QString &title);
     // Linhas visíveis no estado compacto (padrão 2) e no máximo ao crescer (padrão 6).
     void setLineRange(int minLines, int maxLines);
+    // Ocupa a altura disponível em vez de crescer com o conteúdo.
+    void setFillHeight(bool fill);
     // Liga o realce de sintaxe JSON no campo e no editor expandido.
     void setJsonSyntax(bool enabled);
     // Usa o fundo de campo normal (bg do tema) em vez do de editor de código (codeBg), para combinar com os outros
@@ -55,6 +57,7 @@ private:
     int m_minLines = 2;
     int m_maxLines = 6;
     bool m_jsonSyntax = false;
+    bool m_fill = false;
 };
 
 } // namespace kai::ui

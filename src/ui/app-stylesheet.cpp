@@ -60,6 +60,56 @@ QString themedSwitchSvgPath(bool checked, const QColor &track, const QColor &kno
     return path;
 }
 
+// Ícone do seletor numérico na cor do tema (o QSS não resolve currentColor nem aplica opacidade a sub-controles).
+QString themedStepperSvgPath(bool plus, const QColor &color)
+{
+    const QString dir = QDir::tempPath() + QStringLiteral("/kai-theme");
+    QDir().mkpath(dir);
+    const QString path = dir + QStringLiteral("/step-%1-%2.svg")
+        .arg(plus ? QStringLiteral("plus") : QStringLiteral("minus"), color.name(QColor::HexRgb).mid(1));
+    const QString svg = QStringLiteral(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" "
+        "stroke=\"%1\" stroke-width=\"2.5\" stroke-linecap=\"round\"><path d=\"%2\"/></svg>")
+        .arg(color.name(QColor::HexRgb), plus ? QStringLiteral("M5 12h14M12 5v14") : QStringLiteral("M5 12h14"));
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write(svg.toUtf8());
+    }
+    return path;
+}
+
+// Campo numérico: "−" e "+" lado a lado, centrados na altura e afastados da borda, para não baterem na curva dos cantos.
+QString spinStepperQss()
+{
+    const int side = qMax(16, tk::controlHeight() - 8);
+    const int inset = tk::space(1);
+    const int gap = tk::space(1) / 2;
+    const int radius = qMin(tk::radiusSm(), side / 2);
+    const QColor enabled(tk::fg());
+    const QColor disabled(tk::borderColor());
+
+    return QStringLiteral(
+        // O Qt só desconta a largura de UM botão do texto; o padding cobre o segundo e o afastamento.
+        "QSpinBox, QDoubleSpinBox { padding-right: %10px; }\n"
+        "QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button {"
+        " subcontrol-origin: border; subcontrol-position: center right; width: %1px; height: %1px;"
+        " border: none; border-radius: %2px; background: transparent; }\n"
+        "QSpinBox::up-button, QDoubleSpinBox::up-button { right: %3px; }\n"
+        "QSpinBox::down-button, QDoubleSpinBox::down-button { right: %4px; }\n"
+        "QSpinBox::up-button:hover, QSpinBox::down-button:hover,"
+        " QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover { background: %5; }\n"
+        "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(%6); width: 12px; height: 12px; }\n"
+        "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(%7); width: 12px; height: 12px; }\n"
+        "QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off,"
+        " QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:off { image: url(%8); }\n"
+        "QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off,"
+        " QDoubleSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:off { image: url(%9); }\n")
+        .arg(side).arg(radius).arg(inset).arg(inset + side + gap)
+        .arg(tk::hoverBg(), themedStepperSvgPath(true, enabled), themedStepperSvgPath(false, enabled),
+             themedStepperSvgPath(true, disabled), themedStepperSvgPath(false, disabled))
+        .arg(inset + side + 2 * gap);
+}
+
 } // namespace
 
 QString themeStyleSheet(const QString &themeQss)
@@ -115,35 +165,13 @@ QString buildModernStylesheet()
         "QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {"
         " background-color: %1; color: %2; border: 1px solid %3; border-radius: %4px;"
         " padding: %5px %6px; min-height: %7px; }\n"
-        // O padding da regra acima também valia para a área dos botões, empurrando as setas e deixando uma faixa vazia:
-        // zera o padding à direita e dá geometria própria aos sub-controles.
-        "QSpinBox, QDoubleSpinBox { padding-right: 0px; }\n"
-        "QSpinBox::up-button, QDoubleSpinBox::up-button {"
-        " subcontrol-origin: border; subcontrol-position: top right;"
-        " width: %20px; height: %21px; margin: 1px 1px 0px 0px;"
-        " border: none; border-top-right-radius: %4px;"
-        " background: transparent; }\n"
-        "QSpinBox::down-button, QDoubleSpinBox::down-button {"
-        " subcontrol-origin: border; subcontrol-position: bottom right;"
-        " width: %20px; height: %21px; margin: 0px 1px 1px 0px;"
-        " border: none; border-bottom-right-radius: %4px;"
-        " background: transparent; }\n"
-        "QSpinBox::up-button:hover, QSpinBox::down-button:hover,"
-        " QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {"
-        " background: %22; }\n"
-        "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {"
-        " image: url(:/icons/lucide/chevron-up-fg.svg); width: 10px; height: 10px; }\n"
-        "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {"
-        " image: url(:/icons/lucide/chevron-down-fg.svg); width: 10px; height: 10px; }\n"
-        "QSpinBox::up-arrow:disabled, QSpinBox::down-arrow:disabled,"
-        " QDoubleSpinBox::up-arrow:disabled, QDoubleSpinBox::down-arrow:disabled {"
-        " opacity: 0.3; }\n"
         "QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus,"
         " QTextEdit:focus { border: 1px solid %8; }\n"
         "QLineEdit:disabled, QComboBox:disabled { color: %9; }\n")
         .arg(bg).arg(fg).arg(border).arg(rMd)
-        .arg(padY).arg(padX).arg(ctrlH).arg(accent).arg(muted)
-        .arg(tk::space(4)).arg((ctrlH - 4) / 2).arg(hover);
+        .arg(padY).arg(padX).arg(ctrlH).arg(accent).arg(muted);
+
+    qss += spinStepperQss();
 
     qss += QStringLiteral(
         "QPushButton { background-color: %1; color: %2; border: 1px solid %3;"
@@ -487,20 +515,6 @@ QString buildModernStylesheet()
         "#outputStatusBadge[kaiState=\"skipped\"] { background-color: %1; }\n")
         .arg(hex(shiftToward(QColor(bg), QColor(tk::warningFg()), 0.38)));
 
-    // Navegação lateral (Settings): item selecionado em destaque arredondado; sem faixa de accent à esquerda (borda lateral
-    // num item com raio desenha um arco torto).
-    qss += QStringLiteral(
-        "QListWidget#settingsNav { background-color: %1; border: none;"
-        " border-right: 1px solid %2; padding: %3px %4px; outline: none; }\n"
-        "QListWidget#settingsNav::item { padding: %5px %6px; border-radius: %7px;"
-        " color: %8; }\n"
-        "QListWidget#settingsNav::item:hover { background-color: %9; color: %10; }\n"
-        "QListWidget#settingsNav::item:selected { background-color: %11;"
-        " color: %10; font-weight: %12; }\n")
-        .arg(surface).arg(border).arg(tk::space(2)).arg(tk::space(1))
-        .arg(padY).arg(padX).arg(rSm).arg(muted).arg(hover).arg(fg)
-        .arg(sel).arg(wTitle);
-
     // Moldura dos painéis principais ("panelCard"): mesma borda de 1px + raio dos tokens; o miolo mantém a cor de cada
     // painel. Os widgets precisam de WA_StyledBackground.
     qss += QStringLiteral(
@@ -514,9 +528,29 @@ QString buildModernStylesheet()
         "QWidget#panelCard[kaiJoinRight=\"true\"] { border-right: none;"
         " border-top-right-radius: 0px; border-bottom-right-radius: 0px; }\n"
         "QWidget#panelCard[kaiJoinLeft=\"true\"] { border-top-left-radius: 0px; border-bottom-left-radius: 0px; }\n"
+        // Só a Saída na janela: sem moldura; só os cantos de baixo acompanham os da janela (retos se maximizada).
+        "QWidget#panelCard[kaiBare=\"true\"], QWidget#panelCard[kaiBare=\"true\"] QStackedWidget#outputPages {"
+        " border: none; border-radius: 0px; border-bottom-left-radius: %2px; border-bottom-right-radius: %2px; }\n"
+        "QWidget#rootContainer[kaiMaximized=\"true\"] QWidget#panelCard[kaiBare=\"true\"],"
+        " QWidget#rootContainer[kaiMaximized=\"true\"] QWidget#panelCard[kaiBare=\"true\"] QStackedWidget#outputPages {"
+        " border-radius: 0px; }\n"
         // Painéis que eram diálogos: dentro de um cartão, o fundo do diálogo some (o cartão é a moldura).
         "QDialog[kaiEmbedded=\"true\"] { background: transparent; border: none; border-radius: 0px; }\n")
         .arg(border).arg(rMd).arg(bg);
+
+    // Compacto: painéis sem moldura nem cantos; a divisória é só a linha ENTRE eles (splitters e FitBoard).
+    if (tk::flatChrome()) {
+        qss += QStringLiteral(
+            "QWidget#panelCard, QWidget#panelCard[kaiTabbed=\"true\"], QStackedWidget#outputPages"
+            " { border: none; border-radius: 0px; }\n"
+            "QSplitter#outerSplitter::handle, QSplitter#actionsSplitter::handle { background: %1; }\n"
+            "QSplitter#outerSplitter::handle:horizontal, QSplitter#actionsSplitter::handle:horizontal { width: 1px; }\n"
+            "QSplitter#outerSplitter::handle:vertical, QSplitter#actionsSplitter::handle:vertical { height: 1px; }\n")
+            .arg(tk::borderless() ? QStringLiteral("transparent") : border);
+    }
+    if (tk::borderless()) {
+        qss += QStringLiteral("QWidget#panelCard, QWidget#panelCard[kaiTabbed=\"true\"], QLineEdit#outputInput { border: none; }\n");
+    }
 
     // Fundo atrás dos painéis, um plano abaixo deles.
     qss += QStringLiteral("QWidget#rootContainer { background-color: %1; }\n").arg(tk::backdrop());
@@ -593,6 +627,15 @@ QString buildModernStylesheet()
         // CommandTreeWidget::applyBackgroundStyle aplica um setStyleSheet local que vence este.
         qss += QStringLiteral("CommandTreeWidget QTreeWidget { %1 }\n").arg(primaryBg);
     }
+    // Janela translúcida: o desfoque aparece no fundo entre os painéis e nas barras; painéis e Saída seguem opacos.
+    if (tk::effects().translucency) {
+        const QColor base(tk::backdrop());
+        qss += QStringLiteral("QWidget#rootContainer { background: rgba(%1, %2, %3, 170); }\n")
+                   .arg(base.red()).arg(base.green()).arg(base.blue());
+        qss += QStringLiteral("QWidget#rootContainer TopUtilityBar, TopUtilityBar QMenuBar, TopUtilityBar QLabel,"
+                              " QWidget#statusLine { background: transparent; }\n");
+    }
+
     // Fundo da árvore de comandos sempre transparente, em todos os estados: o Qt pinta hover/seleção por célula e, sem
     // regra para o estado normal, a 2ª coluna cai no fallback nativo (zebra da paleta) e reabre o vão ao passar o mouse.
     // Com tudo zerado, DraggableTreeWidget é o único dono do fundo (zebra, hover, seleção; ver setRowColors).
@@ -680,38 +723,30 @@ void applyWindowBackdrop(QWidget *window)
     if (!window) {
         return;
     }
-    const auto &fx = tk::effects();
-    if (!fx.translucency && !fx.blur) {
-        // A janela principal fica translúcida de propósito (cantos suaves, ver
-        // MainWindow): não desliga o atributo nela.
-        window->setAttribute(Qt::WA_TranslucentBackground,
-                             window->property("kaiRoundedWindow").toBool());
+    // Só a janela principal; diálogos continuam opacos.
+    if (!window->property("kaiTranslucent").toBool()) {
         return;
     }
-
 #if defined(Q_OS_WIN)
-    // Windows 11 (build 22000+): backdrop nativo do sistema (o compositor faz o blur, custo ~zero para o app).
-    if (fx.blur) {
-        const HWND hwnd = reinterpret_cast<HWND>(window->winId());
-        if (hwnd) {
-            // DWMWA_SYSTEMBACKDROP_TYPE = 38; 2 = Mica, 3 = Acrylic, 4 = Tabbed.
-            // DWMWA_USE_IMMERSIVE_DARK_MODE = 20.
-            int backdrop = 3; // Acrylic: mais "vidro" que o Mica
-            ::DwmSetWindowAttribute(hwnd, 38, &backdrop, sizeof(backdrop));
-            BOOL dark = QColor(tk::bg()).lightnessF() < 0.5 ? TRUE : FALSE;
-            ::DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));
-            window->setAttribute(Qt::WA_TranslucentBackground, true);
-            return;
-        }
+    // Janela frameless com alfa é "layered" no Windows, e nela o backdrop do DWM não aparece: o desfoque vem de
+    // SetWindowCompositionAttribute (não documentada, carregada em tempo de execução).
+    struct AccentPolicy { int state; int flags; unsigned int color; int animation; };
+    struct CompositionData { int attribute; void *data; SIZE_T size; };
+    using SetComposition = BOOL(WINAPI *)(HWND, CompositionData *);
+    const auto set = reinterpret_cast<SetComposition>(reinterpret_cast<void *>(
+        ::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")));
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    if (set && hwnd) {
+        const QColor tint(tk::backdrop());
+        // ACCENT_ENABLE_ACRYLICBLURBEHIND = 4 (0 desliga); a cor é AABBGGRR; WCA_ACCENT_POLICY = 19.
+        AccentPolicy accent{tk::effects().translucency ? 4 : 0, 2,
+                            (0x66u << 24) | (static_cast<unsigned>(tint.blue()) << 16)
+                                | (static_cast<unsigned>(tint.green()) << 8) | static_cast<unsigned>(tint.red()),
+                            0};
+        CompositionData data{19, &accent, sizeof(accent)};
+        set(hwnd, &data);
     }
 #endif
-
-    // Demais plataformas (e fallback do Windows): translucidez do próprio
-    // widget. Sem compositor com blur (ex: WSLg) o resultado é um vidro
-    // "fosco" simples, não um blur real — degradação consciente.
-    if (fx.translucency) {
-        window->setWindowOpacity(0.97);
-    }
 }
 
 void animateFadeIn(QWidget *widget, int durationMs)

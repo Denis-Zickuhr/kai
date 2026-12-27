@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QDialog>
+
+#include <functional>
 #include <QVector>
 
 #include "core/models.h"
@@ -17,7 +19,6 @@ class QPushButton;
 class QLabel;
 class QSpinBox;
 class QToolButton;
-class QListWidget;
 class QTableWidget;
 class QVBoxLayout;
 
@@ -41,6 +42,8 @@ class DeclaredEnvVarsEditorWidget;
 class IconPickerWidget;
 class WorkingDirField;
 class CollapsibleSectionCard;
+class SectionNav;
+class EditorFooter;
 
 // Criação/edição de Command (Shell ou HTTP); o tipo é fixado pelo modo ativo no OK.
 class CommandEditorDialog : public QDialog {
@@ -59,6 +62,9 @@ public:
                                   const QVector<core::Command> &allCommands = {});
 
     core::Command buildCommand() const;
+
+    // Ao editar um comando que já existe: liga o "Aplicar". O retorno falso mantém a mudança pendente.
+    void setApplyHandler(std::function<bool(const core::Command &)> handler);
 
     // Coleções para parâmetros Select; chamar antes de exec().
     void setAvailableCollections(const QVector<core::Collection> &collections);
@@ -96,6 +102,9 @@ private:
     bool m_autoFitPending = false;
 
     void setupUi(const core::Command *existingCommand);
+    // Campos obrigatórios; falso já avisou e levou até o que falta.
+    bool validate();
+    EditorFooter *m_footer = nullptr;
     // Troca Shell/HTTP e sincroniza o segmented control (cobre trocas programáticas: comando
     // HTTP existente, cURL).
     // `isPipeline` (spec 13) é o terceiro modo: o corpo são os passos (aba Passos), sem comando nem HTTP.
@@ -138,8 +147,8 @@ private:
     QString currentFolderId() const;
     QVector<core::EnvExtractor> readEnvExtractors() const;
 
-    // Página nova no sidebar de abas (wrapper sobre addSidebarTabPage), chamável pelos tabs/*.cpp.
-    QVBoxLayout *addNavPage(const QString &title, const QString &iconName);
+    // Seção nova na navegação, dentro do grupo dado; chamável pelos tabs/*.cpp.
+    QVBoxLayout *addNavPage(const QString &title, const QString &groupTitle);
     // Acrescenta "(N)" ao rótulo do nav quando a aba tem N>0 itens.
     void bindNavItemCount(int navRow, const QString &baseTitle, int count);
 
@@ -199,11 +208,14 @@ private:
     QCheckBox *m_backgroundField = nullptr;
     QCheckBox *m_captureEnvField = nullptr;
     QCheckBox *m_openLastLinkField = nullptr;
+    QLineEdit *m_instanceNameField = nullptr;
     QCheckBox *m_hideOnRunField = nullptr;
     QCheckBox *m_ignoreExitCodeField = nullptr;
     QCheckBox *m_interactiveTerminalField = nullptr;
     QCheckBox *m_formattedOutputField = nullptr;
     QCheckBox *m_terminalActionsField = nullptr;
+    QCheckBox *m_ownHistoryField = nullptr;
+    QSpinBox *m_historyLimitField = nullptr;
     // KIP (spec 11 §2/§15): liga a sessão KIP e, quando ligada, desabilita tudo
     // que compete com o stdin/stdout do protocolo.
     QCheckBox *m_kipField = nullptr;
@@ -250,10 +262,8 @@ private:
     CollapsibleSectionCard *m_declaredEnvVarsCard = nullptr;
     DeclaredEnvVarsEditorWidget *m_declaredEnvVarsEditor = nullptr;
 
-    // Sidebar de abas (mesmo padrão e objectName de QSS do SettingsDialog). m_navRow*: -1 se o
-    // item de nav não existe.
-    QListWidget *m_sideNav = nullptr;
-    QStackedWidget *m_sidePages = nullptr;
+    // Navegação por seções (mesmo desenho das Configurações). m_navRow*: -1 se a seção não existe.
+    SectionNav *m_sideNav = nullptr;
     int m_navRowHeaders = -1;
     int m_navRowExtractors = -1;
     int m_navRowConnection = -1;

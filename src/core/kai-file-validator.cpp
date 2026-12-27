@@ -272,7 +272,7 @@ const QSet<QString> &commandKeys()
         QStringLiteral("icon"), QStringLiteral("command"), QStringLiteral("http_config"),
         QStringLiteral("working_dir"), QStringLiteral("folder"), QStringLiteral("is_background"),
         QStringLiteral("hidden"), QStringLiteral("hide_on_run"), QStringLiteral("capture_env"),
-        QStringLiteral("declared_env_vars"), QStringLiteral("open_last_link"),
+        QStringLiteral("declared_env_vars"), QStringLiteral("open_last_link"), QStringLiteral("instance_name"),
         QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
         QStringLiteral("terminal_actions"),
         QStringLiteral("kip"), QStringLiteral("kip_window"),
@@ -280,6 +280,7 @@ const QSet<QString> &commandKeys()
         QStringLiteral("terminal_target"), QStringLiteral("compact_output"),
         QStringLiteral("ignore_exit_code"), QStringLiteral("auto_run"),
         QStringLiteral("auto_run_delay_sec"), QStringLiteral("order"), QStringLiteral("params"),
+        QStringLiteral("history_limit"),
         QStringLiteral("responders"), QStringLiteral("execution_conditions"),
         QStringLiteral("condition_combinator"), QStringLiteral("condition_skip_behavior"),
         QStringLiteral("hooks"), QStringLiteral("inherit_folder_hooks"), QStringLiteral("id"), QStringLiteral("cli_path"),
@@ -374,7 +375,7 @@ void validateKipCompatibility(ValidationResult &result, const QJsonObject &obj, 
     static const QStringList incompatibleFlags = {
         QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
         QStringLiteral("compact_output"),
-        QStringLiteral("open_last_link"), QStringLiteral("capture_env"),
+        QStringLiteral("open_last_link"), QStringLiteral("instance_name"), QStringLiteral("capture_env"),
         QStringLiteral("is_background"), QStringLiteral("auto_run"),
     };
     for (const QString &key : incompatibleFlags) {
@@ -612,7 +613,7 @@ void validateCommand(ValidationResult &result, const QJsonValue &value, const QS
     // Flags e números do comando: entre aspas ("true", "5") o Kai ignora o valor e fica no padrão.
     for (const QString &flag : {QStringLiteral("is_background"), QStringLiteral("hidden"), QStringLiteral("hide_on_run"),
                                 QStringLiteral("compact_output"), QStringLiteral("ignore_exit_code"),
-                                QStringLiteral("capture_env"), QStringLiteral("open_last_link"),
+                                QStringLiteral("capture_env"), QStringLiteral("open_last_link"), QStringLiteral("instance_name"),
                                 QStringLiteral("interactive_terminal"), QStringLiteral("formatted_output"),
                                 QStringLiteral("terminal_actions"),
                                 QStringLiteral("kip"), QStringLiteral("kip_window"),
@@ -621,7 +622,7 @@ void validateCommand(ValidationResult &result, const QJsonValue &value, const QS
         requireBool(result, obj, path, flag);
     }
     for (const QString &number : {QStringLiteral("order"), QStringLiteral("auto_run_delay_sec"),
-                                  QStringLiteral("kip_auto_close_delay_sec")}) {
+                                  QStringLiteral("kip_auto_close_delay_sec"), QStringLiteral("history_limit")}) {
         requireNumber(result, obj, path, number);
     }
     requireEnum(result, obj, path, QStringLiteral("cli_working_dir"),

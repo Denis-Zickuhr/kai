@@ -15,6 +15,7 @@
 #include "utils/translation-manager.h"
 
 #include <QCheckBox>
+#include <QRadioButton>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialogButtonBox>
@@ -533,16 +534,23 @@ ParameterRowDialog::ParameterRowDialog(const core::Parameter &param, const QVect
     {
         auto *body = makeTransparentHost(this, QStringLiteral("paramRowBody"));
         auto *grid = makeGrid(body);
-        // OPCIONAL: o campo nasce escondido atrás de "Informar <label>?" no formulário de execução.
-        m_optional = makeSwitch(this, utils::tr(QStringLiteral("params.optional")),
-                                utils::tr(QStringLiteral("params.optional.tip")), param.optional);
-        m_optional->setObjectName(QStringLiteral("paramOptionalSwitch"));
-        grid->addWidget(m_optional, 0, 0);
-        // OBRIGATÓRIO: marca com asterisco e bloqueia o OK do formulário até preencher. Não combina com Opcional.
-        m_required = makeSwitch(this, utils::tr(QStringLiteral("params.required")),
-                                utils::tr(QStringLiteral("params.required.tip")), param.required && !param.optional);
-        m_required->setObjectName(QStringLiteral("paramRequiredSwitch"));
-        grid->addWidget(m_required, 0, 1);
+        // Só um dos três vale. Opcional: o campo nasce escondido atrás de "Informar <label>?". Obrigatório: asterisco, e o
+        // OK do formulário fica bloqueado até preencher.
+        auto makeRadio = [&](const char *name, const QString &key, const QString &tip, bool checked, int column) {
+            auto *radio = new QRadioButton(utils::tr(key), body);
+            radio->setObjectName(QString::fromLatin1(name));
+            radio->setToolTip(tip);
+            radio->setChecked(checked);
+            grid->addWidget(radio, 0, column);
+            return radio;
+        };
+        grid->setColumnStretch(2, 1);
+        makeRadio("paramPresenceNormal", QStringLiteral("params.presence.normal"), QString(),
+                  !param.optional && !param.required, 0);
+        m_optional = makeRadio("paramOptionalRadio", QStringLiteral("params.optional"),
+                               utils::tr(QStringLiteral("params.optional.tip")), param.optional, 1);
+        m_required = makeRadio("paramRequiredRadio", QStringLiteral("params.required"),
+                               utils::tr(QStringLiteral("params.required.tip")), param.required && !param.optional, 2);
         addSection(utils::tr(QStringLiteral("params.section.behavior")), body);
     }
     contentLayout->addStretch(1);
@@ -590,7 +598,7 @@ ParameterRowDialog::ParameterRowDialog(const core::Parameter &param, const QVect
     connect(m_script, &InlineCodeField::textChanged, this, [this]() { m_touched.insert(QStringLiteral("script")); validate(); });
     connect(m_dateFormatCustom, &QLineEdit::textEdited, this, [this](const QString &) { m_touched.insert(QStringLiteral("date")); validate(); });
     connect(m_dateFormatCustom, &QLineEdit::textChanged, this, [this](const QString &) { validate(); });
-    connect(m_optional, &QCheckBox::toggled, this, [this](bool) { applyVisibility(); validate(); });
+    connect(m_optional, &QRadioButton::toggled, this, [this](bool) { applyVisibility(); validate(); });
 
     applyVisibility();
     validate();
@@ -761,14 +769,6 @@ void ParameterRowDialog::applyVisibility()
     m_fileBox->setVisible(isFile);
     m_dateBox->setVisible(isDate);
     m_dateCustomBox->setVisible(isDate && m_dateFormat->currentData().toString() == QStringLiteral("custom"));
-
-    // Um campo opcional fica escondido até o usuário pedir, então "obrigatório" não faz sentido junto.
-    m_required->setEnabled(!m_optional->isChecked());
-    if (m_optional->isChecked()) {
-        m_required->setChecked(false);
-    }
-    m_required->setToolTip(m_optional->isChecked() ? utils::tr(QStringLiteral("params.required.disabled_tip"))
-                                                   : utils::tr(QStringLiteral("params.required.tip")));
 }
 
 void ParameterRowDialog::validate()

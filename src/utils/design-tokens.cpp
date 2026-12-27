@@ -175,12 +175,6 @@ QString backdrop()
     return hex(mix(QColor(bg()), QColor(Qt::black), isDarkTheme() ? 0.30 : 0.05));
 }
 
-QString lightEdge()
-{
-    // No claro um fio mais claro que a borda apagaria o contorno: fica a borda.
-    return isDarkTheme() ? hex(mix(QColor(borderColor()), QColor(Qt::white), 0.25)) : borderColor();
-}
-
 QString surface()
 {
     // 0.08: em temas sem "surface" próprio (ex.: Dracula) o derivado ficava claro demais perto de bg() e o card
@@ -206,6 +200,26 @@ QString terminalBg()
         return hex(isDarkTheme() ? mix(base, QColor(Qt::black), 0.45)
                                  : mix(base, QColor(Qt::black), 0.04));
     });
+}
+
+QString ansiKey(int index)
+{
+    static const char *const names[8] = {"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"};
+    const int i = qBound(0, index, 15);
+    return (i < 8 ? QStringLiteral("ansi_") : QStringLiteral("ansi_bright_")) + QLatin1String(names[i % 8]);
+}
+
+QColor ansiColor(int index, const QMap<QString, QString> &variables)
+{
+    static const char *const fallback[16] = {"#000000", "#cd0000", "#00cd00", "#cdcd00", "#0000ee", "#cd00cd", "#00cdcd", "#e5e5e5",
+                                             "#7f7f7f", "#ff0000", "#00ff00", "#ffff00", "#5c5cff", "#ff00ff", "#00ffff", "#ffffff"};
+    const QColor themed(variables.value(ansiKey(index)));
+    return themed.isValid() ? themed : QColor(QLatin1String(fallback[qBound(0, index, 15)]));
+}
+
+QColor ansiColor(int index)
+{
+    return ansiColor(index, g_vars);
 }
 
 QString terminalFg()
@@ -361,6 +375,16 @@ int space(int steps)
     return unit * (steps < 0 ? 0 : steps);
 }
 
+int floatingButtonSize()
+{
+    return controlHeight() + space(1);
+}
+
+int floatingIconSize()
+{
+    return 22;
+}
+
 int iconButtonSize()
 {
     return (g_density == Density::Compact) ? 26 : 30;
@@ -415,6 +439,8 @@ int titleWeight()     { return intToken(QStringLiteral("title_weight"), 600); }
 
 Density density() { return g_density; }
 void setDensity(Density d) { g_density = d; }
+bool flatChrome() { return g_density == Density::Compact; }
+bool borderless() { return g_effects.borderless; }
 
 const Effects &effects() { return g_effects; }
 void setEffects(const Effects &e) { g_effects = e; }

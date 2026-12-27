@@ -67,6 +67,10 @@ The **chevron** next to the *Commands* tab (and the *Commands* row of the **View
 
 Folders and parent commands that hold a matching item stay as context. An extra tree is a *view* of the same data: running state, marks, the context menu and the inline actions work as in the main tree, and selecting an item there selects it in the main tree (so the Output and the Document follow). **Dragging reorders for real**: the order is the same as in the main tree; what is filtered out keeps its place and the visible items trade the positions they already had. *Edit tree* (chevron menu or the panel's menu) changes the filters of an open tree on the spot, and the dialog has **Delete tree**. The definitions live in `tree-views.json` (personal, never exported) and where each panel sits is saved in `layout.json` like any other panel.
 
+## Folders as cards (experimental)
+
+**Settings → Layout → Browse folders as cards** (off by default) replaces the folder tabs and tree rows with a file-explorer grid: folders first, then commands, notes and collections. One click selects (the Output and the Document follow), a double click or `Enter` opens a folder or runs an item, `Backspace` / `Alt+←` goes up. The path bar on top goes to any level and holds the folder's actions. Drag a card onto another to reorder, or onto a folder to move it inside.
+
 ## Moving panels
 
 1. **View → Rearrange panels** is on by default: every cell shows its tab strip. Turn it off to hide the strip of cells that have a single panel (the choice is remembered).
@@ -79,7 +83,8 @@ Moving a panel **never recreates it**: a running command, its tabs and the text 
 
 - **Close** a panel from the right click menu of its tab or the View menu. Commands and Output can be closed too — running a command brings the Output back.
 - **Maximize** a panel with the maximize icon next to the **⋯** on its tab bar (it becomes *restore* while maximized), a double click on its tab, or **Ctrl+Shift+M**: the other cells step aside. The old *focus mode* is just the Output maximized. The Output has no collapse button. Moving or revealing another panel leaves it.
-- **Collapse to the side**: a cell on the **edge** of the grid, collapsed from its tab menu, becomes a thin strip of icons on that edge (left/right in vertical fill, top/bottom in horizontal fill; cells in the middle do not collapse). Several collapsed cells of the same edge share one strip. Click an icon and the panel opens **beside** the content, pushing it aside (nothing is covered); **drag the divider** to resize it (the size is the cell's, so expanding it back keeps it); the strip's icons already switch panels, so the opened cell has no tab strip of its own; click the icon again and it closes. Dropping a panel onto a collapsed cell keeps it collapsed: the panel joins the strip and opens beside the content. The chevron at the start of the strip expands its cells back. The panel that was open beside the content comes back open after a restart. Good for small windows.
+- **Translucent window** (Settings → Appearance): the background, title bar, status line and icon strip let the desktop through (acrylic blur on Windows); panels and Output stay opaque. Takes effect the next time Kai opens.
+- **Collapse to the side**: a cell on the **edge** of the grid, collapsed from its tab menu, becomes a thin strip of icons on that edge (left/right in vertical fill, top/bottom in horizontal fill; cells in the middle do not collapse). Several collapsed cells of the same edge share one strip. Click an icon and the panel opens **beside** the content, pushing it aside (nothing is covered); **drag the divider** to resize it (the size is the cell's, so expanding it back keeps it); the strip's icons already switch panels, so the opened cell has no tab strip of its own; click the icon again and it closes. Dropping a panel onto a collapsed cell keeps it collapsed: the panel joins the strip and opens beside the content. To expand a cell back, right-click one of its icons and pick **Expand**. The panel that was open beside the content comes back open after a restart. Good for small windows.
 
 ## Split mode, drop targets and ordering
 
@@ -109,6 +114,7 @@ Floating windows are independent windows (clicking one — pinned on top or not 
 | **Runner** | the default, 2 × 2: commands left, Output right |
 | **Classic** | the old arrangement, 1 × 2: commands on top, Output below |
 | **Compact** | only the command list; the Output comes back when you run something |
+| **Terminal** | only the Output, on the whole window, without its panel header or the status bar; run things from its **+** and magnifier or the command palette |
 | **HTTP** | commands and a wide Output on the right |
 | **Reading** | commands alone on the left, the Document on top of the Output on the right |
 | **Triple** | 3 × 1: commands, Output and Document side by side |

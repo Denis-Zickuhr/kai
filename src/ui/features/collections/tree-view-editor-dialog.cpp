@@ -2,6 +2,7 @@
 
 #include "ui/app-stylesheet.h"
 #include "ui/shared/dialog-utils.h"
+#include "ui/shared/editor-footer.h"
 #include "ui/shared/icon-picker-widget.h"
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
@@ -157,7 +158,6 @@ void TreeViewEditorDialog::setupUi(bool isNew)
     const bool all = m_view.types.isEmpty();
     for (int i = 0; i < types.size(); ++i) {
         auto *box = new QCheckBox(typeLabel(types.at(i)), typesHost);
-        box->setProperty("kaiRole", QStringLiteral("switch"));
         box->setChecked(all || m_view.types.contains(types.at(i)));
         m_typeBoxes.append(box);
         typesLayout->addWidget(box, i / 3, i % 3);
@@ -206,7 +206,6 @@ void TreeViewEditorDialog::setupUi(bool isNew)
     const QStringList groups = core::TreeViewDef::allActionGroups();
     for (int i = 0; i < groups.size(); ++i) {
         auto *box = new QCheckBox(groupNames.at(i), groupsHost);
-        box->setProperty("kaiRole", QStringLiteral("switch"));
         box->setChecked(m_view.actionGroups.contains(groups.at(i)));
         m_groupBoxes.append(box);
         groupsLayout->addWidget(box);
@@ -237,7 +236,6 @@ void TreeViewEditorDialog::setupUi(bool isNew)
     const bool allKinds = m_view.inlineKinds.isEmpty(); // vazio = todos
     for (int i = 0; i < kinds.size(); ++i) {
         auto *box = new QCheckBox(kindNames.at(i), kindsHost);
-        box->setProperty("kaiRole", QStringLiteral("switch"));
         box->setChecked(allKinds || m_view.inlineKinds.contains(kinds.at(i)));
         m_kindBoxes.append(box);
         kindsLayout->addWidget(box, i / 3, i % 3);
@@ -263,14 +261,8 @@ void TreeViewEditorDialog::setupUi(bool isNew)
     scroll->viewport()->setStyleSheet(QStringLiteral("QWidget#treeViewEditorViewport { background: transparent; }"));
     outer->addWidget(scroll, 1);
 
-    outer->addWidget(makeDivider());
-    auto *footer = new QWidget(this);
-    auto *footerLayout = new QVBoxLayout(footer);
-    footerLayout->setContentsMargins(16, 12, 16, 12);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, footer);
-    stripDialogButtonIcons(buttons);
-    buttons->button(QDialogButtonBox::Ok)->setText(utils::tr(QStringLiteral("dialog.save")));
-    buttons->button(QDialogButtonBox::Cancel)->setText(utils::tr(QStringLiteral("dialog.cancel")));
+    auto *editorFooter = new EditorFooter(this, QStringLiteral("organizing"));
+    QDialogButtonBox *buttons = editorFooter->buttons();
     if (!isNew) {
         auto *deleteButton = new QPushButton(utils::tr(QStringLiteral("tree_view.delete")), buttons);
         connect(deleteButton, &QPushButton::clicked, this, [this]() {
@@ -286,8 +278,7 @@ void TreeViewEditorDialog::setupUi(bool isNew)
     }
     connect(buttons, &QDialogButtonBox::accepted, this, &TreeViewEditorDialog::handleAccepted);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    footerLayout->addWidget(buttons);
-    outer->addWidget(footer);
+    outer->addWidget(editorFooter);
 }
 
 void TreeViewEditorDialog::handleAccepted()

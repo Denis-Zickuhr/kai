@@ -31,8 +31,8 @@ bool commandFromAiJson(const QJsonObject &input, const QString &folderId, const 
     static const QSet<QString> known = {
         "id", "folder_id", "folder", "name", "description", "type", "icon", "command", "language", "interpreter",
         "working_dir", "is_background", "compact_output", "hide_on_run", "ignore_exit_code", "hidden", "capture_env",
-        "declared_env_vars", "open_last_link", "interactive_terminal", "formatted_output", "terminal_actions", "kip", "kip_window",
-        "kip_auto_close", "kip_auto_close_delay_sec", "terminal_target", "auto_run", "auto_run_delay_sec",
+        "declared_env_vars", "open_last_link", "instance_name", "interactive_terminal", "formatted_output", "terminal_actions", "kip", "kip_window",
+        "kip_auto_close", "kip_auto_close_delay_sec", "terminal_target", "auto_run", "auto_run_delay_sec", "history_limit",
         "cron_expression", "cron_notify_on_run", "order", "http_config", "params", "hooks", "execution_conditions",
         "condition_combinator", "condition_skip_behavior", "responders", "last_param_values", "kip_last_values",
         "param_usage_history", "cli_path", "cli_working_dir", "steps"};

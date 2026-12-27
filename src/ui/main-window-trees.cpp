@@ -122,18 +122,19 @@ ActionGroupContainer *MainWindow::buildExtraTreeBars(CommandTreeWidget *tree, QW
         bars.exec = exec;
         groups << exec;
         connect(exec, &ActionSidebar::playSelectedRequested, this, &MainWindow::triggerPlaySelected);
+        connect(exec, &ActionSidebar::newInstanceSelectedRequested, this, &MainWindow::triggerNewInstanceSelected);
         connect(exec, &ActionSidebar::stopSelectedRequested, this, &MainWindow::triggerStopSelected);
         connect(exec, &ActionSidebar::forceStopSelectedRequested, this, &MainWindow::triggerForceStopSelected);
         connect(exec, &ActionSidebar::resetSelectedRequested, this, &MainWindow::triggerResetSelected);
         connect(exec, &ActionSidebar::editBodySelectedRequested, this, &MainWindow::triggerEditBodySelected);
         connect(exec, &ActionSidebar::showOutputSelectedRequested, this, [this]() {
             const QString id = m_commandTree->currentSelectionId();
-            if (canShowOutput(id)) {
-                showCommandOutput(id);
+            if (canShowOutput(canonicalRunId(id))) {
+                showCommandOutput(canonicalRunId(id));
             }
         });
         connect(exec, &ActionSidebar::showDocumentSelectedRequested, this,
-                [this]() { showDocumentFor(m_commandTree->currentSelectionId()); });
+                [this]() { showDocumentFor(commandOfRow(m_commandTree->currentSelectionId())); });
     }
     if (allowed(QStringLiteral("display"), settings.displayActionsPlacement)) {
         auto *display = new ExpandCollapseBar(parent);
@@ -234,12 +235,12 @@ void MainWindow::syncExtraBars()
     const QString id = m_commandTree->currentSelectionId();
     const bool hasSelection = !id.isEmpty();
     const bool isCommand = hasSelection && !m_commandTree->currentSelectionIsFolder();
-    const bool isRunning = isCommand && isCommandRunning(id);
-    const bool hasFailed = isCommand && m_failedCommandIds.contains(id);
+    const bool isRunning = isCommand && treeRowRunning(id);
+    const bool hasFailed = isCommand && m_failedCommandIds.contains(canonicalRunId(id));
     bool isHttp = false;
     bool isHidden = false;
     if (isCommand) {
-        const auto it = m_commandsById.constFind(id);
+        const auto it = m_commandsById.constFind(commandOfRow(id));
         if (it != m_commandsById.constEnd()) {
             isHttp = it->type == core::CommandType::Http;
             isHidden = it->hidden;
@@ -258,7 +259,9 @@ void MainWindow::syncExtraBars()
         const bool mine = bars.tree && bars.tree->isActiveTree();
         if (bars.exec) {
             bars.exec->setRowContext(mine && hasSelection, mine && isCommand, mine && isRunning, mine && hasFailed, mine && isHttp);
-            bars.exec->setFocusActions(!m_smartFocus, mine && canShowOutput(id), mine && !documentTargetFor(id).isEmpty());
+            bars.exec->setFocusActions(!m_smartFocus, mine && canShowOutput(canonicalRunId(id)),
+                                       mine && !documentTargetFor(commandOfRow(id)).isEmpty());
+            bars.exec->setCanAddInstance(mine && isCommand && supportsInstances(commandOfRow(id)));
         }
         if (bars.item) {
             bars.item->setRowContext(mine && hasSelection);
@@ -287,14 +290,16 @@ void MainWindow::syncPrimaryBars()
     const bool isCommand = hasSelection && !m_commandTree->currentSelectionIsFolder();
     bool isHttp = false;
     if (isCommand) {
-        const auto it = m_commandsById.constFind(selId);
+        const auto it = m_commandsById.constFind(commandOfRow(selId));
         isHttp = it != m_commandsById.constEnd() && it->type == core::CommandType::Http;
     } else if (hasSelection) {
         isHttp = core::folderHasHttpCommand(selId, m_commandsData.folders, m_commandsData.commands);
     }
-    m_actionSidebar->setRowContext(hasSelection, isCommand, isCommand && isCommandRunning(selId),
-                                   isCommand && m_failedCommandIds.contains(selId), isHttp);
-    m_actionSidebar->setFocusActions(!m_smartFocus, canShowOutput(selId), !documentTargetFor(selId).isEmpty());
+    m_actionSidebar->setRowContext(hasSelection, isCommand, isCommand && treeRowRunning(selId),
+                                   isCommand && m_failedCommandIds.contains(canonicalRunId(selId)), isHttp);
+    m_actionSidebar->setFocusActions(!m_smartFocus, canShowOutput(canonicalRunId(selId)),
+                                     !documentTargetFor(commandOfRow(selId)).isEmpty());
+    m_actionSidebar->setCanAddInstance(isCommand && supportsInstances(commandOfRow(selId)));
     if (m_itemActionsBar) {
         m_itemActionsBar->setRowContext(hasSelection);
     }
@@ -310,7 +315,8 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
     using T = CommandTreeWidget;
     connect(tree, &T::commandActivated, this, &MainWindow::handleCommandActivated);
     connect(tree, &T::sideTabsWidthChanged, this, &MainWindow::setTreeSideTabsWidth);
-    connect(tree, &T::editRequested, this, &MainWindow::handleEditRequested);
+    // Enfileirada: o editor remonta a árvore ao "Aplicar", então só abre depois que o menu/botão dela terminou.
+    connect(tree, &T::editRequested, this, &MainWindow::handleEditRequested, Qt::QueuedConnection);
     connect(tree, &T::deleteRequested, this, &MainWindow::handleDeleteRequested);
     connect(tree, &T::projectSyncRequested, this, &MainWindow::startProjectSync);
     connect(tree, &T::pinAsPanelRequested, this, &MainWindow::pinKipPanel);
@@ -326,9 +332,9 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
         reloadCommandTree();
     });
     connect(tree, &T::duplicateRequested, this, &MainWindow::handleDuplicateRequested);
-    connect(tree, &T::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested);
-    connect(tree, &T::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested);
-    connect(tree, &T::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested);
+    connect(tree, &T::quickEditBodyRequested, this, &MainWindow::handleQuickEditBodyRequested, Qt::QueuedConnection);
+    connect(tree, &T::quickEditFolderRequested, this, &MainWindow::handleQuickEditFolderRequested, Qt::QueuedConnection);
+    connect(tree, &T::collectionEditRequested, this, &MainWindow::handleCollectionEditRequested, Qt::QueuedConnection);
     connect(tree, &T::collectionDuplicateRequested, this, &MainWindow::handleCollectionDuplicateRequested);
     connect(tree, &T::collectionDeleteRequested, this, &MainWindow::handleCollectionDeleteRequested);
     connect(tree, &T::newFolderRequested, this, [this](const QString &folderId) {
@@ -352,13 +358,15 @@ void MainWindow::wireExtraTree(CommandTreeWidget *tree)
     connect(tree, &T::noteDeleteRequested, this, &MainWindow::handleNoteDeleteRequested);
     connect(tree, &T::noteFileActionRequested, this, &MainWindow::handleNoteFileActionRequested);
     connect(tree, &T::playRequested, this, &MainWindow::handleCommandActivated);
-    connect(tree, &T::killRequested, this, [this](const QString &id) { handleKillCommandRequested(id, false); });
-    connect(tree, &T::forceStopRequested, this, [this](const QString &id) { handleKillCommandRequested(id, true); });
-    connect(tree, &T::resetRequested, this, &MainWindow::handleResetCommandRequested);
+    connect(tree, &T::killRequested, this, [this](const QString &id) { stopFromTree(id, false); });
+    connect(tree, &T::newInstanceRequested, this, &MainWindow::runNewInstance);
+    connect(tree, &T::instanceRemoveRequested, this, &MainWindow::removeInstance);
+    connect(tree, &T::forceStopRequested, this, [this](const QString &id) { stopFromTree(id, true); });
+    connect(tree, &T::resetRequested, this, [this](const QString &id) { handleResetCommandRequested(canonicalRunId(id)); });
     connect(tree, &T::structureChanged, this, &MainWindow::handleTreeStructureChanged);
     connect(tree, &T::folderActionActivated, this, &MainWindow::handleFolderActionActivated);
     connect(tree, &T::folderActionContextRequested, this, &MainWindow::showFolderActionMenu);
-    connect(tree, &T::commandOutputRequested, this, &MainWindow::showCommandOutput);
+    connect(tree, &T::commandOutputRequested, this, [this](const QString &id) { showCommandOutput(canonicalRunId(id)); });
     connect(tree, &T::documentRequested, this, &MainWindow::showDocumentFor);
     // Só a escolha do usuário (clique ou teclado, com o foco na árvore) vai para a principal. Reconstruir a árvore (a criação do
     // painel, um recarregamento dos dados) também emite selectionChanged; repassar isso mexeria na principal e na Saída no meio

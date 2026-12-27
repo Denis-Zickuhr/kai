@@ -25,6 +25,8 @@ IdentificationTab::IdentificationTab(const core::IdentificationSettings &setting
         settings.httpVerb, utils::tr(QStringLiteral("settings.identification.http_verb.tip")));
     m_scriptLanguage = sf::addSwitch(grid, commands, utils::tr(QStringLiteral("settings.identification.script_language")),
         settings.scriptLanguage, utils::tr(QStringLiteral("settings.identification.script_language.tip")));
+    m_pipeline = sf::addSwitch(grid, commands, utils::tr(QStringLiteral("settings.identification.pipeline")),
+        settings.pipeline, QString());
     layout->addWidget(commands);
 
     auto *items = sf::makeGroup(this, utils::tr(QStringLiteral("settings.identification.items")), &grid);
@@ -35,6 +37,10 @@ IdentificationTab::IdentificationTab(const core::IdentificationSettings &setting
     m_folderHttpCollection = sf::addSwitch(grid, items,
         utils::tr(QStringLiteral("settings.identification.folder_http_collection")),
         settings.folderHttpCollection, utils::tr(QStringLiteral("settings.identification.folder_http_collection.tip")));
+    m_folder = sf::addSwitch(grid, items, utils::tr(QStringLiteral("settings.identification.folder")),
+        settings.folder, QString());
+    m_collection = sf::addSwitch(grid, items, utils::tr(QStringLiteral("settings.identification.collection")),
+        settings.collection, QString());
     layout->addWidget(items);
 
     layout->addStretch(1);
@@ -48,6 +54,9 @@ core::IdentificationSettings IdentificationTab::settings() const
     out.note = m_note->isChecked();
     out.folderProject = m_folderProject->isChecked();
     out.folderHttpCollection = m_folderHttpCollection->isChecked();
+    out.folder = m_folder->isChecked();
+    out.collection = m_collection->isChecked();
+    out.pipeline = m_pipeline->isChecked();
     return out;
 }
 

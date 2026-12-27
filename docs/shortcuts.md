@@ -24,6 +24,7 @@ Everything below can be changed (or removed) in **Settings → Shortcuts**, whic
 | `F6` / `Shift+F6` | Next / previous panel |
 | `Ctrl+Shift+M` | Maximize / restore the panel that has the keyboard |
 | Double-click / Enter | Run the command |
+| Ctrl+Enter | Run a new instance of the command |
 
 ## Actions without a default key
 

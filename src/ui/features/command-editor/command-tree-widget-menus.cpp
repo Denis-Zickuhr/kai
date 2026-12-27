@@ -5,6 +5,7 @@
 #include <QTimer>
 
 #include "core/http-resolve.h"
+#include "ui/features/command-editor/folder-cards-view.h"
 #include "ui/shared/lucide-icons.h"
 
 #include "ui/shared/tab-bar-style.h"
@@ -39,6 +40,11 @@ void CommandTreeWidget::handleItemActivated(QTreeWidgetItem *item, int column)
     }
 
     const QString commandId = item->data(0, kCommandIdRole).toString();
+    // Com várias execuções, Enter no comando só abre/fecha a lista; cada uma se controla na própria linha.
+    if (!item->data(0, kIsInstanceRole).toBool() && m_instances.contains(commandId)) {
+        item->setExpanded(!item->isExpanded());
+        return;
+    }
     if (!commandId.isEmpty()) {
         emit commandActivated(commandId);
     }
@@ -57,6 +63,17 @@ void CommandTreeWidget::handleTreeContextMenuRequested(const QPoint &pos)
 
 void CommandTreeWidget::openContextMenuForCurrent()
 {
+    if (m_folderCards) {
+        const QListWidgetItem *card = m_cards->currentItem();
+        const QPoint pos = card ? m_cards->viewport()->mapToGlobal(m_cards->visualItemRect(card).center())
+                                : m_cards->mapToGlobal(QPoint(m_cards->width() / 2, 20));
+        if (card && isCardsHome()) {
+            showTabContextMenu(m_cards->row(card), pos);
+        } else {
+            showContextMenu(selectionItem(), pos);
+        }
+        return;
+    }
     auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget());
     if (!tree) {
         return;
@@ -73,11 +90,48 @@ void CommandTreeWidget::openContextMenuForCurrent()
     showContextMenu(item, globalPos);
 }
 
+void CommandTreeWidget::showInstanceMenu(const QString &instanceId, const QPoint &globalPos)
+{
+    const bool running = m_runningCommandIds.contains(instanceId);
+    const QColor accent(utils::tokens::accent());
+    QMenu menu(this);
+    const auto add = [&menu](const QString &icon, const QColor &color, const char *key, bool enabled) {
+        QAction *action = menu.addAction(LucideIcons::icon(icon, color, 16), utils::tr(QLatin1String(key)));
+        action->setEnabled(enabled);
+        return action;
+    };
+    QAction *output = add(QStringLiteral("square-terminal"), accent, "tree.action.show_output", true);
+    QAction *run = add(QStringLiteral("play"), QColor(utils::tokens::successFg()), "tree.run", !running);
+    QAction *stop = add(QStringLiteral("square"), QColor(utils::tokens::warningFg()), "tree.stop", running);
+    QAction *force = add(QStringLiteral("octagon-x"), QColor(utils::tokens::errorFg()), "sidebar.force_stop", running);
+    menu.addSeparator();
+    QAction *remove = add(QStringLiteral("x"), accent, "ctx.instance.remove", !running);
+    QAction *chosen = menu.exec(globalPos);
+    if (chosen == output) {
+        emit commandOutputRequested(instanceId);
+    } else if (chosen == run) {
+        emit playRequested(instanceId);
+    } else if (chosen == stop) {
+        emit killRequested(instanceId);
+    } else if (chosen == force) {
+        emit forceStopRequested(instanceId);
+    } else if (chosen == remove) {
+        emit instanceRemoveRequested(instanceId);
+    }
+}
+
 void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &globalPos)
 {
+    if (item && item->data(0, kIsInstanceRole).toBool()) {
+        showInstanceMenu(item->data(0, kCommandIdRole).toString(), globalPos);
+        return;
+    }
     // Onde criar pelo menu: a própria pasta; para comando, nota ou coleção, o pai deles (a pasta ou o comando em que estão).
     // Clique fora de um item: vazio, e quem recebe decide pela seleção/aba.
     m_creationTargetId.clear();
+    if (!item && m_folderCards) {
+        m_creationTargetId = m_openFolderId; // área vazia de uma pasta aberta: cria dentro dela
+    }
     if (item) {
         const QString itemId = item->data(0, kCommandIdRole).toString();
         const bool isContainer = !item->data(0, kIsCommandRole).toBool() && !item->data(0, kIsCollectionRole).toBool();
@@ -86,7 +140,7 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
         } else if (item->parent()) {
             m_creationTargetId = item->parent()->data(0, kCommandIdRole).toString();
         } else {
-            m_creationTargetId = currentRootFolderId();
+            m_creationTargetId = currentFolderId();
         }
     }
     const QColor accent(utils::tokens::accent());
@@ -119,13 +173,9 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
         });
     };
 
-    // Menu ancorado na aba atual: sem um parent na hierarquia da janela o QMenu
-    // não herda o stylesheet global e aparece com o estilo nativo.
-    QWidget *anchor = m_tabWidget->currentWidget();
-    if (!anchor) {
-        anchor = this;
-    }
-    QMenu menu(anchor);
+    // Filho deste widget (herda o stylesheet global), nunca da árvore da aba: as árvores são recriadas a cada
+    // reconstrução, e destruir uma delas com o menu (objeto de pilha) pendurado derrubava o app.
+    QMenu menu(this);
 
     if (item) {
         const bool isCommand = item->data(0, kIsCommandRole).toBool();
@@ -189,13 +239,15 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
             QAction *stopAction = nullptr;
             QAction *forceAction = nullptr;
             QAction *resetAction = nullptr;
+            QAction *instanceAction = nullptr;
             if (isCommand) {
                 const bool running = m_runningCommandIds.contains(itemId);
                 runAction = addIconAction(&menu, QStringLiteral("play"), playColor,
                                           utils::tr(QStringLiteral("tree.run")));
                 runAction->setEnabled(!running);
                 stopAction = addIconAction(&menu, QStringLiteral("square"), stopColor,
-                                           utils::tr(QStringLiteral("tree.stop")));
+                                           utils::tr(m_instances.contains(itemId) ? QStringLiteral("ctx.command.stop_all")
+                                                                                   : QStringLiteral("tree.stop")));
                 stopAction->setEnabled(running);
                 forceAction = addIconAction(&menu, QStringLiteral("octagon-x"), killColor,
                                             utils::tr(QStringLiteral("sidebar.force_stop")));
@@ -203,6 +255,14 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
                 resetAction = addIconAction(&menu, QStringLiteral("rotate-ccw"), accent,
                                             utils::tr(QStringLiteral("tree.reset")));
                 resetAction->setEnabled(running || m_failedCommandIds.contains(itemId));
+                // App KIP e pipeline são uma tela só: sem instâncias.
+                const bool single = std::any_of(m_commands.cbegin(), m_commands.cend(), [&itemId](const core::Command &c) {
+                    return c.id == itemId && (core::showsKipView(c) || c.type == core::CommandType::Pipeline);
+                });
+                if (!single) {
+                    instanceAction = addIconAction(&menu, QStringLiteral("square-plus"), playColor,
+                                                   utils::tr(QStringLiteral("ctx.command.new_instance")));
+                }
             }
             QAction *quickEditAction = nullptr;
             if ((isCommand && item->data(0, kIsHttpRole).toBool())
@@ -285,6 +345,7 @@ void CommandTreeWidget::showContextMenu(QTreeWidgetItem *item, const QPoint &glo
             if (!chosen) return;
             if (chosen == runAction) emit playRequested(itemId);
             else if (chosen == stopAction) emit killRequested(itemId);
+            else if (instanceAction && chosen == instanceAction) emit newInstanceRequested(itemId);
             else if (chosen == forceAction) emit forceStopRequested(itemId);
             else if (chosen == resetAction) emit resetRequested(itemId);
             else if (quickEditAction && chosen == quickEditAction) {

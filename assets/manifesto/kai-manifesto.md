@@ -195,6 +195,9 @@ the comment above it. Many combinations are exclusive (a KIP command cannot also
   is_background: true
   # Collapse repeated blank lines / trailing spaces in the output. Default: false.
   compact_output: true
+  # Keeps this command's runs (with output) in a history of its own, apart from the general one; up to 200.
+  # Default: 0 (general history only).
+  history_limit: 50
   # Hide the Kai window while this command runs. Default: false.
   hide_on_run: true
   # Treat any exit code as success. Default: false.
@@ -511,6 +514,8 @@ A header written by hand as `Authorization` always wins over `auth`.
   env_var: "AUTH_TOKEN"
   # Keep it after Kai restarts. Default: false.
   persist: true
+  # Capture it as a secret variable (masked on screen). Default: false.
+  secret: true
   # "project" (default) = the current project; "global" = visible everywhere.
   scope: "global"
 ```
@@ -743,6 +748,10 @@ hooks:
   post: ["Notify"]
   # ALWAYS run when execution ends (success, failure, stop, reset) to tear things down.
   cleanup: ["Stop containers"]
+  # Display only, names from the lists above: left out of the progress box in the output.
+  hidden: ["Notify"]
+  # Display only: the progress box opens while these run (it starts collapsed).
+  expanded: ["Login"]
 ```
 
 A name that matches no command in the file is ignored (never breaks the import). A KIP command cannot be a hook.
@@ -796,6 +805,8 @@ Auto-answers for interactive scripts that ask `[y/N]`-style questions.
   limit_triggers: true
   # Cap used when limit_triggers is on (a bare number). Default: 1.
   max_triggers: 2
+  # Offer the reply as a button in the output instead of sending it on its own. Default: false.
+  as_action: true
 ```
 
 ### 9.4 Exported variables (`capture_env`, KIP `set_env`)
@@ -806,6 +817,8 @@ Auto-answers for interactive scripts that ask `[y/N]`-style questions.
 - name: "API_TOKEN"
   # Survive closing Kai (e.g. a refresh token). Default: false.
   persist: true
+  # A secret variable (masked on screen). Default: false.
+  secret: true
   # "project" (default) = the current project; "global" = visible everywhere.
   scope: "global"
 ```

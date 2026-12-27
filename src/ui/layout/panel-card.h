@@ -17,5 +17,7 @@ QWidget *wrapInPanelCard(QWidget *content, const QSize &minContent = QSize());
 
 // Refaz o recuo interno dos cartões criados por wrapInPanelCard (o raio dos cantos mudou em tempo de execução).
 void refreshPanelCardInsets(QWidget *root);
+// Para um cartão cujo conteúdo desenha linhas até as laterais: o recuo passa a ser só o 1px da borda.
+void setPanelCardFlush(QWidget *card);
 
 } // namespace kai::ui::layout

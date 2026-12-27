@@ -1,4 +1,5 @@
 
+#include "engine/process-runner.h"
 #include "ui/features/output/hook-progress-overlay.h"
 #include "ui/features/output/actions-overlay.h"
 #include "core/folder-actions.h"
@@ -301,13 +302,14 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
         }
     }
 
-    if (!m_scheduledRun && !core::isFolderActionCommandId(command.id)) {
+    if (!m_scheduledRun && !core::isVirtualCommandId(command.id)) {
         noteRecentCommand(command.id);
     }
+    const core::Command named = nameRun(command, paramValues);
 
     // Ação de pasta: pipeline e ambiente próprios, em paralelo.
-    if (core::isFolderActionCommandId(command.id)) {
-        startFolderAction(command, paramValues);
+    if (core::isVirtualCommandId(command.id)) {
+        startFolderAction(named, paramValues);
         return;
     }
 
@@ -352,6 +354,7 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
         // setRunningCommandIds só reinicia o cronômetro quando o poll vê o id ausente; um re-disparo rápido nunca passa
         // por esse estado, daí o reset explícito.
         m_commandTree->resetRunTimer(command.id);
+        m_runSince.insert(command.id, QDateTime::currentDateTime());
     }
     m_runStartedAt = QDateTime::currentDateTime();
     if (!quiet) {
@@ -361,7 +364,7 @@ void MainWindow::runCommandWithParams(const core::Command &command, const QMap<Q
     m_failedCommandIds.remove(command.id);
     updateRunningCommandStatus();
     if (!quiet) {
-        prepareDrawerForRun(command);
+        prepareDrawerForRun(named);
     } else if (inPanel) {
         forEachMirror(command.id, [](RunMirrorPanel *panel) { panel->beginRun(); });
         if (m_autoStartingKip) {
@@ -521,6 +524,21 @@ void MainWindow::runTerminalAction(const QString &mainId, const QString &sourceI
     }
 }
 
+void MainWindow::recordRun(core::RunRecord record)
+{
+    const auto it = m_commandsById.constFind(record.commandId);
+    record.keep = it != m_commandsById.constEnd() ? it->historyLimit : 0;
+    m_runHistory.append(record);
+}
+
+void MainWindow::followDetachedOutput(const QString &hookId, const QString &outputFile, qint64 pid)
+{
+    auto *follower = new engine::DetachedOutputFollower(outputFile, pid, this);
+    connect(follower, &engine::DetachedOutputFollower::output, this,
+            [this, hookId](const QString &text) { handlePipelineLog(hookId, text, false); });
+    connect(follower, &engine::DetachedOutputFollower::finished, this, [this]() { refreshOutputTabs(); });
+}
+
 void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawText, bool isError)
 {
     const QString text = extractTerminalActions(commandId, rawText);
@@ -544,9 +562,10 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
     if (!m_openedLastLinkForRun.contains(commandId)) {
         const auto cmdIt = m_commandsById.constFind(commandId);
         if (cmdIt != m_commandsById.constEnd() && cmdIt->interactiveTerminal && cmdIt->openLastLink) {
-            // Varre o log acumulado: uma URL pode ter sido cortada na fronteira entre dois chunks.
+            // Varre só o fim do log, com folga: uma URL pode ter sido cortada na fronteira entre dois chunks, e varrer o
+            // log inteiro a cada chunk pesava num programa que desenha sem parar.
             static const QRegularExpression interactiveUrlRe(QStringLiteral("https?://[^\\s\"'<>\\])}]+"));
-            const QRegularExpressionMatch m = interactiveUrlRe.match(m_commandLogs.value(commandId));
+            const QRegularExpressionMatch m = interactiveUrlRe.match(m_commandLogs.value(commandId).right(text.size() + 2048));
             if (m.hasMatch()) {
                 const QString url = m.captured(0);
                 m_openedLastLinkForRun.insert(commandId);
@@ -568,7 +587,7 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
     // conexão de propósito). Também não puxam a Saída: ação de pasta (só o clique no ícone a conecta), comando oculto em
     // segundo plano e comando com painel próprio.
     if (m_connectedTerminalCommandId.isEmpty() && !m_commandTree->currentSelectionIsFolder()
-        && !core::isFolderActionCommandId(commandId) && !m_quietRunIds.contains(commandId)
+        && !core::isVirtualCommandId(commandId) && !m_quietRunIds.contains(commandId)
         && !livesInPanel(commandId)) {
         m_connectedTerminalCommandId = commandId;
     m_terminalDrawer->setCurrentCommandId(commandId);
@@ -593,15 +612,16 @@ void MainWindow::handlePipelineLog(const QString &commandId, const QString &rawT
         return;
     }
 
-    m_terminalDrawer->appendRawText(text, isError);
-    // O vterm e o texto puro andam juntos, para reconectar (que realimenta o vterm a partir de m_commandLogs)
-    // reconstruir o mesmo estado. Só alimenta se o comando conectado for interativo: parse de vterm num widget
-    // escondido é trabalho à toa.
+    // Terminal interativo vai só para o vterm, comum só para o texto: montar também a vista escondida custava mais que o
+    // próprio terminal num programa de tela cheia (e de novo a cada troca de comando).
     const auto connectedIt = m_commandsById.constFind(commandId);
     const bool connectedIsInteractive = connectedIt != m_commandsById.constEnd()
         && connectedIt->type == core::CommandType::Command && connectedIt->interactiveTerminal;
     if (connectedIsInteractive) {
-        m_terminalDrawer->feedInteractive(text);
+        m_terminalDrawer->showTerminal(commandId, m_commandLogGeneration.value(commandId),
+                                         m_commandLogs.value(commandId));
+    } else {
+        m_terminalDrawer->appendRawText(text, isError);
     }
     if (!m_terminalDrawer->isExpanded()) {
         m_terminalDrawer->setExpanded(true);
@@ -664,7 +684,7 @@ void MainWindow::handlePipelineFinished(const engine::PipelineResult &result)
             rec.durationMs = rec.startedAt.msecsTo(QDateTime::currentDateTime());
             rec.success = result.success;
             rec.output = m_commandLogs.value(finishedId);
-            m_runHistory.append(rec);
+            recordRun(rec);
         }
         updateRunningCommandStatus();
         return;
@@ -789,7 +809,7 @@ void MainWindow::handlePipelineFinished(const engine::PipelineResult &result)
             rec.durationMs = rec.startedAt.msecsTo(QDateTime::currentDateTime());
             rec.success = result.success;
             rec.output = m_commandLogs.value(m_connectedTerminalCommandId);
-            m_runHistory.append(rec);
+            recordRun(rec);
         }
     }
 }

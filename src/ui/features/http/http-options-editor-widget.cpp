@@ -44,6 +44,7 @@ HttpOptionsEditorWidget::HttpOptionsEditorWidget(QWidget *parent)
     timeoutRow->setContentsMargins(0, 0, 0, 0);
     timeoutRow->setSpacing(utils::tokens::space(2));
     m_timeoutOn = new QCheckBox(utils::tr(QStringLiteral("http.options.timeout_on")), timeoutHost);
+    m_timeoutOn->setProperty("kaiRole", QStringLiteral("switch"));
     m_timeout = new QSpinBox(timeoutHost);
     m_timeout->setRange(1, 3600);
     m_timeout->setValue(30);

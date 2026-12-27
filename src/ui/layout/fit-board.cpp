@@ -141,6 +141,27 @@ FitBoard::FitBoard(int cols, int rows, QWidget *parent)
     m_preview->hide();
 }
 
+int FitBoard::gap()
+{
+    return utils::tokens::flatChrome() ? 1 : 6;
+}
+
+void FitBoard::paintEvent(QPaintEvent *event)
+{
+    QWidget::paintEvent(event);
+    if (!utils::tokens::flatChrome() || utils::tokens::borderless()) {
+        return;
+    }
+    // Contorno de 1px por fora de cada célula: cai no vão entre vizinhas; o que daria na borda da janela é recortado.
+    QPainter painter(this);
+    painter.setPen(QColor(utils::tokens::borderColor()));
+    for (const Item &item : std::as_const(m_items)) {
+        if (item.widget) {
+            painter.drawRect(item.widget->geometry().adjusted(-1, -1, 0, 0));
+        }
+    }
+}
+
 void FitBoard::setSpanHandlers(SpanLimiter limiter, SpanCommit commit)
 {
     m_limiter = std::move(limiter);
@@ -149,12 +170,12 @@ void FitBoard::setSpanHandlers(SpanLimiter limiter, SpanCommit commit)
 
 QRect FitBoard::cellRect(int row, int col, int rowSpan, int colSpan) const
 {
-    const double cellW = (width() - kGap * (m_cols - 1)) / double(m_cols);
-    const double cellH = (height() - kGap * (m_rows - 1)) / double(m_rows);
-    const int x = qRound(col * (cellW + kGap));
-    const int y = qRound(row * (cellH + kGap));
-    const int w = qRound(colSpan * cellW + (colSpan - 1) * kGap);
-    const int h = qRound(rowSpan * cellH + (rowSpan - 1) * kGap);
+    const double cellW = (width() - gap() * (m_cols - 1)) / double(m_cols);
+    const double cellH = (height() - gap() * (m_rows - 1)) / double(m_rows);
+    const int x = qRound(col * (cellW + gap()));
+    const int y = qRound(row * (cellH + gap()));
+    const int w = qRound(colSpan * cellW + (colSpan - 1) * gap());
+    const int h = qRound(rowSpan * cellH + (rowSpan - 1) * gap());
     return QRect(x, y, std::max(1, w), std::max(1, h));
 }
 
@@ -233,10 +254,10 @@ void FitBoard::resizeEvent(QResizeEvent *event)
 
 void FitBoard::dragMoved(Zone zone, const QPoint &boardPos, Edge edge)
 {
-    const double cellW = (width() - kGap * (m_cols - 1)) / double(m_cols);
-    const double cellH = (height() - kGap * (m_rows - 1)) / double(m_rows);
-    const int col = std::clamp(int(boardPos.x() / (cellW + kGap)), 0, m_cols - 1);
-    const int row = std::clamp(int(boardPos.y() / (cellH + kGap)), 0, m_rows - 1);
+    const double cellW = (width() - gap() * (m_cols - 1)) / double(m_cols);
+    const double cellH = (height() - gap() * (m_rows - 1)) / double(m_rows);
+    const int col = std::clamp(int(boardPos.x() / (cellW + gap())), 0, m_cols - 1);
+    const int row = std::clamp(int(boardPos.y() / (cellH + gap())), 0, m_rows - 1);
     int colSpan = std::max(1, col - zone.col + 1);
     int rowSpan = std::max(1, row - zone.row + 1);
     for (const Item &item : std::as_const(m_items)) {

@@ -538,9 +538,11 @@ QJsonObject Command::toJson() const
         obj["declared_env_vars"] = declaredArr;
     }
     if (openLastLink) obj["open_last_link"] = true;
+    if (!instanceName.isEmpty()) obj["instance_name"] = instanceName;
     if (interactiveTerminal) obj["interactive_terminal"] = true;
     if (formattedOutput) obj["formatted_output"] = true;
     if (terminalActions) obj["terminal_actions"] = true;
+    if (historyLimit > 0) obj["history_limit"] = historyLimit;
     if (kip) obj["kip"] = true;
     if (kipOpenInWindow) obj["kip_window"] = true;
     if (kipAutoCloseWindow) obj["kip_auto_close"] = true;
@@ -632,9 +634,11 @@ Command Command::fromJson(const QJsonObject &obj)
         c.declaredEnvVars << DeclaredEnvVar::fromJson(v.toObject());
     }
     c.openLastLink = obj.value("open_last_link").toBool(false);
+    c.instanceName = obj.value("instance_name").toString();
     c.interactiveTerminal = obj.value("interactive_terminal").toBool(false);
     c.formattedOutput = obj.value("formatted_output").toBool(false);
     c.terminalActions = obj.value("terminal_actions").toBool(false);
+    c.historyLimit = qMax(0, obj.value("history_limit").toInt(0));
     c.kip = obj.value("kip").toBool(false);
     c.kipOpenInWindow = obj.value("kip_window").toBool(false);
     c.kipAutoCloseWindow = obj.value("kip_auto_close").toBool(false);

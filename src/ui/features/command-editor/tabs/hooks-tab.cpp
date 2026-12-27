@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/command-editor/hooks-editor-widget.h"
 #include "utils/translation-manager.h"
@@ -19,7 +21,7 @@ namespace kai::ui {
 // comandos para marcar precisa ficar visível; sem botão de ação no cabeçalho (só marcar/desmarcar).
 void CommandEditorDialog::buildHooksTab()
 {
-    auto *hooksLayout = addNavPage(utils::tr(QStringLiteral("command.tab.hooks")), QStringLiteral("hook"));
+    auto *hooksLayout = addNavPage(utils::tr(QStringLiteral("command.tab.hooks")), utils::tr(QStringLiteral("editor.group.automation")));
     const int hooksNavRow = m_sideNav->count() - 1;
     auto *hooksCard = new CollapsibleSectionCard(utils::tr(QStringLiteral("command.group.hooks")), this);
     hooksCard->setAlwaysShowBody(true);
@@ -52,7 +54,7 @@ void CommandEditorDialog::buildHooksTab()
     });
     hooksCard->setCount(0);
     hooksCard->setExpanded(true, false);
-    hooksCard->setCollapsible(false);
+    hooksCard->setExpanded(true, false);
     hooksLayout->addWidget(hooksCard);
 }
 

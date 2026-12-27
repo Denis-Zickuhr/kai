@@ -1,11 +1,13 @@
 #include "core/asset-ref.h"
 #include "engine/execution-pipeline.h"
+#include "engine/process-runner.h"
 #include "core/terminal-target.h"
 #include "engine/command-language.h"
 #include "engine/module-files.h"
 #include "engine/script-spill.h"
 #include "engine/output-responder-matcher.h"
 #include <QDir>
+#include <QMetaMethod>
 #include <QProcess>
 #include <QThread>
 #include <QTimer>
@@ -518,6 +520,12 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
             interpolatedHookWorkingDir, QString());
 
         bool started = false;
+        qint64 pid = 0;
+        QString outputFile;
+        if (!m_inheritTerminal && isSignalConnected(QMetaMethod::fromSignal(&ExecutionPipeline::detachedOutputStarted))) {
+            outputFile = QDir::temp().filePath(QStringLiteral("kai-cleanup-%1.log")
+                                                   .arg(QUuid::createUuid().toString(QUuid::Id128)));
+        }
 #if defined(Q_OS_WIN)
         // VERBATIM via setNativeArguments: em LISTA o QProcess re-aplica o
         // quoting do Windows sobre as aspas simples do bash e desmonta o comando.
@@ -533,8 +541,12 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
             detached.setWorkingDirectory(launchDirs.nativeCwd);
             detached.setNativeArguments(QStringLiteral("/c ")
                 + wrapWindowsCommandForUncWorkingDir(script, launchDirs.pushdDir));
-            isolateDetachedProcess(detached);
-            started = detached.startDetached();
+            if (outputFile.isEmpty()) {
+                isolateDetachedProcess(detached);
+                started = detached.startDetached();
+            } else {
+                started = startDetachedToFile(detached, outputFile, &pid);
+            }
         }
 #else
         {
@@ -546,10 +558,13 @@ void ExecutionPipeline::runCleanupHooks(const core::Command &command,
             if (effTarget.isEmpty() && !interpolatedHookWorkingDir.isEmpty()) {
                 detached.setWorkingDirectory(interpolatedHookWorkingDir);
             }
-            started = detached.startDetached();
+            started = outputFile.isEmpty() ? detached.startDetached() : startDetachedToFile(detached, outputFile, &pid);
         }
 #endif
         reportHook(command, hookId, PipelineStage::Cleanup, started ? HookState::Detached : HookState::Failed);
+        if (started && !outputFile.isEmpty()) {
+            emit detachedOutputStarted(hookId, outputFile, pid);
+        }
         if (!started) {
             utils::Logger::error(kLogTag,
                 QStringLiteral("Falha ao iniciar o hook de cleanup '%1'.").arg(hookId));

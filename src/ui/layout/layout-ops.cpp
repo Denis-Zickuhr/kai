@@ -12,7 +12,8 @@ const QList<LayoutModel::Preset> &allPresets()
 {
     static const QList<LayoutModel::Preset> list{LayoutModel::Preset::Compact, LayoutModel::Preset::Runner, LayoutModel::Preset::Http,
                                                   LayoutModel::Preset::Reading, LayoutModel::Preset::Classic,
-                                                  LayoutModel::Preset::Triple, LayoutModel::Preset::Quad};
+                                                  LayoutModel::Preset::Triple, LayoutModel::Preset::Quad,
+                                                  LayoutModel::Preset::Terminal};
     return list;
 }
 

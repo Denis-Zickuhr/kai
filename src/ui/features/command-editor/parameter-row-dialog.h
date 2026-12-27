@@ -12,6 +12,7 @@ class QComboBox;
 class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
+class QRadioButton;
 class QTableWidget;
 class QWidget;
 
@@ -97,8 +98,8 @@ private:
     QLineEdit *m_gridSeparator = nullptr;
     QLabel *m_gridError = nullptr;
 
-    QCheckBox *m_optional = nullptr;
-    QCheckBox *m_required = nullptr;
+    QRadioButton *m_optional = nullptr;
+    QRadioButton *m_required = nullptr;
 
     // Mensagens de erro inline (uma por campo validado).
     QLabel *m_nameError = nullptr;

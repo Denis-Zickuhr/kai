@@ -82,7 +82,7 @@ ActionsOverlay::ActionsOverlay(QWidget *host, ActionsStore *store)
     m_collapsedButton->setObjectName(QStringLiteral("actionsCollapsedButton"));
     m_collapsedButton->setToolTip(utils::tr(QStringLiteral("actions_overlay.expand")));
     m_collapsedButton->setCursor(Qt::PointingHandCursor);
-    m_collapsedButton->setFixedSize(tk::controlHeight() + tk::space(1), tk::controlHeight() + tk::space(1));
+    m_collapsedButton->setFixedSize(tk::floatingButtonSize(), tk::floatingButtonSize());
     connect(m_collapsedButton, &QToolButton::clicked, this, [this]() {
         m_store->runs[m_current].expanded = true;
         emit m_store->changed(m_current);
@@ -199,8 +199,9 @@ void ActionsOverlay::rebuild()
         "QToolButton#actionsCollapsedButton { background-color: %1; border: 1px solid %2; border-radius: %4px;"
         " padding: 0px; min-width: %5px; max-width: %5px; min-height: %5px; max-height: %5px; }")
         .arg(fill, tk::borderColor()).arg(tk::radiusLg())
-        .arg(tk::radiusMdForHeight(tk::controlHeight() + tk::space(1))).arg(tk::controlHeight() + tk::space(1) - 2));
-    m_collapsedButton->setIcon(LucideIcons::icon(QStringLiteral("mouse-pointer-click"), QColor(tk::infoFg()), 18));
+        .arg(tk::radiusMdForHeight(tk::floatingButtonSize())).arg(tk::floatingButtonSize() - 2));
+    m_collapsedButton->setIcon(LucideIcons::icon(QStringLiteral("mouse-pointer-click"), QColor(tk::infoFg()), tk::floatingIconSize()));
+    m_collapsedButton->setIconSize(QSize(tk::floatingIconSize(), tk::floatingIconSize()));
 
     const Run run = m_store->runs.value(m_current);
     auto *header = new QWidget(m_box);

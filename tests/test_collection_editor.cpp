@@ -4,6 +4,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 
+#include "ui/shared/section-nav.h"
 #include "ui/features/collections/collection-editor-dialog.h"
 #include "core/models.h"
 
@@ -150,10 +151,10 @@ private slots:
         e.values = {{QStringLiteral("key"), QStringLiteral("k")}, {QStringLiteral("value"), QStringLiteral("v")}};
         col.entries = {e};
         CollectionEditorDialog dialog(col);
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
+        auto *nav = dialog.findChild<SectionNav *>();
         QVERIFY(nav != nullptr);
         QCOMPARE(nav->count(), 3);
-        QVERIFY(nav->item(1)->text().contains(QStringLiteral("(1)"))); // Dados mostra quantas entradas há
+        QVERIFY(nav->text(1).contains(QStringLiteral("(1)"))); // Dados mostra quantas entradas há
     }
 
     // A aba Avançado edita o JSON da coleção: sair dela devolve o texto ao modelo.
@@ -163,7 +164,7 @@ private slots:
         col.id = QStringLiteral("c");
         col.name = QStringLiteral("Antes");
         CollectionEditorDialog dialog(col);
-        auto *nav = dialog.findChild<QListWidget *>(QStringLiteral("settingsNav"));
+        auto *nav = dialog.findChild<SectionNav *>();
         auto *editor = dialog.findChild<QPlainTextEdit *>();
         QVERIFY(nav && editor);
         nav->setCurrentRow(2); // Avançado

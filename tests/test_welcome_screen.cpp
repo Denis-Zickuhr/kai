@@ -2,8 +2,13 @@
 #include <QTemporaryDir>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QLabel>
+#include <QToolButton>
 
 #include "core/config-manager.h"
+#include "core/boot-state.h"
+#include "ui/shared/help-dialog.h"
+#include "ui/shared/whats-new.h"
 #include "ui/main-window.h"
 #include "ui/shared/welcome-screen.h"
 #include "ui/shared/action-group-container.h"
@@ -157,6 +162,70 @@ private slots:
         auto *welcome = window.findChild<WelcomeScreen *>();
         QVERIFY(welcome != nullptr);
         QVERIFY(!welcome->isVisible());
+    }
+
+    void versionBumpRules()
+    {
+        using kai::core::hasVersionBump;
+        QVERIFY(!hasVersionBump({}, QStringLiteral("1.1.0"), false)); // instalação limpa
+        QVERIFY(hasVersionBump({}, QStringLiteral("1.1.0"), true));   // já usava o Kai
+        QVERIFY(hasVersionBump({QStringLiteral("1.1.0-beta.2")}, QStringLiteral("1.1.0"), true));
+        QVERIFY(!hasVersionBump({QStringLiteral("1.1.0")}, QStringLiteral("1.1.0"), true));
+        QVERIFY(!hasVersionBump({QStringLiteral("1.1.0")}, QStringLiteral("1.0.0"), true)); // downgrade
+    }
+
+    // Bump: abre nas novidades sem mostrar a janela; a versão só é registrada quando a tela aparece.
+    void versionBumpShowsWhatsNewOnceSeen()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        qputenv("XDG_CONFIG_HOME", tempDir.path().toUtf8());
+
+        ConfigManager config;
+        CommandsData data;
+        Folder folder;
+        folder.id = QStringLiteral("f_1");
+        folder.name = QStringLiteral("Pasta");
+        data.folders << folder;
+        QVERIFY(config.saveCommands(data));
+        const QString statePath = kai::core::bootStatePath(config.configDirPath());
+        QVERIFY(kai::core::saveBootState(statePath, {QStringLiteral("1.0.0")}));
+
+        MainWindow window;
+        window.announceVersion(QStringLiteral("1.1.0"));
+        QVERIFY(!window.isVisible());
+        QCOMPARE(kai::core::loadBootState(statePath).lastBootVersion, QStringLiteral("1.0.0"));
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *welcome = window.findChild<WelcomeScreen *>();
+        QVERIFY(welcome && welcome->isVisible() && welcome->isUpdateMode());
+        QCOMPARE(kai::core::loadBootState(statePath).lastBootVersion, QStringLiteral("1.1.0"));
+
+        emit welcome->closeRequested();
+        QVERIFY(!welcome->isVisible());
+
+        MainWindow again;
+        again.announceVersion(QStringLiteral("1.1.0"));
+        again.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&again));
+        QVERIFY(!again.findChild<WelcomeScreen *>()->isVisible());
+    }
+
+    void highlightsLinkToExistingHelpTopics()
+    {
+        const QStringList topics = helpTopicIds();
+        for (const ReleaseNotes &release : releaseNotes()) {
+            for (const ReleaseHighlight &h : release.highlights) {
+                QVERIFY2(topics.contains(h.helpTopic), qPrintable(h.helpTopic));
+            }
+        }
+        WelcomeScreen welcome;
+        QSignalSpy spy(&welcome, &WelcomeScreen::helpRequested);
+        auto *link = welcome.findChild<QLabel *>(QStringLiteral("welcomeHelpLink"));
+        QVERIFY(link);
+        emit link->linkActivated(releaseNotes().first().highlights.first().helpTopic);
+        QCOMPARE(spy.count(), 1);
     }
 
     // O botão "+ Nova Pasta" do passo 1 dispara o mesmo sinal que o da toolbar (verificado na origem, WelcomeScreen).

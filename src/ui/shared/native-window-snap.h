@@ -18,6 +18,10 @@ namespace kai::ui {
 // `enableNativeSnap` aplica os estilos à janela nativa (já criada); chamar de novo é inofensivo.
 bool enableNativeSnap(QWidget *window);
 
+// Maximizada, a janela tem de ocupar só a área útil. O WM_GETMINMAXINFO abaixo garante isso quando o maximizar
+// acontece com o snap já ligado; aberta já maximizada, ela ficava sobrando pela espessura da borda em cada lado.
+void fitMaximizedToWorkArea(QWidget *window);
+
 // Chamar de QWidget::nativeEvent. `isCaptionAt` recebe um ponto em coordenadas da janela (lógicas) e diz se ele é a área
 // de arrastar da barra de título (vazia, sem botão nem menu). Devolve true quando tratou a mensagem.
 bool handleNativeSnapMessage(QWidget *window, const QByteArray &eventType, void *message, qintptr *result,

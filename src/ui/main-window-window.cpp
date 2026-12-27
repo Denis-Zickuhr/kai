@@ -152,6 +152,7 @@ void MainWindow::changeEvent(QEvent *event)
             m_nativeSnap = enableNativeSnap(this); // saiu da tela cheia (onde os estilos de moldura ficam de fora)
         }
         // Medidas do Qt e do Windows lado a lado, depois que a mudança de estado assenta (ver kai.log, "Geometry").
+        QTimer::singleShot(0, this, [this]() { fitMaximizedToWorkArea(this); });
         QTimer::singleShot(400, this, [this]() {
             utils::Logger::info("Geometry", describeWindowGeometry(this));
         });
@@ -288,6 +289,8 @@ void MainWindow::applyAppearanceSettings()
 
     utils::tokens::Effects fx;
     fx.cornerStyle = st.uiCornerStyle;
+    fx.borderless = st.uiBorderless;
+    fx.translucency = st.uiAcrylic && m_translucentWindow; // ligada só na abertura que a criou translúcida
     utils::tokens::setEffects(fx);
     // Desligado, hasGradient() de qualquer slot retorna false mesmo que o tema declare as variáveis (ver design-tokens.h).
     utils::tokens::setGradientsEnabled(false);
@@ -298,6 +301,7 @@ void MainWindow::applyAppearanceSettings()
         setStyleSheet(buildModernStylesheet());
     }
     applyWindowBackdrop(this);
+    updateStatusLineVisibility(); // margens conforme a densidade
     applyElevation(m_terminalDrawer, 1);
     if (m_dock) {
         m_dock->refreshFloatingStyle();
@@ -336,6 +340,7 @@ void MainWindow::applyAppearanceSettings()
     if (m_commandTree) {
         m_commandTree->setTreeConnectorStyle(st.treeConnectorStyle, QColor(utils::tokens::accent()));
         m_commandTree->setExplorerLook(st.treeLook == QLatin1String("explorer"));
+        m_commandTree->setFolderCards(st.treeFolderCards);
     }
 
     applyFrameInsets();
@@ -580,7 +585,9 @@ void MainWindow::showEvent(QShowEvent *event)
     // Windows: devolve ao sistema as bordas e o arraste da barra (snap, Win+setas). Reaplicado a cada exibição porque
     // trocar os hints da janela recria a janela nativa.
     m_nativeSnap = enableNativeSnap(this);
+    QTimer::singleShot(0, this, [this]() { fitMaximizedToWorkArea(this); });
     updateWindowShape(); // a janela nativa existe agora: aplica os cantos nativos (Windows)
+    markVersionSeen();
     // Só na primeira exibição: reexibir (atalho global, bandeja, restaurar) devolve o foco ao widget em que o usuário
     // estava, e não à árvore, que também refazia a seleção. Adiado: o layout precisa estar assentado e o foco não pode
     // ser roubado por outro widget do setup.

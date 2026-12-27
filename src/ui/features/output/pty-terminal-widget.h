@@ -4,11 +4,14 @@
 #include <QByteArray>
 #include <QColor>
 #include <QFont>
+#include <QHash>
 #include <QList>
 #include <QPoint>
+#include <QRawFont>
 #include <QVector>
 #include <tuple>
 
+class QPainter;
 class QScrollBar;
 class QWheelEvent;
 
@@ -26,7 +29,7 @@ namespace kai::ui {
 // bruto, o que reconstrói a tela. Só captura teclas com foco de teclado real, nunca ao trocar de comando.
 //
 // Scrollback: linhas que saem por cima da tela principal (o alternate screen não tem) são guardadas via
-// sb_pushline/sb_popline, limitadas a kMaxScrollbackLines. A barra é uma QScrollBar FILHA comum, posicionada em
+// sb_pushline/sb_popline, limitadas a kMaxScrollbackLines (25 mil). A barra é uma QScrollBar FILHA comum, posicionada em
 // resizeEvent, e não QAbstractScrollArea: a máquina de viewport dela redimensionava de forma síncrona, causando
 // reentrância em vterm_set_size (não reentrante) e travando o terminal.
 //
@@ -67,6 +70,10 @@ public:
 
     // Texto puro da tela atual (sem cor/atributo).
     QString plainScreenText() const;
+    // Texto puro do scrollback + tela viva (copiar/exportar o terminal interativo).
+    QString plainText() const;
+    // Se algo já foi escrito desde o último reset.
+    bool hasOutput() const { return m_hasOutput; }
 
     // URL sob a posição em pixels `widgetPos` (coordenadas deste widget), ou vazio; mesma detecção do Ctrl+clique e
     // do cursor de mão no hover.
@@ -109,6 +116,26 @@ private slots:
     void handleScrollBarValueChanged(int value);
 
 private:
+    // Célula guardada no scrollback: menos da metade de uma VTermScreenCell (só uma marca combinante é mantida).
+    struct HistoryCell {
+        uint32_t chars[2];
+        VTermScreenCellAttrs attrs;
+        VTermColor fg;
+        VTermColor bg;
+        char width;
+    };
+    static VTermScreenCell blankCell();
+
+    // Fonte de um estilo (normal, negrito, itálico, ambos) e o cache de glifos dela.
+    struct GlyphFace {
+        QFont font;
+        QRawFont raw;
+        QHash<uint32_t, quint32> glyphs;
+        bool usable = false;
+    };
+
+    static quint32 glyphFor(GlyphFace &face, uint32_t ch);
+    bool drawBlockElement(QPainter &p, uint32_t ch, const QRect &cell, const QColor &color) const;
     void setupVterm(int rows, int cols);
     void recalcCellMetrics();
     // Recalcula rows/cols do tamanho em pixels (descontando a barra, se visível). `force` reenvia mesmo sem
@@ -157,23 +184,30 @@ private:
     int m_cols = 80;
 
     QFont m_font;
+    GlyphFace m_faces[4];
     int m_cellWidth = 8;
     int m_cellHeight = 16;
     int m_cellAscent = 12;
 
     VTermPos m_cursorPos{0, 0};
     bool m_cursorVisible = true;
+    bool m_altScreen = false;     // programa de tela cheia (Claude Code, vim, less)
+    bool m_mouseReporting = false; // o programa pediu os eventos do mouse
+    int m_wheelRemainder = 0;     // touchpads mandam a roda em pedaços menores que um "clique"
 
     bool m_acceptingInput = false;
+    bool m_hasOutput = false;
 
     QColor m_defaultFg;
     QColor m_defaultBg;
+    QColor m_cursorColor;
+    QColor m_selectionColor;
     QColor m_palette[16];
 
     QScrollBar *m_scrollBar = nullptr;
-    // Linhas roladas para fora da tela principal, da mais antiga (0) à mais recente. Cada entrada tem `cols`
-    // células do tamanho da tela quando saiu (pode divergir de m_cols; renderizada até o menor).
-    QList<QVector<VTermScreenCell>> m_scrollback;
+    // Linhas roladas para fora da tela principal, da mais antiga (0) à mais recente, sem o vazio do fim (e com a
+    // largura que a tela tinha quando saíram).
+    QList<QVector<HistoryCell>> m_scrollback;
     // Linha absoluta (scrollback + tela viva) no topo da área visível; == m_scrollback.size() mostra a tela viva.
     int m_topIndex = 0;
     // true = output novo mantém a visão no fundo; vira false ao rolar para cima e volta a true no fim.

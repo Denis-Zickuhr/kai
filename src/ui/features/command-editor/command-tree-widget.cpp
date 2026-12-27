@@ -1,7 +1,10 @@
+#include "ui/shared/lucide-icons.h"
 #include "core/asset-ref.h"
 #include "ui/features/command-editor/command-tree-widget.h"
 
 #include <QHBoxLayout>
+#include "core/folder-actions.h"
+#include <QSignalBlocker>
 #include <QPointer>
 #include <QScrollBar>
 
@@ -19,6 +22,7 @@
 #include "utils/design-tokens.h"
 #include "utils/scoped-timer.h"
 #include "ui/features/command-editor/command-tree-widget-internal.h"
+#include "ui/features/command-editor/folder-cards-view.h"
 
 namespace kai::ui {
 
@@ -58,7 +62,7 @@ void CommandTreeWidget::setTabsPosition(const QString &position)
     m_tabWidget->tabBar()->setStyleSheet(flatTabBarQss(m_tabBarHeight > 0 ? m_tabBarHeight : standardTabBarHeight(), pos));
     // A faixa de overflow é só da barra horizontal no topo; nas outras posições as abas rolam pelos botões.
     if (m_tabOverflow) {
-        m_tabOverflow->setSuppressed(pos != QTabWidget::North);
+        m_tabOverflow->setSuppressed(m_folderCards || pos != QTabWidget::North);
     }
     updateRunningOnlyHint();
 }
@@ -103,6 +107,15 @@ void CommandTreeWidget::setupUi()
     // Ao trocar de aba o foco vai p/ a árvore e seleciona o primeiro item, p/ ↑/↓ navegarem sem clique.
     connect(m_tabWidget, &QTabWidget::currentChanged, this, [this](int) {
         m_mirrorTree = nullptr; // trocar de aba é escolha de quem usa esta árvore
+        if (m_folderCards) {
+            if (isCardsHome()) {
+                m_cards->setCurrentId(currentRootFolderId());
+                return; // na grade, a árvore por baixo não está à vista: nada foi selecionado
+            }
+            if (!m_rebuilding) {
+                enterFolder(currentRootFolderId()); // próxima/anterior pasta raiz
+            }
+        }
         // Reconstruir a árvore (ex.: comando editado pelo agente de IA) troca de aba sozinho: o
         // teclado só vai p/ a árvore se já era dela (rebuildTabs devolve o foco no fim).
         if (!m_rebuilding) {
@@ -137,6 +150,7 @@ void CommandTreeWidget::setupUi()
         QTimer::singleShot(0, this, [this]() { handleTabsReordered(); });
     });
     layout->addWidget(m_tabWidget);
+    setupCards(layout);
 }
 
 void CommandTreeWidget::setData(const QVector<core::Folder> &folders,
@@ -205,6 +219,7 @@ void CommandTreeWidget::addFollower(CommandTreeWidget *follower)
     follower->setTabsPosition(m_tabsPosition);
     follower->setTreeConnectorStyle(m_treeConnectorStyle, m_treeConnectorLineColor);
     follower->setExplorerLook(m_explorerLook);
+    follower->setFolderCards(m_folderCards);
     follower->setGlobalActions(m_globalActions);
     follower->setInlineActionsEnabled(m_inlineActions);
     follower->setOutputMarksEnabled(m_outputMarks);
@@ -217,6 +232,78 @@ void CommandTreeWidget::addFollower(CommandTreeWidget *follower)
     follower->setSyncDrift(m_syncDrift);
     follower->setDraftMarks(m_draftFolderIds, m_draftNoteIds);
     follower->setData(m_folders, m_commands, m_collections, m_notes);
+    follower->setInstances(m_instances);
+}
+
+void CommandTreeWidget::setInstances(const QMap<QString, QVector<TreeInstance>> &instances)
+{
+    forFollowers([&](CommandTreeWidget *f) { f->setInstances(instances); });
+    m_instances = instances;
+    applyInstances();
+    refreshCommandVisuals();
+    updateElapsedLabels();
+    if (!m_currentFilter.isEmpty() || m_showRunningOnly) {
+        setFilterQuery(m_currentFilter);
+    }
+    refreshActionViews(); // a marca da saída muda de linha quando o comando ganha (ou perde) filhas
+}
+
+// Acerta as filhas de execução sem reconstruir a árvore (a seleção e a rolagem ficam).
+void CommandTreeWidget::applyInstances()
+{
+    for (QTreeWidget *tree : std::as_const(m_treesByRootId)) {
+        const QSignalBlocker blocker(tree); // acertar a lista não é o usuário navegando
+        std::function<void(QTreeWidgetItem *)> visit = [&](QTreeWidgetItem *item) {
+            for (int i = 0; i < item->childCount(); ++i) {
+                if (!item->child(i)->data(0, kIsInstanceRole).toBool()) {
+                    visit(item->child(i));
+                }
+            }
+            if (!item->data(0, kIsCommandRole).toBool()) {
+                return;
+            }
+            const QVector<TreeInstance> wanted = m_instances.value(item->data(0, kCommandIdRole).toString());
+            QHash<QString, QTreeWidgetItem *> existing;
+            for (int i = item->childCount() - 1; i >= 0; --i) {
+                QTreeWidgetItem *child = item->child(i);
+                if (!child->data(0, kIsInstanceRole).toBool()) {
+                    continue;
+                }
+                const QString id = child->data(0, kCommandIdRole).toString();
+                const bool keep = std::any_of(wanted.cbegin(), wanted.cend(),
+                                              [&id](const TreeInstance &t) { return t.id == id; });
+                if (keep) {
+                    existing.insert(id, child);
+                    continue;
+                }
+                if (tree->currentItem() == child) {
+                    tree->setCurrentItem(item);
+                }
+                delete child;
+            }
+            bool added = false;
+            for (int i = 0; i < wanted.size(); ++i) {
+                QTreeWidgetItem *child = existing.value(wanted.at(i).id);
+                if (!child) {
+                    child = new QTreeWidgetItem();
+                    child->setData(0, kCommandIdRole, wanted.at(i).id);
+                    child->setData(0, kIsCommandRole, true);
+                    child->setData(0, kIsInstanceRole, true);
+                    child->setIcon(0, LucideIcons::icon(QStringLiteral("copy"), QColor(utils::tokens::mutedFg()), 16));
+                    child->setFlags(child->flags() & ~(Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled));
+                    item->insertChild(i, child);
+                    added = true;
+                }
+                child->setText(0, wanted.at(i).label);
+            }
+            if (added) {
+                item->setExpanded(true);
+            }
+        };
+        for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+            visit(tree->topLevelItem(i));
+        }
+    }
 }
 
 QString CommandTreeWidget::defaultFolderId()
@@ -280,6 +367,14 @@ void CommandTreeWidget::setRunningCommandIds(const QSet<QString> &runningCommand
         it = runningCommandIds.contains(it.key()) ? std::next(it) : m_runStartedAt.erase(it);
     }
 
+    // O apelido da execução do próprio comando conta o tempo desde o início dela, não desde que virou filha.
+    for (const QString &id : runningCommandIds) {
+        if (const auto instance = core::parseInstanceCommandId(id);
+            instance && instance->number == 0 && m_runStartedAt.contains(instance->commandId)) {
+            m_runStartedAt.insert(id, m_runStartedAt.value(instance->commandId));
+        }
+    }
+
     const bool runningSetChanged = m_runningCommandIds != runningCommandIds;
     m_runningCommandIds = runningCommandIds;
     refreshCommandVisuals();
@@ -287,6 +382,8 @@ void CommandTreeWidget::setRunningCommandIds(const QSet<QString> &runningCommand
     // "Só em execução": quem começa/termina de rodar entra/sai da lista na hora.
     if (m_showRunningOnly && runningSetChanged) {
         setFilterQuery(m_currentFilter);
+    } else if (runningSetChanged) {
+        syncCards(); // o selo de "rodando" no card
     }
 
     // Tique de 1s só existe enquanto HÁ algo rodando (sem timer ocioso).
@@ -351,8 +448,9 @@ void CommandTreeWidget::updateElapsedLabels()
     for (auto it = m_treesByRootId.constBegin(); it != m_treesByRootId.constEnd(); ++it) {
         QTreeWidget *tree = it.value();
         std::function<void(QTreeWidgetItem *)> visit = [&](QTreeWidgetItem *item) {
-            if (item->data(0, kIsCommandRole).toBool()) {
-                const QString id = item->data(0, kCommandIdRole).toString();
+            const QString id = item->data(0, kCommandIdRole).toString();
+            if (item->data(0, kIsCommandRole).toBool()
+                && (item->data(0, kIsInstanceRole).toBool() || !m_instances.contains(id))) {
                 const auto startIt = m_runStartedAt.constFind(id);
                 if (startIt != m_runStartedAt.constEnd()) {
                     const qint64 secs = startIt.value().secsTo(now);
@@ -368,6 +466,7 @@ void CommandTreeWidget::updateElapsedLabels()
             visit(tree->topLevelItem(i));
         }
     }
+    syncCards(); // o tempo vai no selo do card
 }
 
 void CommandTreeWidget::setFailedCommandIds(const QSet<QString> &failedCommandIds)
@@ -375,6 +474,7 @@ void CommandTreeWidget::setFailedCommandIds(const QSet<QString> &failedCommandId
     forFollowers([&](CommandTreeWidget *f) { f->setFailedCommandIds(failedCommandIds); });
     m_failedCommandIds = failedCommandIds;
     refreshCommandVisuals();
+    syncCards();
 }
 
 void CommandTreeWidget::rebuildTabs()
@@ -386,6 +486,8 @@ void CommandTreeWidget::rebuildTabs()
         ~RebuildGuard() { flag = false; }
     } rebuildGuard(m_rebuilding);
     m_refreshing = !m_treesByRootId.isEmpty();
+    const QString openFolderId = m_openFolderId;
+    m_openFolderId.clear(); // as árvores vão ser recriadas; reaberta no fim
     QString activeRootId;
     if (m_tabWidget->currentIndex() >= 0) {
         activeRootId = m_tabWidget->tabBar()->tabData(m_tabWidget->currentIndex()).toString();
@@ -492,6 +594,7 @@ void CommandTreeWidget::rebuildTabs()
     }
 
     if (m_tabWidget->count() == 0) {
+        applyCardsMode();
         return;
     }
 
@@ -500,6 +603,7 @@ void CommandTreeWidget::rebuildTabs()
         restoredIndex = m_tabWidget->indexOf(m_treesByRootId.value(activeRootId, nullptr));
     }
     m_tabWidget->setCurrentIndex(restoredIndex >= 0 ? restoredIndex : 0);
+    applyInstances();
     setFilterQuery(m_currentFilter);
 
     // Reexpande só o que estava expandido; pastas novas nascem colapsadas.
@@ -513,13 +617,25 @@ void CommandTreeWidget::rebuildTabs()
 
     // Seleciona o primeiro item da aba ativa (↑/↓/Enter sem clique), após o
     // filtro p/ não pegar item escondido; só se nada foi restaurado.
-    if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget())) {
+    // Reabre a pasta que estava aberta nas árvores novas; excluída ou ocultada, volta para a grade.
+    if (m_folderCards && !openFolderId.isEmpty()) {
+        const bool cardsActive = m_cardsActive;
+        if (!enterFolder(openFolderId)) {
+            m_openFolderId.clear();
+        }
+        m_cardsActive = cardsActive && !m_openFolderId.isEmpty();
+    }
+    applyCardsMode();
+
+    if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget()); tree && !isCardsHome()) {
         if (!tree->currentItem() || tree->currentItem()->isHidden()) {
             selectFirstVisible(tree);
         }
     }
 
-    if (keepsFocus) {
+    if (keepsFocus && isCardsHome()) {
+        m_cards->focusCurrent();
+    } else if (keepsFocus) {
         if (auto *tree = qobject_cast<QTreeWidget *>(m_tabWidget->currentWidget())) {
             tree->setFocus();
         }
@@ -665,6 +781,7 @@ void CommandTreeWidget::refreshSyncMarks()
         const QString tip = syncTooltipFor(folder->id);
         m_tabWidget->setTabToolTip(i, tip.isEmpty() ? folder->name : folder->name + QStringLiteral("\n") + tip);
     }
+    syncCards();
 }
 
 void CommandTreeWidget::refreshCommandVisuals()
@@ -677,14 +794,24 @@ void CommandTreeWidget::refreshCommandVisuals()
 
         std::function<void(QTreeWidgetItem *)> visit = [&](QTreeWidgetItem *item) {
             const bool isCommand = item->data(0, kIsCommandRole).toBool();
-            if (isCommand) {
+            if (isCommand && item->data(0, kIsInstanceRole).toBool()) {
+                applyRunningIndicator(item, m_runningCommandIds.contains(item->data(0, kCommandIdRole).toString()));
+            } else if (isCommand) {
                 const QString commandId = item->data(0, kCommandIdRole).toString();
                 const auto commandIt = std::find_if(m_commands.constBegin(), m_commands.constEnd(),
                     [&commandId](const core::Command &c) { return c.id == commandId; });
                 if (commandIt != m_commands.constEnd()) {
                     item->setIcon(0, IconPickerWidget::iconForName(
                         core::displayIconName(commandIt->icon, commandIt->folderId, m_folders)));
-                    applyRunningIndicator(item, m_runningCommandIds.contains(commandId));
+                    if (const auto found = m_instances.constFind(commandId); found != m_instances.constEnd()) {
+                        int running = 0;
+                        for (const TreeInstance &instance : *found) {
+                            running += m_runningCommandIds.contains(instance.id) ? 1 : 0;
+                        }
+                        applyInstanceCount(item, running);
+                    } else {
+                        applyRunningIndicator(item, m_runningCommandIds.contains(commandId));
+                    }
                 }
             }
             for (int i = 0; i < item->childCount(); ++i) {

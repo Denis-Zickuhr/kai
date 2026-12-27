@@ -12,6 +12,8 @@
 #include "utils/design-tokens.h"
 #include "utils/translation-manager.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 
@@ -233,19 +235,21 @@ void OutputPanel::setupUi()
     m_statusBadge->installEventFilter(this);
 
     auto *statusLayout = new QHBoxLayout(m_statusBadge);
-    statusLayout->setContentsMargins(tk::space(2), tk::space(1), tk::space(2), tk::space(1));
+    statusLayout->setContentsMargins(tk::space(1), tk::space(1), tk::space(1), tk::space(1));
     statusLayout->setSpacing(tk::space(1) + 2);
 
-    m_statusDot = new QLabel(m_statusBadge);
-    m_statusDot->setFixedSize(8, 8);
-    statusLayout->addWidget(m_statusDot, 0, Qt::AlignVCenter);
-
-    m_statusLabel = new QLabel(m_statusBadge);
-    statusLayout->addWidget(m_statusLabel, 0, Qt::AlignVCenter);
+    // Só o ícone na cor do estado; o nome dele fica no tooltip.
+    m_statusIcon = new QLabel(m_statusBadge);
+    m_statusIcon->setObjectName(QStringLiteral("outputStatusIcon"));
+    m_statusIcon->setFixedSize(16, 16);
+    // Sem o padding do QSS global: ele encolhia a área de desenho e cortava o ícone.
+    m_statusIcon->setStyleSheet(QStringLiteral("background: transparent; border: none; padding: 0px; margin: 0px;"));
+    m_statusIcon->setAlignment(Qt::AlignCenter);
+    statusLayout->addWidget(m_statusIcon, 0, Qt::AlignVCenter);
 
     extrasLayout->addWidget(m_statusBadge, 0, Qt::AlignVCenter);
 
-    rowLayout->addWidget(m_headerExtras, 0, Qt::AlignVCenter);
+    setupToolsDock();
 
     rebuildOptionsMenu();
     root->addWidget(header, 0);
@@ -372,13 +376,14 @@ void OutputPanel::setupUi()
     normalBodyLayout->addWidget(m_httpWaitView, 1);
     normalBodyLayout->addWidget(m_pages, 1);
     normalBodyLayout->addWidget(m_inputFooter);
+    m_inputFooter->hide(); // só com o comando aceitando entrada (ver setInputEnabled)
     if (m_requestFormatButton) {
         connect(m_requestFormatButton, &QToolButton::toggled, this, &OutputPanel::refreshRequestBodyView);
     }
 
-    m_ptyTerminal = new PtyTerminalWidget(this);
-    connect(m_ptyTerminal, &PtyTerminalWidget::rawInputBytes, this, &OutputPanel::rawTerminalInput);
-    connect(m_ptyTerminal, &PtyTerminalWidget::sizeChanged, this, &OutputPanel::terminalSizeChanged);
+    m_scratchTerminal = createTerminal();
+    m_ptyTerminal = m_scratchTerminal;
+    m_ptyTerminal->setObjectName(QStringLiteral("outputPtyTerminal"));
 
     m_skippedPanel = new QWidget(this);
     {
@@ -443,13 +448,23 @@ void OutputPanel::setupUi()
     m_bodyStack->setObjectName(QStringLiteral("outputBodyStack"));
     m_bodyStack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     m_bodyStack->addWidget(m_normalBody);
-    m_bodyStack->addWidget(m_ptyTerminal);
+    // Página própria do terminal: é nela que fica o respiro do modo sem bordas (ver applyBodyBreathing).
+    m_terminalPage = new QWidget(this);
+    m_terminalPage->setObjectName(QStringLiteral("outputTerminalPage"));
+    m_terminalPage->setAttribute(Qt::WA_StyledBackground, true);
+    auto *terminalLayout = new QVBoxLayout(m_terminalPage);
+    terminalLayout->setContentsMargins(0, 0, 0, 0);
+    terminalLayout->addWidget(m_ptyTerminal);
+    m_terminalPageHost = m_terminalPage;
+    m_bodyStack->addWidget(m_terminalPage);
     m_bodyStack->addWidget(m_skippedPanel);
     m_bodyStack->addWidget(m_emptyPanel);
+    applyBodyBreathing();
     // As páginas KIP só são criadas no 1º comando KIP (ver setKipSession).
     root->addWidget(m_bodyStack, 1);
 
     root->addStretch(0);
+    m_bodyStack->installEventFilter(this);
 
     // Atalhos de fonte: WidgetWithChildrenShortcut dispara com o painel ou
     // QUALQUER filho em foco. Ctrl+scroll é tratado no eventFilter (Wheel).
@@ -646,6 +661,10 @@ void OutputPanel::decreaseFontSize()
 
 void OutputPanel::copyAllOutput()
 {
+    if (m_interactiveMode) {
+        QGuiApplication::clipboard()->setText(plainOutput());
+        return;
+    }
     m_outputView->selectAll();
     m_outputView->copy();
     QTextCursor c = m_outputView->textCursor();

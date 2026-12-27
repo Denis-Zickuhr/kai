@@ -128,7 +128,8 @@ void MainWindow::loadConfig()
 void MainWindow::appendToCommandLog(const QString &commandId, const QString &text)
 {
     QString &log = m_commandLogs[commandId];
-    if (log.isEmpty()) {
+    const bool fresh = log.isEmpty();
+    if (fresh) {
         m_commandLogDroppedLines.remove(commandId); // log novo (a execução limpou o anterior): o aviso de descarte recomeça
         m_commandLogTotal.remove(commandId);
         const int generation = ++m_commandLogGeneration[commandId];
@@ -138,9 +139,13 @@ void MainWindow::appendToCommandLog(const QString &commandId, const QString &tex
         }
     }
     log += text;
+    if (core::isProfileShellCommandId(commandId) && text.contains(QLatin1Char('\x07'))) {
+        trackShellCwd(commandId);
+    }
     m_commandLogTotal[commandId] += text.size();
     if (m_terminalDrawer) {
         m_terminalDrawer->outputTabs()->markActivity(commandId);
+        m_terminalDrawer->feedTerminal(commandId, m_commandLogGeneration.value(commandId), text, fresh);
     }
 
     // Limita o buffer por comando (configurável em Configurações → Saída): descarta o início, mantém o fim. Corta numa
@@ -159,7 +164,15 @@ void MainWindow::appendToCommandLog(const QString &commandId, const QString &tex
             }
         }
         m_commandLogDroppedLines[commandId] += dropped;
+        // Um programa de tela cheia entra na tela alternativa uma vez só, no começo: se o corte levou essa entrada, ela
+        // volta, senão a tela reconstruída acumula quadros na tela principal.
+        const QStringView removed = QStringView(log).left(cut);
+        const bool altScreen = removed.lastIndexOf(QLatin1String("\x1b[?1049h"))
+            > removed.lastIndexOf(QLatin1String("\x1b[?1049l"));
         log.remove(0, cut);
+        if (altScreen) {
+            log.prepend(QLatin1String("\x1b[?1049h"));
+        }
     }
 }
 
@@ -210,10 +223,10 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
     }
 
     const auto it = m_commandsById.constFind(commandId);
-    const QString displayName = (it != m_commandsById.constEnd()) ? it.value().name : commandId;
+    const QString displayName = runDisplayName(commandId);
 
-    // Terminal interativo: o corpo do painel vira o terminal real e a tela é reconstruída a partir do log bruto (um
-    // único vterm é reaproveitado entre comandos, ver OutputPanel::setInteractiveMode).
+    // Terminal interativo: o corpo do painel vira o terminal real do comando (cada
+    // comando tem o seu emulador, guardado entre trocas; ver OutputPanel::showTerminal).
     const bool isKip = (it != m_commandsById.constEnd()) && core::showsKipView(*it);
     const bool isInteractive = (it != m_commandsById.constEnd())
         && it->type == core::CommandType::Command && it->interactiveTerminal && !isKip;
@@ -224,7 +237,9 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
         it != m_commandsById.constEnd() && it->formattedOutput && !isKip);
 
     m_terminalDrawer->setCommandName(displayName);
-    if (fill == Fill::Full) {
+    if (isInteractive) {
+        // o terminal é refeito abaixo; a vista de texto escondida não recebe nada
+    } else if (fill == Fill::Full) {
         // O log guardado já obedece ao teto das Configurações → Saída (appendToCommandLog), então é ele inteiro que volta. Se o
         // teto descartou o começo, um aviso no topo diz quantas linhas.
         const int droppedLines = m_commandLogDroppedLines.value(commandId);
@@ -246,7 +261,7 @@ void MainWindow::reconnectTerminalToCommand(const QString &commandId)
         m_terminalDrawer->flushPendingOutput();
     }
     if (isInteractive && reapply) {
-        m_terminalDrawer->resetInteractiveAndReplay(m_commandLogs.value(commandId));
+        m_terminalDrawer->showTerminal(commandId, generation, storedLog);
     }
 
     // "Ver JSON" só para HTTP: em logs de shell a detecção por conteúdo dava falso positivo (a Saída formatada cobre
@@ -371,6 +386,7 @@ void MainWindow::ensureOutputTab(const QString &commandId)
     if (commandId.isEmpty() || !m_commandsById.contains(commandId) || livesInPanel(commandId)) {
         return;
     }
+    m_closedInstances.remove(commandId); // reabriu a saída: a execução não sai mais sozinha
     if (!m_outputTabOrder.contains(commandId)) {
         m_outputTabOrder.append(commandId);
     }
@@ -454,10 +470,13 @@ void MainWindow::refreshOutputTabs()
     }
     QVector<OutputTabInfo> tabs;
     for (const QString &id : std::as_const(m_outputTabOrder)) {
-        const auto cmdIt = m_commandsById.constFind(id);
         OutputTabInfo info;
         info.id = id;
-        info.title = cmdIt != m_commandsById.constEnd() ? cmdIt->name : id;
+        info.terminal = core::isProfileShellCommandId(id);
+        info.pinned = m_pinnedTerminals.contains(id);
+        info.title = runDisplayName(id);
+        info.instance = m_instances.contains(id) || hasInstances(id);
+        info.startedAt = m_runSince.value(id);
         QString where;
         if (const auto actionIds = core::parseFolderActionCommandId(id)) {
             where = folderDisplayName(actionIds->folderId);
@@ -543,20 +562,32 @@ void MainWindow::closeOutputTab(const QString &tabId)
         return;
     }
     m_outputTabOrder.removeAt(index);
+    if (m_pinnedTerminals.remove(commandId)) {
+        savePinnedState(); // fechar a guia (ou `exit`) desafixa
+    }
     if (m_commandTree->focusedAction() == commandId) {
         m_commandTree->setFocusedAction(QString());
     }
-    if (commandId != m_connectedTerminalCommandId) {
+    if (commandId == m_connectedTerminalCommandId) {
+        // Fechou a guia da tela: vai para a vizinha (a anterior, se era a última).
+        if (m_outputTabOrder.isEmpty()) {
+            clearOutputPanel();
+            refreshOutputTabs();
+        } else {
+            activateOutputTab(m_outputTabOrder.at(qMin(index, int(m_outputTabOrder.size()) - 1)));
+        }
+    } else {
         refreshOutputTabs();
-        return;
     }
-    // Fechou a guia da tela: vai para a vizinha (a anterior, se era a última).
-    if (m_outputTabOrder.isEmpty()) {
-        clearOutputPanel();
-        refreshOutputTabs();
-        return;
+    m_terminalDrawer->dropTerminalFor(commandId);
+    if (m_instances.contains(commandId)) {
+        removeInstance(commandId); // a instância sai com a guia (rodando, só quando terminar)
     }
-    activateOutputTab(m_outputTabOrder.at(qMin(index, int(m_outputTabOrder.size()) - 1)));
+    // Fechar um terminal encerra a sessão dele (nos comandos o processo continua). Só depois de a tela sair da guia:
+    // o refresh do kill recolocaria a guia em exibição até o processo morrer.
+    if (core::isProfileShellCommandId(commandId) && isCommandRunning(commandId)) {
+        handleKillCommandRequested(commandId, true);
+    }
 }
 
 void MainWindow::cycleOutputTab(int direction)
@@ -595,6 +626,16 @@ void MainWindow::showOutputTabMenu(const QString &commandId, const QPoint &globa
                                          utils::tr(QStringLiteral("output_tabs.menu.show_in_tree")));
     QAction *panelAction = menu.addAction(LucideIcons::icon(QStringLiteral("panel-right"), accent, 16),
                                           utils::tr(QStringLiteral("output_tabs.menu.open_panel")));
+    QAction *pinAction = nullptr;
+    QAction *renameAction = nullptr;
+    if (core::isProfileShellCommandId(commandId)) {
+        const bool pinned = m_pinnedTerminals.contains(commandId);
+        pinAction = menu.addAction(LucideIcons::icon(pinned ? QStringLiteral("pin-off") : QStringLiteral("pin"), accent, 16),
+                                   utils::tr(pinned ? QStringLiteral("output_tabs.menu.unpin")
+                                                    : QStringLiteral("output_tabs.menu.pin")));
+        renameAction = menu.addAction(LucideIcons::icon(QStringLiteral("pencil"), accent, 16),
+                                      utils::tr(QStringLiteral("output_tabs.menu.rename")));
+    }
     menu.addSeparator();
     QAction *closeAction = menu.addAction(LucideIcons::icon(QStringLiteral("x"), accent, 16),
                                           utils::tr(QStringLiteral("output_tabs.menu.close")));
@@ -626,7 +667,11 @@ void MainWindow::showOutputTabMenu(const QString &commandId, const QPoint &globa
         return;
     }
     auto plainLog = [this, commandId]() { return plainLogFor(commandId); };
-    if (chosen == panelAction) {
+    if (renameAction && chosen == renameAction) {
+        promptRenameTerminal(commandId);
+    } else if (pinAction && chosen == pinAction) {
+        setTerminalPinned(commandId, !m_pinnedTerminals.contains(commandId));
+    } else if (chosen == panelAction) {
         openRunPanel(commandId);
     } else if (chosen == clearAction) {
         if (commandId == m_connectedTerminalCommandId) {

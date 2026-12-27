@@ -1,5 +1,6 @@
 #include <QTest>
 #include <QRegularExpression>
+#include "kai-build-version.h"
 
 // Contrato da versão: KAI_VERSION_STRING = X.Y.Z (estável) ou X.Y.Z-<pre> (beta).
 // Vem do CMake (project VERSION + KAI_VERSION_PRERELEASE); o CI deriva o sufixo da tag.

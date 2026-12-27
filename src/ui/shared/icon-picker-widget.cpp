@@ -224,7 +224,7 @@ QString IconPickerWidget::displayNameForPoolIcon(const QString &iconName)
     return displayNameFor(iconName);
 }
 
-QIcon IconPickerWidget::iconForName(const QString &iconName)
+QIcon IconPickerWidget::iconForName(const QString &iconName, int size)
 {
     if (iconName.isEmpty()) {
         return QIcon();
@@ -254,7 +254,7 @@ QIcon IconPickerWidget::iconForName(const QString &iconName)
     if (lucideName.isEmpty()) {
         return QIcon();
     }
-    return LucideIcons::icon(lucideName, QColor(utils::tokens::accent()), kIconSize);
+    return LucideIcons::icon(lucideName, QColor(utils::tokens::accent()), size > 0 ? size : kIconSize);
 }
 
 } // namespace kai::ui

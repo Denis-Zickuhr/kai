@@ -7,8 +7,10 @@
 #include <QKeyEvent>
 #include <QWheelEvent>
 #include <QFocusEvent>
+#include <QGlyphRun>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QMimeData>
 #include <QDesktopServices>
 #include <QMouseEvent>
 #include <QRegularExpression>
@@ -36,6 +38,13 @@ QStringList parseFontFamilyList(const QString &cssFamilyList)
         }
     }
     return families;
+}
+
+// Segunda coluna de um caractere largo: a libvterm a devolve com o marcador (uint32_t)-1; desenhá-la cobria a metade
+// direita do glifo.
+bool isWideTail(const VTermScreenCell &cell)
+{
+    return cell.chars[0] == static_cast<uint32_t>(-1);
 }
 } // namespace
 
@@ -75,6 +84,8 @@ void PtyTerminalWidget::setupVterm(int rows, int cols)
     m_screen = vterm_obtain_screen(m_vt);
     // Alternate screen (vim/htop/less): a libvterm troca o buffer ativo sozinha; nada a fazer aqui.
     vterm_screen_enable_altscreen(m_screen, 1);
+    // Um aviso por rolagem, não um por célula afetada: numa enxurrada de linhas o emulador é o gargalo.
+    vterm_screen_set_damage_merge(m_screen, VTERM_DAMAGE_SCROLL);
 
     static const VTermScreenCallbacks callbacks = {
         &PtyTerminalWidget::screenDamageTrampoline,
@@ -91,6 +102,9 @@ void PtyTerminalWidget::setupVterm(int rows, int cols)
     vterm_screen_set_callbacks(m_screen, &callbacks, this);
     vterm_output_set_callback(m_vt, &PtyTerminalWidget::outputCallbackTrampoline, this);
 
+    m_altScreen = false;
+    m_mouseReporting = false;
+    m_wheelRemainder = 0;
     vterm_screen_reset(m_screen, 1);
 }
 
@@ -100,6 +114,18 @@ void PtyTerminalWidget::recalcCellMetrics()
     m_cellWidth = qMax(1, fm.horizontalAdvance(QLatin1Char('W')));
     m_cellHeight = qMax(1, fm.height());
     m_cellAscent = fm.ascent();
+
+    for (int i = 0; i < 4; ++i) {
+        GlyphFace &face = m_faces[i];
+        face.font = m_font;
+        face.font.setBold(i & 1);
+        face.font.setItalic(i & 2);
+        face.raw = QRawFont::fromFont(face.font);
+        face.glyphs.clear();
+        // Sem o negrito/itálico de verdade, drawText sintetiza o estilo.
+        face.usable = face.raw.isValid() && (!(i & 1) || face.raw.weight() >= QFont::DemiBold)
+            && (!(i & 2) || face.raw.style() != QFont::StyleNormal);
+    }
 }
 
 void PtyTerminalWidget::updateSizeFromWidget(bool force)
@@ -147,6 +173,7 @@ void PtyTerminalWidget::feed(const QByteArray &bytes)
     if (!m_vt || bytes.isEmpty()) {
         return;
     }
+    m_hasOutput = true;
     vterm_input_write(m_vt, bytes.constData(), static_cast<size_t>(bytes.size()));
     if (m_screen) {
         // Sem o flush a libvterm pode represar o dano e não chamar damage().
@@ -165,6 +192,10 @@ void PtyTerminalWidget::resetScreen()
     }
     m_cursorPos = VTermPos{0, 0};
     m_cursorVisible = true;
+    m_altScreen = false;
+    m_mouseReporting = false;
+    m_wheelRemainder = 0;
+    m_hasOutput = false;
     // Descarta o scrollback explicitamente: o widget é compartilhado e o histórico de um comando não deve vazar
     // para outro.
     m_scrollback.clear();
@@ -197,6 +228,25 @@ QString PtyTerminalWidget::plainScreenText() const
     return QString::fromUtf8(buffer.constData(), static_cast<int>(written));
 }
 
+QString PtyTerminalWidget::plainText() const
+{
+    QStringList lines;
+    const int total = m_scrollback.size() + m_rows;
+    lines.reserve(total);
+    QVector<int> columns;
+    for (int row = 0; row < total; ++row) {
+        QString line = rowPlainTextWithColumns(row, columns);
+        while (line.endsWith(QLatin1Char(' '))) {
+            line.chop(1);
+        }
+        lines << line;
+    }
+    while (!lines.isEmpty() && lines.last().isEmpty()) {
+        lines.removeLast();
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 QString PtyTerminalWidget::rowPlainTextWithColumns(int absoluteRow, QVector<int> &outColOfChar) const
 {
     QString text;
@@ -206,8 +256,13 @@ QString PtyTerminalWidget::rowPlainTextWithColumns(int absoluteRow, QVector<int>
         if (!cellAt(absoluteRow, col, &cell)) {
             continue;
         }
-        if (cell.width == 0) {
-            continue; // continuação de caractere largo — ver comentário do paintEvent
+        if (cell.width == 0 || isWideTail(cell)) {
+            continue;
+        }
+        // Célula nunca escrita (cursor saltou por cima) é um espaço no texto copiado.
+        if (cell.chars[0] == 0) {
+            text += QLatin1Char(' ');
+            outColOfChar.append(col);
         }
         for (int i = 0; i < VTERM_MAX_CHARS_PER_CELL && cell.chars[i] != 0; ++i) {
             const QString glyph = QString::fromUcs4(reinterpret_cast<const char32_t *>(&cell.chars[i]), 1);
@@ -423,19 +478,11 @@ void PtyTerminalWidget::applyThemeColors()
     m_defaultFg = QColor(tk::terminalFg());
     m_defaultBg = QColor(tk::terminalBg());
 
-    // Mesma paleta ANSI de 16 cores do AnsiTextParser::ansiColorFor.
-    static const QColor normalColors[8] = {
-        QColor(0, 0, 0), QColor(205, 0, 0), QColor(0, 205, 0), QColor(205, 205, 0),
-        QColor(0, 0, 238), QColor(205, 0, 205), QColor(0, 205, 205), QColor(229, 229, 229),
-    };
-    static const QColor brightColors[8] = {
-        QColor(127, 127, 127), QColor(255, 0, 0), QColor(0, 255, 0), QColor(255, 255, 0),
-        QColor(92, 92, 255), QColor(255, 0, 255), QColor(0, 255, 255), QColor(255, 255, 255),
-    };
-    for (int i = 0; i < 8; ++i) {
-        m_palette[i] = tk::ensureContrast(normalColors[i], m_defaultBg, 3.0);
-        m_palette[i + 8] = tk::ensureContrast(brightColors[i], m_defaultBg, 3.0);
+    for (int i = 0; i < 16; ++i) {
+        m_palette[i] = tk::ensureContrast(tk::ansiColor(i), m_defaultBg, 3.0);
     }
+    m_cursorColor = QColor(tk::value(QStringLiteral("terminal_cursor"), m_defaultFg.name()));
+    m_selectionColor = QColor(tk::value(QStringLiteral("terminal_selection"), m_defaultFg.name()));
 
     m_font = QFont();
     m_font.setFamilies(parseFontFamilyList(tk::monoFamily()));
@@ -470,6 +517,58 @@ QColor PtyTerminalWidget::vtermColorToQColor(const VTermColor &colorIn, bool /*i
     return QColor(color.rgb.red, color.rgb.green, color.rgb.blue);
 }
 
+// Elementos de bloco (U+2580..U+259F) desenhados como retângulos, como nos terminais nativos: sem frestas entre
+// células e muito mais barato que um glifo (arte em "meio bloco" usa um por célula). false = não é bloco.
+bool PtyTerminalWidget::drawBlockElement(QPainter &p, uint32_t ch, const QRect &cell, const QColor &color) const
+{
+    if (ch < 0x2580 || ch > 0x259F) {
+        return false;
+    }
+    const int x = cell.x(), y = cell.y(), w = cell.width(), h = cell.height();
+    const int halfW = w / 2, halfH = h / 2;
+    const auto fill = [&](int fx, int fy, int fw, int fh) { p.fillRect(fx, fy, fw, fh, color); };
+    if (ch == 0x2580) {
+        fill(x, y, w, halfH);
+    } else if (ch <= 0x2588) { // um a oito oitavos, de baixo para cima
+        const int part = h - (h * int(0x2588 - ch) + 4) / 8;
+        fill(x, y + h - part, w, part);
+    } else if (ch <= 0x258F) { // sete a um oitavos, da esquerda
+        fill(x, y, (w * int(0x2590 - ch) + 4) / 8, h);
+    } else if (ch == 0x2590) {
+        fill(x + halfW, y, w - halfW, h);
+    } else if (ch <= 0x2593) { // sombras ░▒▓
+        QColor shade(color);
+        shade.setAlpha(int(ch - 0x2590) * 64);
+        p.fillRect(cell, shade);
+    } else if (ch == 0x2594) {
+        fill(x, y, w, qMax(1, h / 8));
+    } else if (ch == 0x2595) {
+        const int part = qMax(1, w / 8);
+        fill(x + w - part, y, part, h);
+    } else { // quadrantes: bits = sup.esq, sup.dir, inf.esq, inf.dir
+        static constexpr quint8 kQuadrants[] = {0x4, 0x8, 0x1, 0xD, 0x9, 0x7, 0xB, 0x2, 0x6, 0xE};
+        const quint8 q = kQuadrants[ch - 0x2596];
+        if (q & 0x1) fill(x, y, halfW, halfH);
+        if (q & 0x2) fill(x + halfW, y, w - halfW, halfH);
+        if (q & 0x4) fill(x, y + halfH, halfW, h - halfH);
+        if (q & 0x8) fill(x + halfW, y + halfH, w - halfW, h - halfH);
+    }
+    return true;
+}
+
+quint32 PtyTerminalWidget::glyphFor(GlyphFace &face, uint32_t ch)
+{
+    const auto it = face.glyphs.constFind(ch);
+    if (it != face.glyphs.constEnd()) {
+        return *it;
+    }
+    const char32_t code = ch;
+    const QList<quint32> found = face.raw.glyphIndexesForString(QString::fromUcs4(&code, 1));
+    const quint32 glyph = found.size() == 1 ? found.first() : 0;
+    face.glyphs.insert(ch, glyph);
+    return glyph;
+}
+
 void PtyTerminalWidget::paintEvent(QPaintEvent * /*event*/)
 {
     QPainter p(this);
@@ -481,74 +580,136 @@ void PtyTerminalWidget::paintEvent(QPaintEvent * /*event*/)
     // true = mostra a tela viva; só então o cursor é desenhado (rolado para a história não faria sentido).
     const bool viewingLive = (m_topIndex >= m_scrollback.size());
 
-    // Faixas de link (sublinhado) por linha/coluna, calculadas antes do laço de colunas: consultar é mais barato
-    // que rodar a regex por célula.
-    QVector<QVector<bool>> isLinkCellByRow(m_rows);
+    // Um fillRect por trecho de mesmo fundo e um drawGlyphRun por trecho de mesma cor e estilo: desenhar célula a
+    // célula (setFont + drawText) custava dezenas de milissegundos por quadro numa tela cheia.
+    QVector<VTermScreenCell> cells(m_cols);
+    QVector<bool> present(m_cols);
+    QList<quint32> glyphs;
+    QList<QPointF> positions;
+    int runFace = 0;
+    QColor runColor;
+    const auto flushRun = [&]() {
+        if (glyphs.isEmpty()) {
+            return;
+        }
+        QGlyphRun run;
+        run.setRawFont(m_faces[runFace].raw);
+        run.setGlyphIndexes(glyphs);
+        run.setPositions(positions);
+        p.setPen(runColor);
+        p.drawGlyphRun(QPointF(0, 0), run);
+        glyphs.clear();
+        positions.clear();
+    };
+
     for (int row = 0; row < m_rows; ++row) {
         const int absoluteRow = m_topIndex + row;
-        QVector<bool> lineFlags(m_cols, false);
-        for (const auto &[url, startCol, endCol] : linkRangesForRow(absoluteRow)) {
-            Q_UNUSED(url);
-            for (int c = qMax(0, startCol); c < qMin(m_cols, endCol); ++c) {
-                lineFlags[c] = true;
+        const int y = row * m_cellHeight;
+        bool mayHaveLink = false;
+        for (int col = 0; col < m_cols; ++col) {
+            present[col] = cellAt(absoluteRow, col, &cells[col]) && !isWideTail(cells[col]);
+            // A regex só roda em linha com "://".
+            if (col >= 2 && present[col] && cells[col].chars[0] == '/' && present[col - 1]
+                && cells[col - 1].chars[0] == '/' && present[col - 2] && cells[col - 2].chars[0] == ':') {
+                mayHaveLink = true;
             }
         }
-        isLinkCellByRow[row] = std::move(lineFlags);
-    }
+        QVector<bool> linkCells;
+        if (mayHaveLink) {
+            linkCells.fill(false, m_cols);
+            for (const auto &[url, startCol, endCol] : linkRangesForRow(absoluteRow)) {
+                Q_UNUSED(url);
+                for (int c = qMax(0, startCol); c < qMin(m_cols, endCol); ++c) {
+                    linkCells[c] = true;
+                }
+            }
+        }
 
-    for (int row = 0; row < m_rows; ++row) {
-        const int absoluteRow = m_topIndex + row;
+        // Fundos primeiro, juntando trechos iguais (o padrão já foi pintado).
+        int bgStart = 0, bgEnd = 0;
+        QColor bgRun = m_defaultBg;
+        const auto flushBg = [&]() {
+            if (bgEnd > bgStart && bgRun != m_defaultBg) {
+                p.fillRect(bgStart * m_cellWidth, y, (bgEnd - bgStart) * m_cellWidth, m_cellHeight, bgRun);
+            }
+        };
         for (int col = 0; col < m_cols; ++col) {
-            VTermScreenCell cell;
-            if (!cellAt(absoluteRow, col, &cell)) {
+            const VTermScreenCell &cell = cells[col];
+            if (!present[col] || cell.width == 0) {
                 continue;
             }
-            // Célula de continuação de caractere largo (width == 0): a célula anterior já cobriu as duas colunas;
-            // pintá-la de novo cobriria a metade direita do glifo.
-            if (cell.width == 0) {
-                continue;
+            const QColor bg = cell.attrs.reverse ? vtermColorToQColor(cell.fg, true)
+                                                 : vtermColorToQColor(cell.bg, false);
+            if (bg != bgRun || col != bgEnd) {
+                flushBg();
+                bgStart = col;
+                bgRun = bg;
             }
+            bgEnd = col + cell.width;
+        }
+        flushBg();
 
+        for (int col = 0; col < m_cols; ++col) {
+            const VTermScreenCell &cell = cells[col];
+            if (!present[col] || cell.width == 0) {
+                continue;
+            }
             const int x = col * m_cellWidth;
-            const int y = row * m_cellHeight;
-
-            QColor fg = vtermColorToQColor(cell.fg, true);
-            QColor bg = vtermColorToQColor(cell.bg, false);
-            if (cell.attrs.reverse) {
-                std::swap(fg, bg);
-            }
-
-            const bool isLink = isLinkCellByRow[row][col];
-
             const int cellPixelWidth = m_cellWidth * cell.width;
-            p.fillRect(x, y, cellPixelWidth, m_cellHeight, bg);
 
             // Realce de seleção translúcido, para manter a cor original da célula reconhecível.
             if (isCellSelected(absoluteRow, col)) {
-                QColor sel(m_defaultFg);
+                QColor sel(m_selectionColor);
                 sel.setAlpha(70);
                 p.fillRect(x, y, cellPixelWidth, m_cellHeight, sel);
             }
 
-            if (cell.chars[0] != 0) {
-                QFont f = m_font;
-                f.setBold(cell.attrs.bold != 0);
-                f.setItalic(cell.attrs.italic != 0);
-                // Link detectado força sublinhado, mesmo sem o atributo vindo do programa.
-                f.setUnderline(cell.attrs.underline != 0 || isLink);
-                f.setStrikeOut(cell.attrs.strike != 0);
-                p.setFont(f);
-                p.setPen(isLink ? QColor(tk::accent()) : fg);
-
-                // Glifo base + combinantes, até o primeiro slot vazio.
-                QString text;
-                for (int i = 0; i < VTERM_MAX_CHARS_PER_CELL && cell.chars[i] != 0; ++i) {
-                    // uint32_t (libvterm) e char32_t têm a mesma representação; o cast evita o overload (uint*) depreciado.
-                    text += QString::fromUcs4(reinterpret_cast<const char32_t *>(&cell.chars[i]), 1);
-                }
-                p.drawText(x, y + m_cellAscent, text);
+            const bool isLink = mayHaveLink && linkCells[col];
+            // Link detectado força sublinhado, mesmo sem o atributo vindo do programa.
+            const bool underline = cell.attrs.underline != 0 || isLink;
+            const uint32_t ch = cell.chars[0];
+            const bool hasGlyph = ch != 0 && ch != ' ';
+            if (!hasGlyph && !underline && !cell.attrs.strike) {
+                continue;
             }
+            const QColor fg = isLink ? QColor(tk::accent())
+                : cell.attrs.reverse ? vtermColorToQColor(cell.bg, false)
+                                     : vtermColorToQColor(cell.fg, true);
+            if (underline) {
+                p.fillRect(x, qMin(y + m_cellHeight - 1, y + m_cellAscent + 2), cellPixelWidth, 1, fg);
+            }
+            if (cell.attrs.strike) {
+                p.fillRect(x, y + m_cellHeight / 2, cellPixelWidth, 1, fg);
+            }
+            if (!hasGlyph || drawBlockElement(p, ch, QRect(x, y, cellPixelWidth, m_cellHeight), fg)) {
+                continue;
+            }
+
+            const int faceIndex = (cell.attrs.bold ? 1 : 0) | (cell.attrs.italic ? 2 : 0);
+            GlyphFace &face = m_faces[faceIndex];
+            // Glifo direto só quando a fonte do terminal tem o caractere no estilo pedido; o resto (CJK, emoji,
+            // combinantes) vai por drawText, que procura fonte substituta.
+            const quint32 glyph = face.usable && cell.width == 1 && cell.chars[1] == 0 ? glyphFor(face, ch) : 0;
+            if (glyph != 0) {
+                if (!glyphs.isEmpty() && (faceIndex != runFace || fg != runColor)) {
+                    flushRun();
+                }
+                runFace = faceIndex;
+                runColor = fg;
+                glyphs.append(glyph);
+                positions.append(QPointF(x, y + m_cellAscent));
+                continue;
+            }
+            QString text;
+            for (int i = 0; i < VTERM_MAX_CHARS_PER_CELL && cell.chars[i] != 0; ++i) {
+                // uint32_t (libvterm) e char32_t têm a mesma representação; o cast evita o overload (uint*) depreciado.
+                text += QString::fromUcs4(reinterpret_cast<const char32_t *>(&cell.chars[i]), 1);
+            }
+            p.setFont(face.font);
+            p.setPen(fg);
+            p.drawText(x, y + m_cellAscent, text);
         }
+        flushRun();
     }
 
     // Cursor: bloco preenchido com foco, contorno sem foco; escondido com a visão rolada (viewingLive == false).
@@ -556,7 +717,7 @@ void PtyTerminalWidget::paintEvent(QPaintEvent * /*event*/)
         const QRect cursorRect(m_cursorPos.col * m_cellWidth, m_cursorPos.row * m_cellHeight,
                                 m_cellWidth, m_cellHeight);
         if (hasFocus()) {
-            p.fillRect(cursorRect, QColor(m_defaultFg.red(), m_defaultFg.green(), m_defaultFg.blue(), 130));
+            p.fillRect(cursorRect, QColor(m_cursorColor.red(), m_cursorColor.green(), m_cursorColor.blue(), 130));
         } else {
             p.setPen(m_defaultFg);
             p.drawRect(cursorRect.adjusted(0, 0, -1, -1));
@@ -592,16 +753,43 @@ void PtyTerminalWidget::focusOutEvent(QFocusEvent *event)
 
 void PtyTerminalWidget::wheelEvent(QWheelEvent *event)
 {
-    if (!m_scrollBar || !m_scrollBar->isVisible()) {
+    const bool shift = event->modifiers() & Qt::ShiftModifier;
+    // Com Shift algumas plataformas entregam a roda na horizontal.
+    const int delta = event->angleDelta().y() != 0 || !shift ? event->angleDelta().y() : event->angleDelta().x();
+    // Shift sempre rola o histórico do Kai; sem ele, quem ocupa a tela recebe a roda.
+    const bool toProgram = m_vt && m_acceptingInput && !shift && (m_mouseReporting || m_altScreen);
+    if (!toProgram && (!m_scrollBar || !m_scrollBar->isVisible())) {
+        m_wheelRemainder = 0;
         QWidget::wheelEvent(event);
         return;
     }
-    // 3 linhas por "clique" da roda (convenção comum de terminal/editor).
-    const int notches = event->angleDelta().y() / 120;
-    if (notches != 0) {
-        m_scrollBar->setValue(m_scrollBar->value() - notches * 3);
-    }
+    // Um "clique" da roda (120) são 3 linhas; um relatório de mouse vale o clique inteiro (o programa já rola várias).
+    const int unit = toProgram && m_mouseReporting ? 120 : 40;
+    m_wheelRemainder += delta;
+    const int steps = m_wheelRemainder / unit;
+    m_wheelRemainder -= steps * unit;
     event->accept();
+    if (steps == 0) {
+        return;
+    }
+    if (!toProgram) {
+        m_scrollBar->setValue(m_scrollBar->value() - steps);
+        return;
+    }
+    const bool up = steps > 0;
+    if (m_mouseReporting) {
+        const int col = qBound(0, static_cast<int>(event->position().x()) / qMax(1, m_cellWidth), m_cols - 1);
+        const int row = qBound(0, static_cast<int>(event->position().y()) / qMax(1, m_cellHeight), m_rows - 1);
+        vterm_mouse_move(m_vt, row, col, VTERM_MOD_NONE);
+    }
+    for (int i = 0; i < qAbs(steps); ++i) {
+        if (m_mouseReporting) {
+            vterm_mouse_button(m_vt, up ? 4 : 5, true, VTERM_MOD_NONE);
+        } else {
+            // Tela alternativa sem mouse (less, man): setas, como os terminais fazem.
+            vterm_keyboard_key(m_vt, up ? VTERM_KEY_UP : VTERM_KEY_DOWN, VTERM_MOD_NONE);
+        }
+    }
 }
 
 bool PtyTerminalWidget::event(QEvent *event)
@@ -663,6 +851,14 @@ void PtyTerminalWidget::keyPressEvent(QKeyEvent *event)
                 vterm_keyboard_unichar(m_vt, cp, VTERM_MOD_NONE);
             }
             vterm_keyboard_end_paste(m_vt);
+        } else if (const QMimeData *mime = QGuiApplication::clipboard()->mimeData(); mime && mime->hasImage()) {
+            // Imagem não passa pelo PTY: quem a lê é o programa (Claude Code), da área de transferência, ao receber o
+            // atalho dele. No Windows (inclusive com o CLI no WSL) é Alt+V; nos demais, Ctrl+V.
+#ifdef Q_OS_WIN
+            vterm_keyboard_unichar(m_vt, 'v', VTERM_MOD_ALT);
+#else
+            vterm_keyboard_unichar(m_vt, 'v', VTERM_MOD_CTRL);
+#endif
         }
         event->accept();
         return;
@@ -755,6 +951,11 @@ int PtyTerminalWidget::screenSettermpropTrampoline(VTermProp prop, VTermValue *v
     if (prop == VTERM_PROP_CURSORVISIBLE) {
         self->m_cursorVisible = val->boolean != 0;
         self->update();
+    } else if (prop == VTERM_PROP_ALTSCREEN) {
+        self->m_altScreen = val->boolean != 0;
+        self->update();
+    } else if (prop == VTERM_PROP_MOUSE) {
+        self->m_mouseReporting = val->number != VTERM_PROP_MOUSE_NONE;
     } else if (prop == VTERM_PROP_TITLE && val->string.final) {
         emit self->titleChanged(QString::fromUtf8(val->string.str, static_cast<int>(val->string.len)));
     }
@@ -777,18 +978,32 @@ int PtyTerminalWidget::screenSbPushlineTrampoline(int cols, const VTermScreenCel
 {
     auto *self = static_cast<PtyTerminalWidget *>(user);
 
-    QVector<VTermScreenCell> line(cols);
-    std::copy(cells, cells + cols, line.begin());
-    self->m_scrollback.append(std::move(line));
-
-    // Teto de memória: descarta a linha mais antiga e desliza m_topIndex junto para a visão não pular.
-    constexpr int kMaxScrollbackLines = 5000;
-    if (self->m_scrollback.size() > kMaxScrollbackLines) {
-        self->m_scrollback.removeFirst();
+    // Teto de memória: a linha mais antiga sai (m_topIndex desliza junto, para a visão não pular) e a memória dela
+    // recebe a nova.
+    constexpr int kMaxScrollbackLines = 25000;
+    QVector<HistoryCell> line;
+    if (self->m_scrollback.size() >= kMaxScrollbackLines) {
+        line = self->m_scrollback.takeFirst();
         if (self->m_topIndex > 0) {
             --self->m_topIndex;
         }
     }
+    int used = cols;
+    while (used > 0) {
+        const VTermScreenCell &cell = cells[used - 1];
+        if (cell.chars[0] != 0 || !VTERM_COLOR_IS_DEFAULT_BG(&cell.bg) || cell.attrs.reverse || cell.attrs.underline
+            || cell.attrs.strike) {
+            break;
+        }
+        --used;
+    }
+    line.resize(used);
+    line.squeeze();
+    for (int i = 0; i < used; ++i) {
+        const VTermScreenCell &cell = cells[i];
+        line[i] = HistoryCell{{cell.chars[0], cell.chars[0] ? cell.chars[1] : 0}, cell.attrs, cell.fg, cell.bg, cell.width};
+    }
+    self->m_scrollback.append(std::move(line));
 
     // Grudado no fundo (padrão de terminal); se o usuário rolou para a história, a posição dele fica parada.
     if (self->m_pinnedToBottom) {
@@ -806,14 +1021,11 @@ int PtyTerminalWidget::screenSbPoplineTrampoline(int cols, VTermScreenCell *cell
         return 0; // nada guardado pra devolver — a libvterm usa células em branco
     }
 
-    const QVector<VTermScreenCell> line = self->m_scrollback.takeLast();
-    const int n = qMin(cols, line.size());
-    std::copy(line.constBegin(), line.constBegin() + n, cells);
-    // `cols` maior que a linha guardada (salva numa largura menor): completa em branco.
-    for (int i = n; i < cols; ++i) {
-        cells[i] = VTermScreenCell{};
-        cells[i].width = 1;
+    // cellAt completa em branco o que passa do fim da linha guardada.
+    for (int i = 0; i < cols; ++i) {
+        self->cellAt(self->m_scrollback.size() - 1, i, &cells[i]);
     }
+    self->m_scrollback.removeLast();
 
     if (self->m_topIndex > self->m_scrollback.size()) {
         self->m_topIndex = self->m_scrollback.size();
@@ -868,14 +1080,29 @@ void PtyTerminalWidget::handleScrollBarValueChanged(int value)
     update();
 }
 
+VTermScreenCell PtyTerminalWidget::blankCell()
+{
+    VTermScreenCell cell{};
+    cell.width = 1;
+    cell.fg.type = VTERM_COLOR_DEFAULT_FG;
+    cell.bg.type = VTERM_COLOR_DEFAULT_BG;
+    return cell;
+}
+
 bool PtyTerminalWidget::cellAt(int absoluteRow, int col, VTermScreenCell *out) const
 {
     if (absoluteRow < m_scrollback.size()) {
-        const QVector<VTermScreenCell> &line = m_scrollback.at(absoluteRow);
-        if (col >= line.size()) {
-            return false; // linha guardada mais estreita (era de antes de um resize)
+        const QVector<HistoryCell> &line = m_scrollback.at(absoluteRow);
+        *out = blankCell();
+        if (col < line.size()) {
+            const HistoryCell &cell = line.at(col);
+            out->chars[0] = cell.chars[0];
+            out->chars[1] = cell.chars[1];
+            out->attrs = cell.attrs;
+            out->fg = cell.fg;
+            out->bg = cell.bg;
+            out->width = cell.width;
         }
-        *out = line.at(col);
         return true;
     }
     if (!m_screen) {

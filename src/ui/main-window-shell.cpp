@@ -91,7 +91,7 @@ void MainWindow::setupTrayIcon()
         }
         for (const QString &id : std::as_const(m_recentCommandIds)) {
             const auto found = m_commandsById.constFind(id);
-            if (found == m_commandsById.constEnd() || found->hidden || core::isFolderActionCommandId(id)) {
+            if (found == m_commandsById.constEnd() || found->hidden || core::isVirtualCommandId(id)) {
                 continue;
             }
             state.recentIds << id;
@@ -464,6 +464,7 @@ void MainWindow::setupActionShortcuts()
             }
             showFindPalette();
         }},
+        {QStringLiteral("action.new_instance"), [this]() { triggerNewInstanceSelected(); }},
         {QStringLiteral("action.context_menu"), [this]() { m_commandTree->openContextMenuForCurrent(); }},
         {QStringLiteral("action.focus_output"), [this]() { toggleOutputFocus(); }},
         {QStringLiteral("action.command_palette"), [this]() { showCommandPalette(); }},

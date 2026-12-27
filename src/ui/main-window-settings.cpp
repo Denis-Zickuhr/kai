@@ -35,6 +35,8 @@
 #include <QApplication>
 
 #include "ui/features/settings/settings-dialog.h"
+#include "ui/shared/dialog-utils.h"
+#include "engine/update-applier.h"
 #include "ui/features/environments/environment-manager-dialog.h"
 
 #include "utils/translation-manager.h"
@@ -165,7 +167,8 @@ bool MainWindow::applySettingsFromAgent(const core::SettingsData &newSettings, Q
         utils::Logger::warning(kLogTag, QStringLiteral("Tema '%1' não pôde ser carregado (pedido da IA).").arg(newSettings.activeTheme));
     }
     if (newSettings.uiDensity != old.uiDensity || newSettings.uiCornerStyle != old.uiCornerStyle
-        || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.treeLook != old.treeLook || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss) {
+        || newSettings.uiBorderless != old.uiBorderless || newSettings.uiAcrylic != old.uiAcrylic
+        || newSettings.treeConnectorStyle != old.treeConnectorStyle || newSettings.treeLook != old.treeLook || newSettings.treeFolderCards != old.treeFolderCards || newSettings.autoHideOnFocusLoss != old.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }
     if (newSettings.commandsBackgroundImage != old.commandsBackgroundImage
@@ -213,21 +216,29 @@ void MainWindow::handleSettingsRequested()
         showUpdateDialog(&dialog, betas);
         dialog.setUpdateStatus(updateStatusText(core::loadUpdateState(updateStateFile)));
     });
-    for (const QString &id : core::ScreenshotSettings::hotkeyIds()) {
-        QString text;
-        // Chaves: settings.screenshot.hotkey.status.registered não aparece; in_use|unsupported|duplicate|invalid sim.
-        switch (m_hotkeys->status(QStringLiteral("screenshot.") + id)) {
-        case GlobalHotkeyRegistry::Status::InUse: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.in_use")); break;
-        case GlobalHotkeyRegistry::Status::Unsupported: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.unsupported")); break;
-        case GlobalHotkeyRegistry::Status::DuplicateInKai: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.duplicate")); break;
-        case GlobalHotkeyRegistry::Status::Invalid: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.invalid")); break;
-        default: break;
+    const auto showHotkeyStatus = [this, &dialog]() {
+        for (const QString &id : core::ScreenshotSettings::hotkeyIds()) {
+            QString text;
+            // Chaves: settings.screenshot.hotkey.status.registered não aparece; in_use|unsupported|duplicate|invalid sim.
+            switch (m_hotkeys->status(QStringLiteral("screenshot.") + id)) {
+            case GlobalHotkeyRegistry::Status::InUse: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.in_use")); break;
+            case GlobalHotkeyRegistry::Status::Unsupported: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.unsupported")); break;
+            case GlobalHotkeyRegistry::Status::DuplicateInKai: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.duplicate")); break;
+            case GlobalHotkeyRegistry::Status::Invalid: text = utils::tr(QStringLiteral("settings.screenshot.hotkey.status.invalid")); break;
+            default: break;
+            }
+            dialog.setScreenshotHotkeyStatus(id, text);
         }
-        dialog.setScreenshotHotkeyStatus(id, text);
-    }
+    };
+    showHotkeyStatus();
     // Restaurar o layout vale na hora, independente do OK/Cancelar.
-    connect(&dialog, &SettingsDialog::restoreLayoutRequested, this, &MainWindow::restoreDefaultLayout);
-    // A grade só vale ao confirmar com OK.
+    connect(&dialog, &SettingsDialog::restoreLayoutRequested, this, [this, &dialog]() {
+        restoreDefaultLayout();
+        if (m_dock) {
+            dialog.setLayoutModel(m_dock->model());
+        }
+    });
+    // A grade só vale ao aplicar.
     if (m_dock) {
         dialog.setLayoutModel(m_dock->model());
         connect(&dialog, &SettingsDialog::gridChangeRequested, this,
@@ -236,16 +247,27 @@ void MainWindow::handleSettingsRequested()
                 [this](int row, int col, int colSpan, int rowSpan) { m_dock->setZoneSpan(layout::Zone{row, col}, colSpan, rowSpan); });
     }
 
-    buildTimer.reset();
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
+    dialog.setBaselineSource([this]() { return m_configManager.loadSettings(); });
+    dialog.setApplyHandler([this, &dialog, &showHotkeyStatus](const SettingsDialog::Changes &changes) {
+        if (!applySettingsChanges(changes, &dialog)) {
+            return false;
+        }
+        showHotkeyStatus();
+        return true;
+    });
 
-    const core::SettingsData newSettings = dialog.buildSettings();
+    buildTimer.reset();
+    dialog.exec();
+}
+
+bool MainWindow::applySettingsChanges(const SettingsDialog::Changes &changes, QWidget *dialogParent)
+{
+    const core::SettingsData &currentSettings = changes.before;
+    const core::SettingsData &newSettings = changes.after;
     if (!m_configManager.saveSettings(newSettings)) {
-        QMessageBox::warning(this, utils::tr(QStringLiteral("mainwindow.settings.title")),
+        QMessageBox::warning(dialogParent, utils::tr(QStringLiteral("mainwindow.settings.title")),
             utils::tr(QStringLiteral("mainwindow.settings.save_failed")));
-        return;
+        return false;
     }
     m_outputMaxLogSizeChars = qMax(1, newSettings.outputMaxLogSizeKb) * 1024;
     applyGlobalHotkeys();
@@ -269,17 +291,25 @@ void MainWindow::handleSettingsRequested()
     if (m_documentPanel) {
         m_documentPanel->setAutoLoadRemoteImages(newSettings.autoLoadRemoteImages);
     }
+    OutputPanel::ViewOptions view;
+    view.lineNumbers = newSettings.outputLineNumbers;
+    view.wrapLines = newSettings.outputWrap;
+    view.timestamps = newSettings.outputTimestamps;
+    view.autoScroll = newSettings.outputAutoScroll;
+    view.compact = newSettings.outputCompact;
+    view.fontPointSize = newSettings.outputFontSize;
+    m_terminalDrawer->setViewOptions(view);
     m_commandTree->refreshRowMarks();
     // Perfis de IA ficam no ai.json (chaves de API), nunca no settings.json.
-    if (dialog.aiSettingsChanged()) {
-        if (!m_configManager.saveAiSettings(dialog.buildAiSettings())) {
+    if (changes.ai) {
+        if (!m_configManager.saveAiSettings(*changes.ai)) {
             QMessageBox::warning(this, utils::tr(QStringLiteral("mainwindow.settings.title")),
                 utils::tr(QStringLiteral("mainwindow.settings.save_failed")));
         }
         refreshAiAvailability();
     }
-    if (dialog.storeProvidersChanged()) {
-        if (!core::StoreLocalState(m_configManager.configDirPath()).saveProviders(dialog.buildStoreProviders())) {
+    if (changes.providers) {
+        if (!core::StoreLocalState(m_configManager.configDirPath()).saveProviders(*changes.providers)) {
             QMessageBox::warning(this, utils::tr(QStringLiteral("mainwindow.settings.title")),
                 utils::tr(QStringLiteral("mainwindow.settings.save_failed")));
         }
@@ -305,8 +335,10 @@ void MainWindow::handleSettingsRequested()
 
     if (newSettings.uiDensity != currentSettings.uiDensity
         || newSettings.uiCornerStyle != currentSettings.uiCornerStyle
+        || newSettings.uiBorderless != currentSettings.uiBorderless
         || newSettings.treeConnectorStyle != currentSettings.treeConnectorStyle
         || newSettings.treeLook != currentSettings.treeLook
+        || newSettings.treeFolderCards != currentSettings.treeFolderCards
         || newSettings.autoHideOnFocusLoss != currentSettings.autoHideOnFocusLoss) {
         applyAppearanceSettings();
     }
@@ -329,11 +361,10 @@ void MainWindow::handleSettingsRequested()
         applyWindowGeometryPreference();
     }
 
-    // Widgets já construídos só refletem o novo idioma após reiniciar; o aviso evita parecer que não funcionou.
+    // Widgets já construídos só refletem o novo idioma após reiniciar: oferece o reinício.
     if (newSettings.language != currentSettings.language) {
         utils::TranslationManager::instance().loadLanguage(newSettings.language);
-        QMessageBox::information(this, utils::tr(QStringLiteral("settings.title")),
-            utils::tr(QStringLiteral("settings.language_restart")));
+        offerRestart(dialogParent);
     }
 
     // Só quando o valor muda, para não reescrever o .desktop/registro à toa.
@@ -358,6 +389,27 @@ void MainWindow::handleSettingsRequested()
     }
 
     utils::Logger::info(kLogTag, QStringLiteral("Configurações globais atualizadas."));
+    return true;
+}
+
+void MainWindow::offerRestart(QWidget *dialogParent)
+{
+#if defined(Q_OS_WIN)
+    QMessageBox::information(dialogParent, utils::tr(QStringLiteral("settings.title")),
+        utils::tr(QStringLiteral("settings.language_restart")));
+#else
+    if (!confirmYesNo(dialogParent, utils::tr(QStringLiteral("settings.restart.title")),
+                      utils::tr(QStringLiteral("settings.restart.body")))) {
+        return;
+    }
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    const QString path = appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage;
+    if (!engine::startAfterExit(path, QCoreApplication::applicationPid())) {
+        utils::Logger::warning(kLogTag, QStringLiteral("Não foi possível agendar o reinício do Kai."));
+        return;
+    }
+    QMetaObject::invokeMethod(this, &MainWindow::quitApplication, Qt::QueuedConnection);
+#endif
 }
 
 void MainWindow::applyActiveEnvironment()

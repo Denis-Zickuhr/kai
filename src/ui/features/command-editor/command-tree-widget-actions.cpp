@@ -121,6 +121,9 @@ void CommandTreeWidget::refreshActionViews()
         }
         tree->viewport()->update();
     }
+    if (m_folderCards) {
+        updatePathBar(); // as ações da pasta aberta ficam na barra do caminho
+    }
 }
 
 QVector<FolderActionIcon> CommandTreeWidget::folderActionIcons(const QString &folderId) const

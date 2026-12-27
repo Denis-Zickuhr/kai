@@ -32,8 +32,9 @@ namespace kai::ui {
 namespace tk = utils::tokens;
 using core::AiProfile;
 
-AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *parent)
+AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *parent, int sections)
     : QWidget(parent)
+    , m_original(settings)
     , m_profiles(settings.profiles)
     , m_defaultId(settings.defaultProfileId)
     , m_mcpToken(settings.mcpToken)
@@ -42,6 +43,7 @@ AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *p
     layout->setContentsMargins(20, 18, 20, 18);
     layout->setSpacing(14);
 
+    if (sections & Providers) {
     m_card = new CollapsibleSectionCard(utils::tr(QStringLiteral("ai.settings.providers")), this);
     m_card->setEmptyStateText(utils::tr(QStringLiteral("ai.settings.empty")));
     m_card->setActionButtonText(utils::tr(QStringLiteral("ai.settings.add")));
@@ -58,17 +60,23 @@ AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *p
     connect(m_card, &CollapsibleSectionCard::actionTriggered, this, &AiTab::addProfile);
     m_card->setCount(0);
     m_card->setExpanded(true, false);
-    m_card->setCollapsible(false);
+    m_card->setExpanded(true, false);
     layout->addWidget(m_card);
 
+    auto *fallback = layout_helpers::makeSurfaceCard(this);
+    auto *fallbackLayout = new QVBoxLayout(fallback);
+    fallbackLayout->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(3));
+    m_default = new QComboBox(fallback);
+    m_default->setObjectName(QStringLiteral("aiDefaultField"));
+    fallbackLayout->addWidget(layout_helpers::wrapWithLabel(fallback, utils::tr(QStringLiteral("ai.settings.default")), m_default));
+    layout->addWidget(fallback);
+    }
+
+    if (sections & Assistant) {
     auto *general = layout_helpers::makeSurfaceCard(this);
     auto *generalLayout = new QVBoxLayout(general);
     generalLayout->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(3));
     generalLayout->setSpacing(tk::space(3));
-
-    m_default = new QComboBox(general);
-    m_default->setObjectName(QStringLiteral("aiDefaultField"));
-    generalLayout->addWidget(layout_helpers::wrapWithLabel(general, utils::tr(QStringLiteral("ai.settings.default")), m_default));
 
     m_maxSteps = new QSpinBox(general);
     m_maxSteps->setObjectName(QStringLiteral("aiMaxStepsField"));
@@ -83,7 +91,9 @@ AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *p
     m_instructions->setMaximumHeight(140);
     generalLayout->addWidget(layout_helpers::wrapWithLabel(general, utils::tr(QStringLiteral("ai.settings.instructions")), m_instructions));
     layout->addWidget(general);
+    }
 
+    if (sections & Mcp) {
     auto *mcp = layout_helpers::makeSurfaceCard(this);
     auto *mcpLayout = new QVBoxLayout(mcp);
     mcpLayout->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(3));
@@ -102,6 +112,7 @@ AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *p
     m_mcpHideSecrets = new QCheckBox(utils::tr(QStringLiteral("ai.mcp.hide_secrets")), mcp);
     m_mcpHideSecrets->setObjectName(QStringLiteral("aiMcpHideSecretsField"));
     m_mcpHideSecrets->setProperty("kaiRole", QStringLiteral("switch"));
+    m_mcpHideSecrets->setProperty("kaiDependent", true);
     m_mcpHideSecrets->setChecked(settings.mcpHideSecrets);
     mcpLayout->addWidget(m_mcpHideSecrets);
     auto *mcpButtons = new QHBoxLayout();
@@ -132,6 +143,9 @@ AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *p
     });
     updateMcp();
 
+    }
+
+    if (sections & Assistant) {
     auto *history = layout_helpers::makeSurfaceCard(this);
     auto *historyLayout = new QHBoxLayout(history);
     historyLayout->setContentsMargins(tk::space(3), tk::space(3), tk::space(3), tk::space(3));
@@ -160,13 +174,19 @@ AiTab::AiTab(const core::AiSettings &settings, int conversationCount, QWidget *p
         }
     });
     refreshConversationCount(conversationCount);
+    }
 
     layout->addStretch(1);
-    rebuildTable();
+    if (m_table) {
+        rebuildTable();
+    }
 }
 
 void AiTab::refreshConversationCount(int count)
 {
+    if (!m_historyLabel) {
+        return;
+    }
     m_historyLabel->setText(utils::tr(QStringLiteral("ai.settings.history.count")).arg(count));
     m_clear->setEnabled(count > 0);
 }
@@ -264,15 +284,26 @@ QString AiTab::mcpClientConfig(const QString &kaiExecutable)
 
 core::AiSettings AiTab::settings() const
 {
-    core::AiSettings s;
-    s.profiles = m_profiles;
-    s.defaultProfileId = m_default->currentData().toString();
-    s.maxAgentSteps = m_maxSteps->value();
-    s.extraInstructions = m_instructions->toPlainText().trimmed();
-    s.mcpEnabled = m_mcpEnabled->isChecked();
-    s.mcpToken = s.mcpEnabled ? m_mcpToken : QString();
-    s.mcpHideSecrets = m_mcpHideSecrets->isChecked();
+    core::AiSettings s = m_original;
+    writeTo(s);
     return s;
+}
+
+void AiTab::writeTo(core::AiSettings &s) const
+{
+    if (m_table) {
+        s.profiles = m_profiles;
+        s.defaultProfileId = m_default->currentData().toString();
+    }
+    if (m_maxSteps) {
+        s.maxAgentSteps = m_maxSteps->value();
+        s.extraInstructions = m_instructions->toPlainText().trimmed();
+    }
+    if (m_mcpEnabled) {
+        s.mcpEnabled = m_mcpEnabled->isChecked();
+        s.mcpToken = s.mcpEnabled ? m_mcpToken : QString();
+        s.mcpHideSecrets = m_mcpHideSecrets->isChecked();
+    }
 }
 
 } // namespace kai::ui

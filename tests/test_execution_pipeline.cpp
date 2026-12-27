@@ -9,6 +9,7 @@
 
 #include "core/kip-settings.h"
 #include "engine/execution-pipeline.h"
+#include "engine/process-runner.h"
 #include "utils/translation-manager.h"
 
 using namespace kai::engine;
@@ -1430,6 +1431,40 @@ private slots:
     }
 
     // Cleanup com id inexistente ou vazio não pode quebrar nada.
+
+    // A saída do cleanup destacado se perdia: a guia do hook ficava vazia.
+    void cleanupOutputReachesTheListener()
+    {
+        Command cleanup;
+        cleanup.id = "clean";
+        cleanup.type = CommandType::Command;
+        cleanup.command = "echo cleaning up; echo oops >&2";
+        Command main;
+        main.id = "main_cmd";
+        main.type = CommandType::Command;
+        main.command = "echo ok";
+        main.hooks.cleanup = QStringList{"clean"};
+        QMap<QString, Command> all{{cleanup.id, cleanup}, {main.id, main}};
+
+        EnvironmentManager env;
+        ExecutionPipeline pipeline;
+        QString text;
+        QString file;
+        bool done = false;
+        connect(&pipeline, &ExecutionPipeline::detachedOutputStarted, this,
+                [&](const QString &hookId, const QString &outputFile, qint64 pid) {
+            QCOMPARE(hookId, QStringLiteral("clean"));
+            file = outputFile;
+            auto *follower = new DetachedOutputFollower(outputFile, pid, &pipeline);
+            connect(follower, &DetachedOutputFollower::output, this, [&text](const QString &t) { text += t; });
+            connect(follower, &DetachedOutputFollower::finished, this, [&done]() { done = true; });
+        });
+        pipeline.run(main, all, env);
+        QTRY_VERIFY_WITH_TIMEOUT(done, 8000);
+        QVERIFY2(text.contains(QStringLiteral("cleaning up")), qPrintable(text));
+        QVERIFY(text.contains(QStringLiteral("oops")));
+        QVERIFY(!QFile::exists(file));
+    }
 
     // Stop manual: o cleanup rodava duas vezes (UI + abort()) e dois "docker compose down"
     // competiam. Guarda de idempotência por comando; conta execuções via arquivo.

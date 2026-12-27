@@ -1344,14 +1344,14 @@ private slots:
         ZoneRail *rail = rig.dock->railWidget(Edge::Bottom);
         QVERIFY(rail);
         QCOMPARE(rail->height(), ZoneRail::kThickness);
-        QTest::mouseClick(rail, Qt::LeftButton, Qt::NoModifier, rail->expandRect().center());
+        rig.dock->setZoneCollapsed(Zone{1, 1}, false);
         QTest::qWait(30);
         QVERIFY(!rig.dock->railWidget(Edge::Bottom));
         QVERIFY(rig.dock->zoneWidget(Zone{1, 1}));
         QVERIFY(!rig.dock->model().zone(Zone{1, 1}).collapsed);
     }
 
-    // Uma borda com duas células recolhidas tem UMA faixa, com os ícones das duas; o botão expande as duas.
+    // Uma borda com duas células recolhidas tem UMA faixa, com os ícones das duas; expandidas as duas, a faixa some.
     void severalCollapsedCellsOfAnEdgeShareOneRail()
     {
         Rig rig;
@@ -1382,7 +1382,8 @@ private slots:
         QCOMPARE(target.zone, (Zone{0, 1}));
         QCOMPARE(target.index, 0);
         rail = rig.dock->railWidget(Edge::Right);
-        QTest::mouseClick(rail, Qt::LeftButton, Qt::NoModifier, rail->expandRect().center());
+        rig.dock->setZoneCollapsed(Zone{0, 1}, false);
+        rig.dock->setZoneCollapsed(Zone{1, 1}, false);
         QTest::qWait(30);
         QVERIFY(!rig.dock->railWidget(Edge::Right));
         QVERIFY(!rig.dock->model().zone(Zone{0, 1}).collapsed);

@@ -647,7 +647,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(&window, "handleCommandActivated", Qt::DirectConnection,
                                           Q_ARG(QString, QStringLiteral("a"))));
         QCOMPARE(activeInZoneOf(window, layout::view_id::kOutput), layout::view_id::kOutput);
-        QTRY_VERIFY_WITH_TIMEOUT(panel->headerShown(), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->findChild<QWidget *>(QStringLiteral("outputToolsDock"))->isHidden(), 4000);
         QVERIFY(docs->documentMode());
         QVERIFY(!docs->docViewer()->isVisible());
 

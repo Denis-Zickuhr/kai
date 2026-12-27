@@ -223,7 +223,8 @@ void MainWindow::updateFocusActions()
         return;
     }
     const QString id = m_commandTree->isActiveTree() ? m_commandTree->currentSelectionId() : QString();
-    m_actionSidebar->setFocusActions(!m_smartFocus, canShowOutput(id), !documentTargetFor(id).isEmpty());
+    m_actionSidebar->setFocusActions(!m_smartFocus, canShowOutput(canonicalRunId(id)),
+                                     !documentTargetFor(commandOfRow(id)).isEmpty());
     syncExtraBars();
 }
 

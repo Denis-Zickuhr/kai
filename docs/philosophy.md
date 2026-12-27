@@ -81,6 +81,12 @@ its process starts and waits on its first screen. A KIP app is inert until someo
 like opening a document, not like running a task. It is still per panel and switchable ("Open with Kai" in the
 panel menu); an app that needs a parameters form, and any non-KIP command, never starts by itself.
 
+A second one, asked by the user (2026-12-24): after a version bump, the next time the user opens the window it shows
+**What's new** once. It never opens the window by itself and contacts nothing.
+
+A third one, asked by the user (2026-12-24): a **terminal tab the user pinned** opens again with Kai, in the folder it
+was in. Pinning is explicit and per tab, only for profile terminals (never for commands), and no window is shown for it.
+
 ### 8. From a one-liner to a small app **(firm)**
 
 A command can start as a shell line and grow: Python/Node/PHP code, an HTTP

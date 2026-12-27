@@ -1,3 +1,8 @@
+#include "utils/design-tokens.h"
+#include "ui/app-stylesheet.h"
+#include "ui/shared/action-sidebar.h"
+#include "core/pinned-terminals.h"
+#include <QToolButton>
 #include <QTest>
 
 #include <QApplication>
@@ -22,6 +27,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include "ui/features/output/terminal-drawer.h"
+#include "ui/features/output/pty-terminal-widget.h"
 #include "ui/layout/dock-host.h"
 #include "ui/layout/layout-controller.h"
 #include "ui/layout/view-registry.h"
@@ -131,6 +137,218 @@ private slots:
         }
     }
 
+    // O terminal interativo vai só para o emulador (a vista de texto escondida custava mais que ele) e continua
+    // copiável; o corte do log pelo teto preserva a tela alternativa de um programa de tela cheia.
+    void interactiveOutputFeedsOnlyTheTerminalAndSurvivesSwitching()
+    {
+        core::Command game = shell(QStringLiteral("game"), QStringLiteral("Game"),
+                                   QStringLiteral("printf 'no-terminal\\n'; sleep 20"));
+        game.interactiveTerminal = true;
+        seed({game, shell(QStringLiteral("other"), QStringLiteral("Other"), QStringLiteral("echo outro; sleep 20"))});
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        QVERIFY(drawer);
+        activate(window, QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("no-terminal")), 8000);
+        QCOMPARE(drawer->shownTotal(), 0);
+        activate(window, QStringLiteral("other"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("outro")), 8000);
+        emit drawer->outputTabs()->tabActivated(QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("no-terminal")), 4000);
+    }
+
+    // O terminal de cada comando fica vivo: o que veio antes de um programa de tela cheia que estourou o teto do log
+    // continua lá ao trocar de guia (antes a tela era remontada pelo log cortado). Fechar a guia remonta pelo log.
+    void interactiveHistorySurvivesSwitchingEvenAfterTheLogWasTrimmed()
+    {
+        core::ConfigManager config;
+        core::Command game = shell(QStringLiteral("game"), QStringLiteral("Game"), QStringLiteral(
+            "printf 'linha-antiga\\n'; sleep 1; printf '\\033[?1049h'; for i in $(seq 200); do printf 'quadro %0100d\\n' $i; done; "
+            "printf '\\033[?1049lfim-do-jogo\\n'; sleep 20"));
+        game.interactiveTerminal = true;
+        seed({game, shell(QStringLiteral("other"), QStringLiteral("Other"), QStringLiteral("echo outro; sleep 20"))});
+        core::SettingsData settings = config.loadSettings();
+        settings.outputMaxLogSizeKb = 4;
+        QVERIFY(config.saveSettings(settings));
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        activate(window, QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("fim-do-jogo")), 8000);
+        QVERIFY(!window.storedOutputFor(QStringLiteral("game")).contains(QStringLiteral("linha-antiga")));
+        activate(window, QStringLiteral("other"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("outro")), 8000);
+        QVERIFY(!drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("linha-antiga")));
+        emit drawer->outputTabs()->tabActivated(QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("linha-antiga")), 4000);
+        config.saveSettings(core::SettingsData());
+    }
+
+    // Ctrl+Enter: mais execuções do mesmo comando, cada uma com nome (pelo modelo), guia e saída próprias, listadas
+    // como filhas; parar o comando para todas, e fechar a guia de uma parada tira a filha.
+    void newInstancesRunSideBySideUnderTheCommand()
+    {
+        core::Command server = shell(QStringLiteral("srv"), QStringLiteral("Server"),
+                                     QStringLiteral("echo ola-$$; sleep 20"));
+        seed({server});
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        auto *tree = window.findChild<CommandTreeWidget *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+
+        activate(window, QStringLiteral("srv"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->ids(), (QStringList{QStringLiteral("srv")}), 4000);
+        QVERIFY(!tree->hasInstances(QStringLiteral("srv")));
+
+        QVERIFY(tree->selectCommand(QStringLiteral("srv")));
+        emit tree->newInstanceRequested(QStringLiteral("srv"));
+        const QString second = QStringLiteral("inst:2|srv");
+        QTRY_COMPARE_WITH_TIMEOUT(bar->ids(), (QStringList{QStringLiteral("srv"), second}), 4000);
+        QVERIFY(tree->hasInstances(QStringLiteral("srv")));
+        QCOMPARE(bar->tabs().at(1).title, QStringLiteral("Server (2)"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().at(0).status, OutputTabStatus::Running, 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().at(1).status, OutputTabStatus::Running, 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(window.storedOutputFor(second).contains(QStringLiteral("ola-")), 4000);
+        QVERIFY(window.storedOutputFor(second) != window.storedOutputFor(QStringLiteral("srv")));
+
+        // A primeira filha é a execução do próprio comando: a barra tem de tratá-la como rodando (antes mostrava
+        // Executar habilitado e Parar apagado), e o "nova instância" continua disponível.
+        const auto toolbarButton = [&window](const QString &tip) {
+            for (QToolButton *button : window.findChildren<QToolButton *>(QStringLiteral("actionSidebarButton"))) {
+                if (button->toolTip() == tip) {
+                    return button;
+                }
+            }
+            return static_cast<QToolButton *>(nullptr);
+        };
+        QVERIFY(tree->selectCommand(QStringLiteral("inst:0|srv")));
+        QTRY_VERIFY(toolbarButton(utils::tr(QStringLiteral("tree.stop")))->isEnabled());
+        QVERIFY(!toolbarButton(utils::tr(QStringLiteral("tree.run")))->isEnabled());
+        QVERIFY(toolbarButton(utils::tr(QStringLiteral("ctx.command.new_instance")))->isEnabled());
+        QVERIFY(!toolbarButton(utils::tr(QStringLiteral("ctx.command.new_instance")))->icon().isNull());
+        QVERIFY(tree->selectCommand(second));
+
+        // Fechar a guia de uma execução e reabrir a saída não reinicia o cronômetro dela.
+        const QDateTime since = bar->tabs().at(1).startedAt;
+        QVERIFY(since.isValid());
+        emit bar->tabCloseRequested(second);
+        QTRY_COMPARE(bar->ids().size(), 1);
+        QTest::qWait(1100);
+        emit tree->commandOutputRequested(second);
+        QTRY_COMPARE(bar->ids().size(), 2);
+        QCOMPARE(bar->tabs().at(1).startedAt, since);
+        QVERIFY(bar->tabs().at(1).instance);
+
+        // Clicar no comando pai não tira a Saída da instância.
+        QCOMPARE(bar->currentId(), second);
+        emit tree->commandClicked(QStringLiteral("srv"));
+        QCOMPARE(bar->currentId(), second);
+
+        if (const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR"); !shots.isEmpty()) {
+            QTest::qWait(1200);
+            window.grab().save(QString::fromLocal8Bit(shots) + QStringLiteral("/instances.png"));
+        }
+
+        emit tree->killRequested(QStringLiteral("srv")); // no pai: todas
+        QTRY_VERIFY_WITH_TIMEOUT(bar->tabs().at(0).status != OutputTabStatus::Running, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->tabs().at(1).status != OutputTabStatus::Running, 8000);
+        QVERIFY(tree->hasInstances(QStringLiteral("srv"))); // parada continua listada
+
+        emit bar->tabCloseRequested(second);
+        QTRY_VERIFY(!tree->hasInstances(QStringLiteral("srv")));
+        QCOMPARE(bar->ids(), (QStringList{QStringLiteral("srv")}));
+    }
+
+    // "server {{mode}}": o nome de cada execução vem dos parâmetros escolhidos no formulário.
+    void instanceNamesComeFromTheTemplateAndTheParameters()
+    {
+        core::Command server = shell(QStringLiteral("srv"), QStringLiteral("cmd server"),
+                                     QStringLiteral("echo {{mode}}; sleep 20"));
+        core::Parameter mode;
+        mode.name = QStringLiteral("mode");
+        server.params = {mode};
+        server.lastParamValues = {{QStringLiteral("mode"), QStringLiteral("prod")}};
+        server.instanceName = QStringLiteral("server {{mode}} #{{n}}");
+        seed({server});
+        MainWindow window;
+        window.show();
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+        const auto confirmForm = []() {
+            QTimer::singleShot(200, qApp, []() {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                    dialog->accept();
+                }
+            });
+        };
+        confirmForm();
+        activate(window, QStringLiteral("srv"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().size(), 1, 4000);
+        QCOMPARE(bar->tabs().at(0).title, QStringLiteral("server prod #1"));
+        confirmForm();
+        emit window.findChild<CommandTreeWidget *>()->newInstanceRequested(QStringLiteral("srv"));
+        QTRY_COMPARE_WITH_TIMEOUT(bar->tabs().size(), 2, 4000);
+        QCOMPARE(bar->tabs().at(1).title, QStringLiteral("server prod #2"));
+    }
+
+    // Aparência → janela translúcida: o fundo e as barras deixam passar o que está atrás; os painéis seguem opacos.
+    // (No Linux a janela só nasce translúcida com compositor, então aqui o efeito é ligado direto.)
+    void translucentSurfacesKeepThePanelsOpaque()
+    {
+        seed({shell(QStringLiteral("srv"), QStringLiteral("Server"), QStringLiteral("true"))});
+        MainWindow window;
+        window.setAttribute(Qt::WA_TranslucentBackground, true);
+        window.setProperty("kaiTranslucent", true);
+        window.resize(1100, 700);
+        window.show();
+        auto e = utils::tokens::effects();
+        e.translucency = true;
+        utils::tokens::setEffects(e);
+        window.setStyleSheet(buildModernStylesheet());
+        QTest::qWait(100);
+        QImage image(window.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        window.render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+        QVERIFY2(qAlpha(image.pixel(4, 350)) < 255, "o fundo entre os painéis devia ser translúcido");
+        QVERIFY2(qAlpha(image.pixel(700, 20)) < 255, "a barra de título devia ser translúcida");
+        QCOMPARE(qAlpha(image.pixel(200, 400)), 255); // dentro do painel de comandos
+        if (const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR"); !shots.isEmpty()) {
+            image.save(QString::fromLocal8Bit(shots) + QStringLiteral("/translucent.png"));
+        }
+        e.translucency = false;
+        utils::tokens::setEffects(e);
+    }
+
+    void trimmedLogStaysInTheAlternateScreen()
+    {
+        core::ConfigManager config;
+        core::Command game = shell(QStringLiteral("game"), QStringLiteral("Game"),
+            QStringLiteral("printf '\\033[?1049h'; for i in $(seq 200); do printf 'quadro %0100d\\n' $i; done; echo fim-do-jogo"));
+        game.interactiveTerminal = true;
+        seed({game});
+        core::SettingsData settings = config.loadSettings();
+        settings.outputMaxLogSizeKb = 4;
+        QVERIFY(config.saveSettings(settings));
+        MainWindow window;
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        activate(window, QStringLiteral("game"));
+        QTRY_VERIFY_WITH_TIMEOUT(window.storedOutputFor(QStringLiteral("game")).contains(QStringLiteral("fim-do-jogo")), 8000);
+        const QString log = window.storedOutputFor(QStringLiteral("game"));
+        QVERIFY(log.size() <= 4 * 1024 + 16);
+        QVERIFY(log.startsWith(QStringLiteral("\x1b[?1049h")));
+        config.saveSettings(core::SettingsData());
+    }
+
     void init()
     {
         QDir(m_config.path()).removeRecursively();
@@ -166,6 +384,159 @@ private slots:
     }
 
     // "Salvar saída como nota": a saída guardada do comando vira uma nota (só neste Kai) na pasta dele, em markdown.
+    // A janela destacada de um comando interativo é um terminal de verdade, ligado ao processo (antes vinha só o texto).
+    void theDetachedWindowOfAnInteractiveCommandStaysInteractive()
+    {
+        core::Command command = shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("read x; echo got-$x; sleep 3"));
+        command.interactiveTerminal = true;
+        seed({command});
+        MainWindow window;
+        window.show();
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        activate(window, QStringLiteral("a"));
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->interactiveMode(), 4000);
+
+        drawer->showDetachedOutput();
+        OutputPanel *detached = drawer->detachedPanel();
+        QVERIFY(detached);
+        QVERIFY(detached->interactiveMode());
+        auto *terminal = detached->findChild<PtyTerminalWidget *>();
+        QVERIFY(terminal && terminal->acceptingInput());
+
+        emit detached->rawTerminalInput(QByteArrayLiteral("abc\r"));
+        QTRY_VERIFY_WITH_TIMEOUT(detached->plainOutput().contains(QStringLiteral("got-abc")), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(!terminal->acceptingInput(), 8000); // acabou: não aceita mais teclado
+        detached->window()->close();
+    }
+
+    // A lupa lista os perfis de execução no alto; escolher um abre um terminal interativo nele.
+    void thePlusOffersExecutionProfilesAndOpensOneAsATerminal()
+    {
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        core::TerminalProfile profile;
+        profile.name = QStringLiteral("Meu bash");
+        profile.commandTemplate = QStringLiteral("bash -c {{command}}");
+        settings.terminalProfiles = {profile};
+        QVERIFY(config.saveSettings(settings));
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo alpha-out"))});
+        MainWindow window;
+        window.show();
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+        QTRY_VERIFY(bar->quickRunRect().isValid());
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->quickRunRect().center());
+        auto *popup = window.findChild<QuickRunPopup *>();
+        QVERIFY(popup);
+        QCOMPARE(popup->visibleIds(), (QStringList{QStringLiteral("Meu bash"), QStringLiteral("a")}));
+        const QByteArray shots = qgetenv("KAI_TEST_SCREENSHOT_DIR");
+        if (!shots.isEmpty()) {
+            popup->grab().save(QString::fromLocal8Bit(shots) + QStringLiteral("/quick-run-profiles.png"));
+        }
+        QTest::keyClick(popup->searchField(), Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->interactiveMode(), 4000);
+        OutputPanel *output = drawer->embeddedPanel();
+        emit output->rawTerminalInput(QByteArrayLiteral("echo sh-$((40+2))\r"));
+        QTRY_VERIFY_WITH_TIMEOUT(output->plainOutput().contains(QStringLiteral("sh-42")), 6000);
+        QCOMPARE(bar->currentId(), QStringLiteral("shell:Meu bash"));
+        emit output->rawTerminalInput(QByteArrayLiteral("exit\r"));
+        QTRY_VERIFY_WITH_TIMEOUT(bar->tabs().isEmpty(), 8000); // `exit` fecha a guia
+    }
+
+    // Terminal fixado reabre no próximo boot, na pasta em que estava; fechar desafixa.
+    void aPinnedTerminalComesBackInItsFolderAndClosingUnpins()
+    {
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        core::TerminalProfile profile;
+        profile.name = QStringLiteral("Default");
+        profile.commandTemplate = QStringLiteral("sh");
+        profile.isDefault = true;
+        settings.terminalProfiles = {profile};
+        QVERIFY(config.saveSettings(settings));
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo alpha-out"))});
+        QTemporaryDir folder(QDir::tempPath() + QStringLiteral("/pin it's-XXXXXX"));
+        const QString cwd = QDir(folder.path()).canonicalPath();
+        const QString path = core::pinnedTerminalsPath(config.configDirPath());
+        {
+            MainWindow window;
+            window.show();
+            auto *drawer = window.findChild<TerminalDrawer *>();
+            OutputTabsBar *bar = drawer->outputTabs();
+            QTRY_VERIFY(bar->newShellRect().isValid());
+            QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->newShellRect().center());
+            QTRY_VERIFY_WITH_TIMEOUT(drawer->interactiveMode(), 4000);
+            window.setTerminalPinned(bar->currentId(), true);
+            window.renameTerminal(bar->currentId(), QStringLiteral("  build  "));
+            QCOMPARE(bar->tabs().at(0).title, QStringLiteral("build"));
+            QString quoted = cwd;
+            quoted.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+            emit drawer->embeddedPanel()->rawTerminalInput(("cd '" + quoted + "'\r").toUtf8());
+            QTRY_COMPARE_WITH_TIMEOUT(core::loadPinnedTerminals(path).value(0).cwd, cwd, 6000);
+            QVERIFY(!drawer->embeddedPanel()->plainOutput().contains(QStringLiteral("7;file")));
+        }
+        MainWindow window;
+        window.restorePinnedTerminals();
+        QVERIFY(!window.isVisible()); // reabre o terminal, não a janela
+        window.show();
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+        QCOMPARE(bar->tabs().size(), 1);
+        QVERIFY(bar->tabs().at(0).pinned);
+        QCOMPARE(bar->tabs().at(0).title, QStringLiteral("build"));
+        // Fora da Saída o terminal não leva botões de ação.
+        drawer->showDetachedOutput();
+        QVERIFY(drawer->detachedPanel());
+        QVERIFY(!drawer->detachedPanel()->findChild<ActionSidebar *>());
+        OutputPanel *output = drawer->embeddedPanel();
+        emit output->rawTerminalInput(QByteArrayLiteral("echo at=$PWD=\r"));
+        QTRY_VERIFY_WITH_TIMEOUT(output->plainOutput().contains(QStringLiteral("at=") + cwd + QStringLiteral("=")), 6000);
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->closeRect(bar->tabs().at(0).id).center());
+        QVERIFY(core::loadPinnedTerminals(path).isEmpty());
+        QTest::qWait(4000);
+    }
+
+    // O "+" abre o perfil padrão; cada clique é uma sessão nova e o "×" a encerra. `sh` é trocado por bash.
+    void thePlusOpensNumberedTerminalsThatCloseForReal()
+    {
+        qputenv("SHELL", "/bin/sh");
+        core::ConfigManager config;
+        core::SettingsData settings = config.loadSettings();
+        core::TerminalProfile profile;
+        profile.name = QStringLiteral("Default");
+        profile.commandTemplate = QStringLiteral("sh -c {{command}}");
+        profile.isDefault = true;
+        settings.terminalProfiles = {profile};
+        QVERIFY(config.saveSettings(settings));
+        seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("echo alpha-out"))});
+        MainWindow window;
+        window.show();
+        auto *drawer = window.findChild<TerminalDrawer *>();
+        OutputTabsBar *bar = drawer->outputTabs();
+        QTRY_VERIFY(bar->newShellRect().isValid());
+
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->newShellRect().center());
+        QTRY_VERIFY_WITH_TIMEOUT(drawer->interactiveMode(), 4000);
+        OutputPanel *output = drawer->embeddedPanel();
+        emit output->rawTerminalInput(QByteArrayLiteral("echo v=${BASH_VERSION:+bash}\r"));
+        QTRY_VERIFY_WITH_TIMEOUT(output->plainOutput().contains(QStringLiteral("v=bash")), 6000);
+
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->newShellRect().center());
+        QTRY_COMPARE(bar->tabs().size(), 2);
+        QCOMPARE(bar->tabs().at(0).title, QStringLiteral("Default"));
+        QCOMPARE(bar->tabs().at(1).title, QStringLiteral("Default (1)"));
+
+        const QString second = bar->tabs().at(1).id;
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->closeRect(second).center());
+        QCOMPARE(bar->tabs().size(), 1); // na hora, sem esperar o processo morrer
+        QVERIFY(bar->tabs().at(0).terminal);
+        QTest::qWait(4000); // a sessão morre e a guia não volta
+        QCOMPARE(bar->tabs().size(), 1);
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->closeRect(bar->tabs().at(0).id).center());
+        QTRY_VERIFY(bar->tabs().isEmpty());
+        QTest::qWait(4000);
+    }
+
     void savingTheOutputAsANoteKeepsTheCleanText()
     {
         seed({shell(QStringLiteral("a"), QStringLiteral("Alpha"), QStringLiteral("printf '\\033[31mred-text\\033[0m 100%%1 ```fence``` done\\n'"))});

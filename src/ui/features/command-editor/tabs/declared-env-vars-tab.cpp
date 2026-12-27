@@ -1,5 +1,7 @@
 #include "ui/features/command-editor/command-editor-dialog.h"
 
+#include "ui/shared/section-nav.h"
+
 #include "ui/shared/collapsible-section-card.h"
 #include "ui/features/environments/declared-env-vars-editor-widget.h"
 #include "utils/translation-manager.h"
@@ -14,7 +16,7 @@ namespace kai::ui {
 void CommandEditorDialog::buildDeclaredEnvVarsTab()
 {
     auto *declaredEnvVarsLayout = addNavPage(
-        utils::tr(QStringLiteral("command.tab.exportable_vars")), QStringLiteral("share-2"));
+        utils::tr(QStringLiteral("command.tab.exportable_vars")), utils::tr(QStringLiteral("editor.group.execution")));
     m_navRowDeclaredEnvVars = m_sideNav->count() - 1;
     m_declaredEnvVarsCard = new CollapsibleSectionCard(
         utils::tr(QStringLiteral("command.group.declared_env_vars")), this);
@@ -31,7 +33,7 @@ void CommandEditorDialog::buildDeclaredEnvVarsTab()
     });
     m_declaredEnvVarsCard->setCount(0);
     m_declaredEnvVarsCard->setExpanded(true, false);
-    m_declaredEnvVarsCard->setCollapsible(false);
+    m_declaredEnvVarsCard->setExpanded(true, false);
     declaredEnvVarsLayout->addWidget(m_declaredEnvVarsCard);
 }
 

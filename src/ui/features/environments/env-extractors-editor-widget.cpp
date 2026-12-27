@@ -152,10 +152,12 @@ bool EnvExtractorsEditorWidget::editRowViaForm(int row)
 
     // Persistir entre sessões: tokens de longa vida (refresh token, API key) não devem exigir reautenticar a cada boot.
     auto *persistField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.persist")), &dialog);
+    persistField->setProperty("kaiRole", QStringLiteral("switch"));
     persistField->setChecked(e.persist);
     persistField->setToolTip(utils::tr(QStringLiteral("env_extractor.field.persist.tip")));
     form->addRow(QString(), persistField);
     auto *secretField = new QCheckBox(utils::tr(QStringLiteral("env_extractor.field.secret")), &dialog);
+    secretField->setProperty("kaiRole", QStringLiteral("switch"));
     secretField->setChecked(e.secret);
     form->addRow(QString(), secretField);
 

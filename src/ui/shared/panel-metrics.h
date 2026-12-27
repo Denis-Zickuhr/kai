@@ -11,12 +11,18 @@ namespace kai::ui {
 // respiro (mínimo 2px com cantos retos).
 inline int panelFrameInset()
 {
+    if (kai::utils::tokens::flatChrome() || kai::utils::tokens::borderless()) {
+        return 0; // sem linha, o conteúdo vai até a borda do cartão
+    }
     const int radius = kai::utils::tokens::radiusMd();
     return qMax(2, (radius * 3 + 9) / 10 + 1);
 }
 
 inline int panelInnerRadius()
 {
+    if (kai::utils::tokens::flatChrome()) {
+        return 0;
+    }
     return qMax(0, kai::utils::tokens::radiusMd() - panelFrameInset());
 }
 

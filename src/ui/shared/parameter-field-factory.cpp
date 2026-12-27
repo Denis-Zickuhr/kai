@@ -1024,7 +1024,8 @@ FlagsField makeFlagsField(QWidget *parent, const QVector<core::KipFlagOption> &f
     FlagsField out;
     out.container = container;
     for (const core::KipFlagOption &flag : flags) {
-        auto *box = makeSwitchField(container, flag.label, values.value(flag.name).toBool(flag.defaultValue));
+        auto *box = new QCheckBox(flag.label, container); // lista de seleção, não interruptor
+        box->setChecked(values.value(flag.name).toBool(flag.defaultValue));
         vbox->addWidget(box);
         if (!flag.description.isEmpty()) {
             auto *desc = new QLabel(flag.description, container);

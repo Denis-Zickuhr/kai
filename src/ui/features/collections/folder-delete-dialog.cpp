@@ -66,7 +66,6 @@ void FolderDeleteDialog::setupUi()
     auto makeTypeFlag = [&](const QString &labelKey, int count) {
         auto *cb = new QCheckBox(
             utils::tr(labelKey).arg(count), typesBox);
-        cb->setProperty("kaiRole", QStringLiteral("switch"));
         cb->setChecked(true);
         cb->setMinimumHeight(tk::controlHeight());
         typesLayout->addWidget(cb);

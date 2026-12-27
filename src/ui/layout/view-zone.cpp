@@ -1,5 +1,5 @@
 #include "ui/layout/view-zone.h"
-#include "ui/shared/card-light.h"
+#include "ui/shared/panel-corners.h"
 
 #include "ui/shared/lucide-icons.h"
 #include "utils/design-tokens.h"
@@ -190,13 +190,17 @@ void ZoneTabStrip::paintEvent(QPaintEvent *)
     p.setRenderHint(QPainter::Antialiasing, true);
     // A faixa é a borda de cima do painel que está logo abaixo: cantos de cima pelo raio escolhido (os mesmos dos cartões),
     // borda em cima e dos lados, e a linha de baixo separa dela o painel colado.
-    const double radius = qMin(tk::radiusMd(), height() / 2);
+    const bool flat = tk::flatChrome();
+    const double radius = flat ? 0 : qMin(tk::radiusMd(), height() / 2);
+    const QPen line(QColor(tk::borderColor()), 1);
     p.setClipRect(rect());
-    p.setPen(QPen(QColor(tk::borderColor()), 1));
+    p.setPen(flat || tk::borderless() ? QPen(Qt::NoPen) : line);
     p.setBrush(QColor(tk::altBg()));
     p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() + radius), radius, radius);
-    p.drawLine(QPointF(0.5, height() - 0.5), QPointF(width() - 0.5, height() - 0.5));
-    paintCardLight(p, width(), radius, radius);
+    if (!tk::borderless()) {
+        p.setPen(line);
+        p.drawLine(QPointF(0.5, height() - 0.5), QPointF(width() - 0.5, height() - 0.5));
+    }
 
     const QFontMetrics metrics = fontMetrics();
     for (int i = 0; i < m_tabs.size(); ++i) {
@@ -438,6 +442,7 @@ ViewZone::ViewZone(Zone zone, ViewRegistry *registry, QWidget *parent)
     , m_registry(registry)
 {
     setObjectName(QStringLiteral("viewZone"));
+    installPanelCorners(this);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);

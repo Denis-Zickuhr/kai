@@ -34,6 +34,9 @@ public:
 
     bool loadThemeFromFile(const QString &filePath);
 
+    // Variáveis já resolvidas de um arquivo de tema, sem aplicá-lo (prévias). Vazio se não der para ler.
+    static QMap<QString, QString> readVariables(const QString &filePath);
+
     const ResolvedTheme &currentTheme() const;
     bool hasTheme() const;
 

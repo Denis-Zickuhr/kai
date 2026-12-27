@@ -18,6 +18,8 @@ class QPaintEvent;
 class QEvent;
 class QLabel;
 class QMovie;
+class QShortcut;
+class QVBoxLayout;
 
 #include "core/models.h"
 #include "core/note-files.h"
@@ -31,6 +33,9 @@ class QAction;
 
 namespace kai::ui {
 
+class FolderCardsView;
+class FolderPathBar;
+
 // Colocação de um nó após drag-and-drop: novo pai (pasta ou outro comando; vazio = raiz da aba)
 // e nova ordem sequencial dentro do tipo.
 struct TreeNodePlacement {
@@ -42,6 +47,12 @@ struct TreeNodePlacement {
     bool isCollection = false;
     QString parentId;
     int order = 0;
+};
+
+// Uma execução listada como filha do comando (ver core/folder-actions.h, instanceCommandId).
+struct TreeInstance {
+    QString id;
+    QString label;
 };
 
 // Abas dinâmicas: cada pasta raiz (parent_id == null) vira uma aba com o ícone da pasta;
@@ -78,6 +89,10 @@ public:
     // Atualiza os controles visuais inline por comando nas árvores dinâmicas:
     // comandos em execução exibem Rodando e botão Stop; os demais exibem Play.
     void setRunningCommandIds(const QSet<QString> &runningCommandIds);
+
+    // Comandos com mais de uma execução: cada uma vira filha dele, e a linha do comando mostra quantas estão rodando.
+    void setInstances(const QMap<QString, QVector<TreeInstance>> &instances);
+    bool hasInstances(const QString &commandId) const { return m_instances.contains(commandId); }
 
     // AÇÕES de pasta (ver core/folder-actions.h): ícones na linha de cada
     // subpasta — as globais (aqui) antes das da própria pasta (Folder::actions).
@@ -185,6 +200,12 @@ public:
     void refreshTreeConnectorColor(const QColor &lineColor);
     // Visual de explorador de pastas (Configurações → Layout); repassado às árvores extras.
     void setExplorerLook(bool on);
+    // Navegação por pastas (cards) em vez de abas (Configurações → Layout); repassado às árvores extras.
+    void setFolderCards(bool on);
+    // Na grade inicial, sem nenhuma pasta aberta.
+    bool isCardsHome() const;
+    // A pasta aberta (cards) ou a raiz da aba: o destino de uma criação sem seleção.
+    QString currentFolderId() const;
 
     void selectNextTab();
     void selectPreviousTab();
@@ -270,6 +291,8 @@ signals:
     // (Documento) precisa voltar à frente.
     void folderClicked(const QString &itemId);
     void killRequested(const QString &commandId);
+    void newInstanceRequested(const QString &commandId);
+    void instanceRemoveRequested(const QString &instanceId);
     void playRequested(const QString &commandId);
 
     // Botão inline de reset (comando rodando ou última execução com erro): encerra o processo, se
@@ -302,6 +325,25 @@ private slots:
 
 private:
     void setupUi();
+    void setupCards(QVBoxLayout *layout);
+    void applyCardsMode();
+    void syncCards();
+    void openCard(const QString &id);
+    QString markedRootCard() const;
+    void updatePathBar();
+    bool enterFolder(const QString &folderId);
+    void navigateToFolder(const QString &folderId);
+    void goUpFolder();
+    void highlightCard(const QString &id);
+    void moveCard(int from, int to);
+    QTreeWidgetItem *openFolderItem() const;
+    QTreeWidgetItem *selectionItem() const;
+    bool m_folderCards = false;
+    bool m_cardsActive = false; // a seleção é o card marcado, não uma linha
+    QString m_openFolderId;     // vazio = grade inicial
+    FolderCardsView *m_cards = nullptr;
+    FolderPathBar *m_pathBar = nullptr;
+    QVector<QShortcut *> m_backShortcuts;
     // Guarda os dados (já filtrados, se esta é uma árvore extra) e os repassa às seguidoras.
     void storeData(const QVector<core::Folder> &folders, const QVector<core::Command> &commands,
                    const QVector<core::Collection> &collections, const QVector<core::Note> &notes);
@@ -328,6 +370,9 @@ private:
     // Ordena por ordem manual e reconstrói as abas (chamado pelas sobrecargas de setData).
     void applyDataAndRebuild();
     void refreshCommandVisuals();
+    void applyInstances();
+    void showInstanceMenu(const QString &instanceId, const QPoint &globalPos);
+    QMap<QString, QVector<TreeInstance>> m_instances;
     QTreeWidget *createTreeForRoot(const core::Folder &rootFolder);
     void applyFilterToTree(QTreeWidget *tree, const QString &query);
     bool applyFilterToItem(QTreeWidgetItem *item, const QString &query);

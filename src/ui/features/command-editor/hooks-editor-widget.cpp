@@ -10,6 +10,7 @@
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QRadioButton>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
@@ -294,13 +295,17 @@ bool HooksEditorWidget::editRow(Row &row, int index)
     QCheckBox *post = makeCheck(QStringLiteral("hooks_editor.tag.post"), row.post);
     QCheckBox *cleanup = makeCheck(QStringLiteral("hooks_editor.tag.cleanup"), row.cleanup);
     cleanup->setToolTip(utils::tr(QStringLiteral("hooks_editor.cleanup.tip")));
-    QCheckBox *hidden = makeCheck(QStringLiteral("hooks_editor.form.hidden"), row.hidden);
-    hidden->setProperty("kaiRole", QStringLiteral("switch"));
-    QCheckBox *expanded = makeCheck(QStringLiteral("hooks_editor.form.expanded"), row.expanded);
-    expanded->setProperty("kaiRole", QStringLiteral("switch"));
-    // Um oculto nunca abre o quadro: as duas opções se excluem.
-    connect(hidden, &QCheckBox::toggled, &dialog, [expanded](bool on) { if (on) expanded->setChecked(false); });
-    connect(expanded, &QCheckBox::toggled, &dialog, [hidden](bool on) { if (on) hidden->setChecked(false); });
+    // Só um dos três vale: radios.
+    addLabel(QStringLiteral("hooks_editor.form.display"));
+    auto makeRadio = [&](const QString &key, bool checked) {
+        auto *radio = new QRadioButton(utils::tr(key), &dialog);
+        radio->setChecked(checked);
+        layout->addWidget(radio);
+        return radio;
+    };
+    makeRadio(QStringLiteral("hooks_editor.form.collapsed"), !row.hidden && !row.expanded);
+    QRadioButton *expanded = makeRadio(QStringLiteral("hooks_editor.form.expanded"), row.expanded && !row.hidden);
+    QRadioButton *hidden = makeRadio(QStringLiteral("hooks_editor.form.hidden"), row.hidden);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     stripDialogButtonIcons(buttons);

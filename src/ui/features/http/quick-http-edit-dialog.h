@@ -2,18 +2,21 @@
 
 #include <QDialog>
 
+#include <functional>
+
 #include "core/models.h"
 
 class QComboBox;
 class QDialogButtonBox;
 class QLineEdit;
-class QListWidget;
+class QTabBar;
 
 namespace kai::ui {
 
 class HttpAuthEditorWidget;
 class HttpBodyEditorWidget;
 class HttpEntriesEditorWidget;
+class EditorFooter;
 
 // Edição rápida de uma requisição HTTP sem abrir o editor completo: método, URL, corpo, query, headers e
 // autenticação. O que não está aqui (opções de conexão, extratores, asserções...) fica como está.
@@ -26,15 +29,18 @@ public:
     // A configuração original com os campos editados aplicados.
     core::HttpConfig config() const;
     void setAcceptText(const QString &text);
+    // Liga o "Aplicar" (gravar sem fechar).
+    void setApplyHandler(std::function<bool(const core::HttpConfig &)> handler);
 
 private:
-    void updateNavTitles();
+    void updateTabTitles();
+    void updateMethodColor();
 
     core::HttpConfig m_original;
-    QDialogButtonBox *m_buttons = nullptr;
+    EditorFooter *m_footer = nullptr;
     QComboBox *m_method = nullptr;
     QLineEdit *m_url = nullptr;
-    QListWidget *m_nav = nullptr;
+    QTabBar *m_tabs = nullptr;
     HttpBodyEditorWidget *m_body = nullptr;
     HttpEntriesEditorWidget *m_query = nullptr;
     HttpEntriesEditorWidget *m_headers = nullptr;

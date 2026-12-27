@@ -129,6 +129,8 @@ QStringList settingsSearchKeys(const QString &pageId)
           QStringLiteral("settings.identification.http_verb.tip"),
           QStringLiteral("settings.identification.script_language"),
           QStringLiteral("settings.identification.script_language.tip"),
+          QStringLiteral("settings.identification.pipeline"), QStringLiteral("settings.identification.folder"),
+          QStringLiteral("settings.identification.collection"),
           QStringLiteral("settings.identification.items"), QStringLiteral("settings.identification.note"),
           QStringLiteral("settings.identification.note.tip"),
           QStringLiteral("settings.identification.folder_project"),

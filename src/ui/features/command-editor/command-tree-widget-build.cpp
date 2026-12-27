@@ -289,6 +289,9 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         } else if (ident.folderHttpCollection && httpCollectionFolderIds.contains(folder.id)) {
             folderItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.http_collection")));
             folderItem->setData(0, kChipColorRole, QColor(utils::tokens::warningFg()));
+        } else if (ident.folder) {
+            folderItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.folder")));
+            folderItem->setData(0, kChipColorRole, QColor(utils::tokens::mutedFg()));
         }
         if (folder.hidden) {
             folderItem->setForeground(0, QColor(utils::tokens::mutedFg()));
@@ -367,6 +370,10 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
             commandItem->setData(0, kChipColorRole, scriptLangChipColor(command.language));
             commandItem->setData(0, kChipIconRole, scriptLangChipIcon(command.language));
         }
+        if (ident.pipeline && command.type == core::CommandType::Pipeline) {
+            commandItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.pipeline")));
+            commandItem->setData(0, kChipColorRole, QColor(utils::tokens::accent()));
+        }
         if (command.hidden) {
             commandItem->setForeground(0, QColor(utils::tokens::mutedFg()));
         }
@@ -398,6 +405,10 @@ QTreeWidget *CommandTreeWidget::createTreeForRoot(const core::Folder &rootFolder
         collectionItem->setData(0, kCommandIdRole, collection.id);
         collectionItem->setData(0, kIsCommandRole, false);
         collectionItem->setData(0, kIsCollectionRole, true);
+        if (ident.collection) {
+            collectionItem->setData(0, kChipTextRole, utils::tr(QStringLiteral("tree.chip.collection")));
+            collectionItem->setData(0, kChipColorRole, QColor(utils::tokens::infoFg()));
+        }
         const QString iconName = collection.icon.isEmpty()
             ? QStringLiteral("database") : collection.icon;
         collectionItem->setIcon(0, IconPickerWidget::iconForName(core::displayIconName(iconName, collection.folderId, m_folders)));

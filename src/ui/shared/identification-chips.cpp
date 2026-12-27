@@ -64,6 +64,9 @@ IdentificationChip commandChip(const core::Command &command)
             : core::commandLanguageToString(command.language);
         return {lang, scriptLangChipColor(command.language), scriptLangChipIcon(command.language)};
     }
+    if (ident.pipeline && command.type == core::CommandType::Pipeline) {
+        return {utils::tr(QStringLiteral("tree.chip.pipeline")), QColor(utils::tokens::accent()), QString()};
+    }
     return {};
 }
 
@@ -83,6 +86,9 @@ IdentificationChip folderChip(const core::Folder &folder, bool httpCollection)
     }
     if (ident.folderHttpCollection && httpCollection) {
         return {utils::tr(QStringLiteral("tree.chip.http_collection")), QColor(utils::tokens::warningFg()), QString()};
+    }
+    if (ident.folder) {
+        return {utils::tr(QStringLiteral("tree.chip.folder")), QColor(utils::tokens::mutedFg()), QString()};
     }
     return {};
 }

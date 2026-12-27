@@ -400,6 +400,9 @@ SettingsData ConfigManager::loadSettings()
         ident.note = id.value("note").toBool(ident.note);
         ident.folderProject = id.value("folder_project").toBool(ident.folderProject);
         ident.folderHttpCollection = id.value("folder_http_collection").toBool(ident.folderHttpCollection);
+        ident.folder = id.value("folder").toBool(ident.folder);
+        ident.collection = id.value("collection").toBool(ident.collection);
+        ident.pipeline = id.value("pipeline").toBool(ident.pipeline);
         data.identification = ident;
     }
     if (root.value("interpreters").isObject()) {
@@ -579,6 +582,9 @@ QJsonObject ConfigManager::settingsToJson(const SettingsData &data)
         id["note"] = data.identification.note;
         id["folder_project"] = data.identification.folderProject;
         id["folder_http_collection"] = data.identification.folderHttpCollection;
+        id["folder"] = data.identification.folder;
+        id["collection"] = data.identification.collection;
+        id["pipeline"] = data.identification.pipeline;
         root["identification"] = id;
     }
     {
